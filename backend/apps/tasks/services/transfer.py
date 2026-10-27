@@ -70,7 +70,8 @@ def transfer(task_id: int, target_department_id: int, request, *,
     # Блокировка отдельным запросом: выборка видимости — DISTINCT, а с ним
     # FOR UPDATE Postgres не принимает. Право — по ЗАБЛОКИРОВАННОЙ строке
     # (ревью K1.6): параллельный перенос мог сменить отдел между чтениями.
-    task = Task.objects.select_for_update().get(pk=task_id, is_deleted=False)
+    # FOR NO KEY UPDATE — как у правки задачи (S2-22).
+    task = Task.objects.select_for_update(no_key=True).get(pk=task_id, is_deleted=False)
     if not can_transfer(task, scope):
         raise DomainError("task_transfer_forbidden",
                           "Переносит задачу глава её отдела", status=403)

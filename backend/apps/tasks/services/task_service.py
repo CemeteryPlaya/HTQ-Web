@@ -407,7 +407,7 @@ def claim(task_id: int, request) -> Task:
     """
     scope = task_scope.for_request(request)
     load_for_action(task_id, request)
-    task = (Task.objects.select_for_update().prefetch_related("department_links")
+    task = (Task.objects.select_for_update(no_key=True).prefetch_related("department_links")
             .get(pk=task_id, is_deleted=False))
     if not in_own_department(task, scope):
         raise DomainError("task_claim_forbidden",
@@ -614,8 +614,11 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
     """``scope`` — ``TaskScope`` вызывающего: правила отдела, автора и
     родителя (канбан K1.5). ``None`` — внутренний вызов без проверок.
     Строка блокируется: связи отделов пишут и перенос, и «Взять в работу» —
-    под той же блокировкой (ревью K1.6)."""
-    task = Task.objects.select_for_update().filter(pk=task_id, is_deleted=False).first()
+    под той же блокировкой (ревью K1.6). ``FOR NO KEY UPDATE`` (S2-22): вставка
+    строки ранга доски с FK на задачу берёт FOR KEY SHARE и не ждёт этой
+    транзакции, а с FOR UPDATE ждала бы."""
+    task = (Task.objects.select_for_update(no_key=True)
+            .filter(pk=task_id, is_deleted=False).first())
     if task is None:
         raise Http404("Task not found")
 

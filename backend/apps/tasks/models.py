@@ -1201,6 +1201,46 @@ class TaskWatcher(models.Model):
 
 
 # ─────────────────────────────────────────────────────────────────────────
+# Kanban boards — card order (канбан-доски, этап 2)
+# ─────────────────────────────────────────────────────────────────────────
+
+class BoardKind(models.TextChoices):
+    """Вид доски (мастер-план K-01): доска — запрос, а не таблица."""
+
+    PERSONAL = "personal"        # board_id — user_id владельца
+    DEPARTMENT = "department"    # board_id — id отдела hr
+    PROJECT = "project"          # board_id — tasks.Project.id
+
+
+class BoardCardRank(models.Model):
+    """Место карточки в колонке доски (спека этапа 2, §2, S2-01).
+
+    Ранг — строка дробной индексации (``services/board_rank.py``), сравнение
+    — побайтное (коллация ``"C"``). Строка есть только у карточек, которые
+    кто-то переставлял: остальные идут после ранжированных, новые выше.
+    Статуса здесь нет — колонку задаёт ``Task.status``, поэтому ранг
+    переезжает с карточкой в другую колонку. Наружу ранг не отдаётся (S2-19).
+    Индекса по рангу нет намеренно (S2-24): ранг читается подзапросом по
+    задаче, его обслуживает уникальный индекс.
+    """
+
+    board_kind = models.CharField(max_length=12, choices=BoardKind.choices)
+    board_id = models.IntegerField()
+    task = models.ForeignKey(Task, on_delete=models.CASCADE,
+                             related_name="board_ranks")
+    rank = models.CharField(max_length=64, db_collation="C")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Ранг карточки на доске"
+        verbose_name_plural = "Ранги карточек на досках"
+        constraints = [
+            models.UniqueConstraint(fields=["board_kind", "board_id", "task"],
+                                    name="uq_board_card_rank"),
+        ]
+
+
+# ─────────────────────────────────────────────────────────────────────────
 # Task-attached records
 # ─────────────────────────────────────────────────────────────────────────
 
