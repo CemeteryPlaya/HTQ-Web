@@ -494,8 +494,10 @@ business logic).
 
 | Endpoint                                          | Method | Notes                       |
 |---------------------------------------------------|--------|-----------------------------|
-| `/api/tasks/v1/tasks/`                            | GET, POST | List + create            |
-| `/api/tasks/v1/tasks/{id}/`                       | GET, PATCH, DELETE |                  |
+| `/api/tasks/v1/tasks/`                            | GET, POST | List + create. Отдаются только видимые задачи (см. «Видимость и права задач» ниже). `?scope=mine` — задачи, где вызывающий участник (автор, руководитель, исполнитель, делегат, наблюдатель); `?scope=department` — задачи поддеревьев своего и управляемых отделов (основной отдел или связь-участник), без «всех отделов» и досок проектов; у `elevated` — без фильтра; иное значение — 422; без параметра — вся видимость. Строка списка несёт `can: {claim}`. Создание: не-`elevated` — автор всегда вызывающий, статус только `backlog`/`todo` (иначе 422 `task_status_initial`), отдел — из своего поддерева (иначе 403 `task_department_forbidden`); глава может поставить чужой отдел — тогда его отдел становится связью `origin`, а исполнители в теле — 422 `task_transfer_assignees`; `parent_id` — только видимая задача |
+| `/api/tasks/v1/tasks/{id}/`                       | GET, PATCH, DELETE | Невидимая — 404. Карточка несёт `can: {full_edit, soft_edit, comment, transfer, claim, delete}` (те же правила, что у ручек — кнопки фронта показываются по ним) и `department_links: [{department_id, name, kind}]` (`member` — отдел-участник, `origin` — отдел-отправитель переноса); `department_ids`/`departments` — только участники. Связи и подзадачи в карточке — только видимые. PATCH: `reporter_id` меняет только `elevated` (422 `task_reporter_forbidden`); отдел — в пределах своего поддерева (403 `task_department_forbidden`), у главы — управляемых поддеревьев, дальше — 422 `task_department_use_transfer` (для этого есть перенос); закрытый отдел — 422 `task_department_inactive` |
+| `/api/tasks/v1/tasks/{id}/transfer/`              | POST   | «Отправить в отдел» (канбан K1.6): `{department_id, sender_department_id?}` (лишнее поле — 422). Переносит глава отдела задачи (основной отдел — в поддереве управляемых) или `elevated`; задачу без отдела — глава с полной правкой. Исполнители снимаются, статус — `todo` (в т.ч. из `in_review`), отдел-отправитель остаётся связью `origin` (видит ход работ, прав не получает); автор, руководитель, делегаты, наблюдатели — те же. Глава отдела-получателя получает уведомление. Коды: 403 `task_transfer_forbidden`, 409 `task_transfer_terminal` (`done`/`cancelled`), 422 `task_transfer_same`, `task_department_inactive`, `task_transfer_sender` (отправитель — не свой отдел); выключенный `hr` — 503 (кроме `elevated`). Ответ — карточка |
+| `/api/tasks/v1/tasks/{id}/claim/`                 | POST   | «Взять в работу»: неразобранная (`backlog`/`todo`, без исполнителей) задача СВОЕГО отдела — основной отдел или связь-участник в поддереве своего или управляемых отделов. Вызывающий — основной исполнитель, статус `in_progress`. Видна только как отправителю (`origin`), через «все отделы» или доску проекта — 403 `task_claim_forbidden`; уже взята или не ждёт исполнителя — 409 `task_claim_unavailable`. Двое одновременно — один 200, другой 409. Ответ — карточка |
 | `/api/tasks/v1/tasks/{id}/comments/`              | GET, POST |                           |
 | `/api/tasks/v1/tasks/{id}/attachments/`           | GET, POST |                           |
 | `/api/tasks/v1/tasks/{id}/activity/`              | GET    | Activity log                 |
@@ -508,7 +510,7 @@ business logic).
 | `/api/tasks/v1/tasks/{id}/progress/`              | PATCH  | `{percent}`                   |
 | `/api/tasks/v1/labels/`                           | GET, POST |                           |
 | `/api/tasks/v1/versions/`                         | GET, POST | Project versions          |
-| `/api/tasks/v1/projects/`                         | GET, POST | `GET ?project_ref=<uuid>` — доска этого «Проекта» (ссылка с его карточки). Держатель узла `project.board` (ТД, ОД, ПМ, АДМ) видит, кроме досок своего отдела, доски «Проектов», которые видит в БЗО — с `project.all` все связанные, иначе проекты-участия; так же карточка доски, её `tasks/` и список `roadmaps/?project_id=`; правка доски этим не открывается. Доска задач заводится только к «Проекту» БЗО (D-02: «Проект» главный): `POST {project_ref, description?, color?, department_id?, use_production_calendar?}` — название, статус, сроки и владелец (руководитель проекта) берутся из «Проекта». Нет такого — 422; в архиве, уже с доской или со старыми перевёрнутыми сроками — 409. Название, занятое другой доской, доска получает с кодом проекта: «ЖК Нурлы Жол (П-015)». В ответе `project_ref`, `project_code`, `linked` |
+| `/api/tasks/v1/projects/`                         | GET, POST | `GET ?project_ref=<uuid>` — доска этого «Проекта» (ссылка с его карточки). Держатель узла `project.board` (ТД, ОД, ГД, ПМ, АДМ) видит, кроме досок своего отдела, доски «Проектов», которые видит в БЗО — с `project.all` все связанные, иначе проекты-участия; так же карточка доски, её `tasks/` и список `roadmaps/?project_id=`, а задачи этих досок видны ему целиком — в списке `tasks/` и карточке (с канбана K1.4; с `access/0028` узел только явной строкой, `EXPLICIT_ONLY`); правка доски и её задач этим не открывается. Доска задач заводится только к «Проекту» БЗО (D-02: «Проект» главный): `POST {project_ref, description?, color?, department_id?, use_production_calendar?}` — название, статус, сроки и владелец (руководитель проекта) берутся из «Проекта». Нет такого — 422; в архиве, уже с доской или со старыми перевёрнутыми сроками — 409. Название, занятое другой доской, доска получает с кодом проекта: «ЖК Нурлы Жол (П-015)». В ответе `project_ref`, `project_code`, `linked` |
 | `/api/tasks/v1/projects/link-candidates`          | GET    | `?q=` — «Проекты» без доски и не в архиве (до 20), для выбора при создании доски. Гейт как у создания (`tasks:admin`) |
 | `/api/tasks/v1/projects/{id}/`                    | GET, PATCH, DELETE | У связанной доски `name`/`status`/`start_date`/`end_date`/`owner_id` — копия «Проекта»: в PATCH можно прислать только те же значения, другое — 409 (правятся в «Проектах», оттуда приезжают на доску в той же транзакции). Доска без связи правится целиком |
 | `/api/tasks/v1/projects/{id}/tasks/`              | GET    |                              |
@@ -524,15 +526,15 @@ business logic).
 | `/api/tasks/v1/tasks/{id}/daily-reports/`         | GET, POST | Ежедневный отчёт: сколько сделано и **когда** (`work_date` — дата ВЫПОЛНЕНИЯ, не заполнения). Единственный источник факта |
 | `/api/tasks/v1/daily-reports/{id}/`               | GET, PATCH, DELETE | PATCH поднимает `current_revision` и пишет снимок; DELETE мягкий |
 | `/api/tasks/v1/daily-reports/{id}/revisions/`     | GET    | Лента версий отчёта — «аналог Git» |
-| `/api/tasks/v1/roadmaps/{id}/daily-reports/`      | GET    | Отчёты всего пакета; `?date_from=&date_to=` |
+| `/api/tasks/v1/roadmaps/{id}/daily-reports/`      | GET    | Отчёты всего пакета; `?date_from=&date_to=`. Только отчёты видимых вызывающему задач (пакет виден — не значит, что видна каждая его задача) |
 | `/api/tasks/v1/staff-reports/projects/`           | GET    | Проекты, по которым вызывающему разрешено вести численность. Питает селектор страницы: роут-гейт фронта шире серверного правила (в токене нет ролей вида `hr_manager`), и сузить список может только сервер |
 | `/api/tasks/v1/projects/{id}/staff-board/`        | GET    | Доска численности на `?date=`: блок × (факт, план из `ResourceRequirement(kind=human)`, сверка с `Σ DailyReport.headcount`). Строка есть у каждого блока, даже пустая |
 | `/api/tasks/v1/projects/{id}/staff-reports/`      | GET, POST | Отчёт по ПЕРСОНАЛУ: сколько людей и каких ролей стояло на блоке. Один блок × одна дата = один отчёт (`UNIQUE` есть, в отличие от ежедневки: численность — состояние, а не сумма смен) |
 | `/api/tasks/v1/staff-reports/{id}/`               | GET, PATCH, DELETE | PATCH заменяет строки целиком и пишет снимок; смена проекта/блока → 422; DELETE мягкий |
 | `/api/tasks/v1/staff-reports/{id}/revisions/`     | GET    | Лента версий со снимком строк (имя роли внутри снимка) |
 | `/api/tasks/v1/plan-fact/project/{id}/`           | GET    | Дерево проект → площадки → блоки → роудмапы: SPI, прогноз, отставание, S-кривая. `?date=` — отчётная дата |
-| `/api/tasks/v1/plan-fact/roadmap/{id}/`           | GET    | То же + задачи пакета и его серии по дням |
-| `/api/tasks/v1/equipment-usage/`                  | GET    | Что задействовано на дату D + история интервалов. Узел задаётся ровно одним из `project_id`/`site_id`/`block_id`/`roadmap_id`/`task_id` |
+| `/api/tasks/v1/plan-fact/roadmap/{id}/`           | GET    | То же + задачи пакета и его серии по дням. Свёртка пакета и серии — по всем его задачам, строки задач (`children`) — только видимые вызывающему |
+| `/api/tasks/v1/equipment-usage/`                  | GET    | Что задействовано на дату D + история интервалов. Узел задаётся ровно одним из `project_id`/`site_id`/`block_id`/`roadmap_id`/`task_id`; невидимая задача-узел — 404, в истории у строк с невидимой задачей `task_id`/`task_key`/`task_summary` — `null` (занятость машины остаётся) |
 | `/api/tasks/v1/resource-requirements/`            | GET, POST | План количеством: «2 человека», «2 кары». `task_id` XOR `roadmap_id` |
 | `/api/tasks/v1/resource-requirements/{id}/`       | PATCH, DELETE |                       |
 | `/api/tasks/v1/assignments/`                      | GET, POST | Факт именами. `task_id` XOR `roadmap_id` |
@@ -545,7 +547,7 @@ business logic).
 | `/api/tasks/v1/calendar/`                         | GET, POST | Calendar events           |
 | `/api/tasks/v1/calendar/{id}/`                    | PATCH, DELETE | Calendar event         |
 | `/api/tasks/v1/calendar/{id}/exceptions/`         | POST   | Calendar event exception      |
-| `/api/tasks/v1/calendar/timeline/`                | GET    | `{ tasks, events }` by `start`/`end` |
+| `/api/tasks/v1/calendar/timeline/`                | GET    | `{ tasks, events }` by `start`/`end`. Задачи — только видимые вызывающему (канбан K1.4); так же Ганта отчётов и ресурсов |
 | `/api/tasks/v1/production-calendar/`              | GET, PATCH | Переехал в `refdata` (A7.1): nginx `rewrite` на `/api/refdata/v1/production-calendar/` на один релиз; в Django-маршрутах `tasks` нет |
 | `/api/tasks/v1/sequences/`                        | GET    | Jira-style key generators     |
 | `/api/tasks/v1/notifications/`                    | GET    | Колокольчик — фасад над центром уведомлений (`apps.notifications`): лента компании запроса плюс общие; `id` и `target_id` — строки, `url` — ссылка писателя |
@@ -556,6 +558,20 @@ business logic).
 | `/api/tasks/v1/contractor-engagements/agreement-search` | GET | `?contractor_id=&q=&limit=` (по умолчанию 20, до 100) — выбор договора модуля для привлечения: договоры контрагента партнёра в статусах «Действует»/«Исполнен» (без допсоглашений), номер / номер по документу / наименование от 2 символов. Права — как в реестре договоров (`bpp.agreements`, `bpp.agreements.all`, СН/ПМ — свои проекты): нет права — `[]`; партнёр без контрагента — `[]`. Гейт — как у правки привлечения (`tasks:admin`, `admin=True`); модуль выключен — 503. Строки `{id, number, status, name, ext_number, ext_date}` |
 
 | `/api/tasks/v1/holding/projects`                  | GET    | Сводка по группе: проекты/объекты/задачи/отчётность по каждой действующей компании (блок H, `holding.*` через `apps/tasks/holding_models.py`). JWT + гейт `module="tasks", level="admin"` (`is_staff` без роли не проходит), ПЛЮС только поддомен компании вида «холдинг» (`apps.companies.interface.is_holding`) — платформенный админ проходит всегда; 403 с чужого поддомена, 503 пока `migrate_companies` пересобирает представления |
+
+**Видимость и права задач** (канбан-доски, этап 1; мастер-план
+[docs/plans/2026-10-21-kanban-boards-master-plan.md](docs/plans/2026-10-21-kanban-boards-master-plan.md) §5,
+спека [docs/plans/2026-10-21-kanban-stage1-spec.md](docs/plans/2026-10-21-kanban-stage1-spec.md)). Вызывающий
+видит задачу, если он её участник; ИЛИ её основной отдел либо связь — в поддереве его отдела или
+отделов, которыми он руководит (подотдел виден родителю, не наоборот); ИЛИ у него узел
+`tasks.departments.all` («Доски всех отделов» — ОД, ГД) — тогда все задачи с отделом; ИЛИ задача на
+доске «Проекта», который он видит по узлу `project.board`. `elevated` (`is_staff`/`is_superuser`/
+`is_admin`) видит всё. Видимость действует везде, где отдаются задачи: список, карточка, комментарии,
+журнал, лента календаря, Ганта, связи и подзадачи, отчёты и план/факт пакета работ, история техники. Правка: полная — автор, руководитель, делегат,
+глава отдела задачи (основной отдел или связь-участник в управляемом поддереве), `elevated`; ход работ — ещё и
+исполнители. Видимость через «все отделы», доску проекта или связь `origin` прав не даёт (ОД и ГД
+только читают и комментируют). Ошибки новых правил — `{detail, code, fields}` с кодами выше; прежние
+ответы `{"detail"}` не менялись.
 
 Source: `backend/apps/tasks/urls.py`. FSM transitions and the role model
 (reporter/supervisor/assignee/delegate/watcher) are unchanged from the
