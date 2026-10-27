@@ -1911,6 +1911,7 @@
       "target": "Receiving department",
       "search": "Find a department",
       "empty": "No departments found",
+      "noTargets": "There are no other active departments to send the task to",
       "sender": "Sending department",
       "senderAuto": "My department (automatic)",
       "submit": "Send",

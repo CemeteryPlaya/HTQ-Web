@@ -92,6 +92,14 @@ describe('TransferDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Сервер объяснил причину');
   });
 
+  it('отделов, кроме текущего, нет — объясняет, что переносить некуда', async () => {
+    fetchDepartments.mockResolvedValue([DEPARTMENTS[0], DEPARTMENTS[2]]);
+    renderDialog();
+    expect(await screen.findByText(/Других действующих отделов нет/)).toBeInTheDocument();
+    expect(screen.queryByText('Отделы не найдены')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Отправить' })).toBeDisabled();
+  });
+
   it('у задачи без отдела предлагает выбрать отдел-отправитель', async () => {
     renderDialog(null);
     // Цель — любой действующий отдел: текущего у задачи нет.

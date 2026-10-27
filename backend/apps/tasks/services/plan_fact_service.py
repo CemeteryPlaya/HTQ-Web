@@ -322,8 +322,16 @@ def _rollup(children: list[dict], *, kind: str, node_id: int, name: str,
 
 # ── публичные точки входа ───────────────────────────────────────────────
 
-def roadmap_plan_fact(roadmap: Roadmap, on: dt.date) -> dict:
-    """Пакет работ: узел + его задачи + серии по дням для S-кривой."""
+def roadmap_plan_fact(roadmap: Roadmap, on: dt.date, *, scope=None) -> dict:
+    """Пакет работ: узел + его задачи + серии по дням для S-кривой.
+
+    ``scope`` — видимость задач вызывающего (``task_scope``; ``None`` — без
+    ограничений). Свёртка пакета и серии считаются по ВСЕМ его задачам —
+    иначе процент пакета расходился бы с тем же пакетом в дереве проекта, —
+    а строки задач отдаются только видимые: строка несёт название задачи.
+    """
+    from . import task_service
+
     working = roadmap.project.use_production_calendar
     tasks = list(Task.objects.filter(roadmap_id=roadmap.id, is_deleted=False)
                  .order_by("start_date", "id"))
@@ -335,6 +343,8 @@ def roadmap_plan_fact(roadmap: Roadmap, on: dt.date) -> dict:
                    plan_end=roadmap.planned_end_date, on=on, working=working)
     node["series"] = cumulative_series(
         roadmap=roadmap, tasks=tasks, on=on, working=working)
+    visible = task_service.visible_ids((task.id for task in tasks), scope)
+    node["children"] = [child for child in children if child["id"] in visible]
     return node
 
 

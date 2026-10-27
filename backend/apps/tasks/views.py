@@ -948,11 +948,15 @@ def roadmap_daily_reports(request, roadmap_id: int):
     employee_scope, department_ids = roadmap_service.scope_for(request)
     roadmap_service.get_roadmap(roadmap_id, employee_scope=employee_scope,
                                 department_ids=department_ids)
+    reports = daily_report_service.list_reports(
+        roadmap_id=roadmap_id, date_from=date_from, date_to=date_to)
+    # Пакет виден — не значит, что видна каждая его задача (итоговое ревью
+    # этапа 1 канбан-досок): отчёты чужой задачи несут её ключ и комментарий.
+    visible = task_service.visible_ids({r.task_id for r in reports},
+                                       task_scope.for_request(request))
     return [schemas.DailyReportResponse.model_validate(row)
             for row in daily_report_service.build_reports(
-                daily_report_service.list_reports(
-                    roadmap_id=roadmap_id, date_from=date_from,
-                    date_to=date_to))]
+                [r for r in reports if r.task_id in visible])]
 
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -2204,7 +2208,8 @@ def roadmap_plan_fact(request, roadmap_id: int):
     roadmap = roadmap_service.get_roadmap(
         roadmap_id, employee_scope=employee_scope, department_ids=department_ids)
     return schemas.PlanFactNode.model_validate(
-        plan_fact_service.roadmap_plan_fact(roadmap, on))
+        plan_fact_service.roadmap_plan_fact(
+            roadmap, on, scope=task_scope.for_request(request)))
 
 
 @api_view(methods=("GET",), module="tasks", level="read")
@@ -2240,11 +2245,24 @@ def equipment_usage(request):
     if date_to < date_from:
         return json_error("date_to раньше date_from", 422)
 
+    # Занятость машин — не тайна, а задача в строке истории — да: её ключ и
+    # название видит только тот, кто видит задачу (итоговое ревью этапа 1
+    # канбан-досок). Узел-задача, которой не видно, — 404, как её карточка.
+    if "task_id" in given:
+        task_service.load_for_action(given["task_id"], request)
+    history = equipment_usage_service.usage_history(
+        date_from, date_to, category_id=category_id, **given)
+    visible = task_service.visible_ids(
+        {row["task_id"] for row in history if row["task_id"] is not None},
+        task_scope.for_request(request))
+    for row in history:
+        if row["task_id"] is not None and row["task_id"] not in visible:
+            row.update(task_id=None, task_key=None, task_summary=None)
+
     return schemas.EquipmentUsageResponse.model_validate({
         "engaged_on": target_date,
         "engaged": equipment_usage_service.engaged_on(target_date, **given),
-        "history": equipment_usage_service.usage_history(
-            date_from, date_to, category_id=category_id, **given),
+        "history": history,
     })
 
 

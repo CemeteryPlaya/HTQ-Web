@@ -52,7 +52,7 @@ export const TransferDialog: React.FC<Props> = ({ task, open, onOpenChange, onTr
   const [sender, setSender] = useState<string>(AUTO_SENDER);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: departments = [] } = useQuery({
+  const { data: departments = [], isLoading, isSuccess } = useQuery({
     queryKey: ['hr-departments'],
     queryFn: fetchDepartments,
     enabled: open,
@@ -108,22 +108,32 @@ export const TransferDialog: React.FC<Props> = ({ task, open, onOpenChange, onTr
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label>{t('tasks.transfer.target', 'Отдел-получатель')}</Label>
-            <Command className="rounded-md border">
-              <CommandInput placeholder={t('tasks.transfer.search', 'Найти отдел')} />
-              <CommandList className="max-h-56">
-                <CommandEmpty>{t('tasks.transfer.empty', 'Отделы не найдены')}</CommandEmpty>
-                {targets.map((d) => (
-                  <CommandItem
-                    key={d.id}
-                    value={`${d.name} ${d.id}`}
-                    onSelect={() => { setTarget(d.id); setError(null); }}
-                  >
-                    <Check className={cn('mr-2 h-4 w-4', target === d.id ? 'opacity-100' : 'opacity-0')} />
-                    {d.name}
-                  </CommandItem>
-                ))}
-              </CommandList>
-            </Command>
+            {/* «Ничего не найдено» поиска и «отделов нет вовсе» — разное:
+                во втором случае искать бесполезно, переносить некуда. */}
+            {isLoading ? (
+              <p className="text-sm text-muted-foreground">{t('common.loading', 'Загрузка...')}</p>
+            ) : isSuccess && targets.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t('tasks.transfer.noTargets', 'Других действующих отделов нет — отправить задачу некуда')}
+              </p>
+            ) : (
+              <Command className="rounded-md border">
+                <CommandInput placeholder={t('tasks.transfer.search', 'Найти отдел')} />
+                <CommandList className="max-h-56">
+                  <CommandEmpty>{t('tasks.transfer.empty', 'Отделы не найдены')}</CommandEmpty>
+                  {targets.map((d) => (
+                    <CommandItem
+                      key={d.id}
+                      value={`${d.name} ${d.id}`}
+                      onSelect={() => { setTarget(d.id); setError(null); }}
+                    >
+                      <Check className={cn('mr-2 h-4 w-4', target === d.id ? 'opacity-100' : 'opacity-0')} />
+                      {d.name}
+                    </CommandItem>
+                  ))}
+                </CommandList>
+              </Command>
+            )}
           </div>
 
           {task.department == null && (
