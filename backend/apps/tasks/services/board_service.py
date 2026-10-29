@@ -62,6 +62,11 @@ ROLES: tuple[str, ...] = ("assignee", "supervisor", "reporter", "delegate", "wat
 
 DUE_VALUES = ("overdue", "soon", "none")
 
+#: Сводка профиля (§K2.5): карточек в «новых» и «ближайших».
+SUMMARY_LIMIT = 5
+#: «Ближайшие» — рабочие колонки; бэклог, блок и завершённые не входят.
+UPCOMING_STATUSES = (Status.TODO, Status.IN_PROGRESS, Status.IN_REVIEW)
+
 #: Быстрое добавление (S2-09): всем — «Бэклог» и «К выполнению», администратору
 #: задач ещё три рабочих колонки; «Готово»/«Отменено» — никому.
 CREATE_STATUSES = (Status.BACKLOG, Status.TODO)
@@ -202,6 +207,13 @@ def _assignee_q(user_id: int) -> Q:
         TaskAssignee.objects.filter(task=OuterRef("pk"), user_id=user_id))
 
 
+def is_new_q(user_id: int) -> Q:
+    """«Новая» для ``user_id`` (K2.5, мастер-план §3.3): его строка исполнителя
+    не просмотрена. Только по строке самого вызывающего — чужие не читаются."""
+    return Q(Exists(TaskAssignee.objects.filter(task=OuterRef("pk"), user_id=user_id,
+                                                seen_at__isnull=True)))
+
+
 def _role_conditions(user_id: int) -> dict[str, Q]:
     def rows(model):
         return Exists(model.objects.filter(task=OuterRef("pk"), user_id=user_id))
@@ -253,8 +265,7 @@ def filters_q(filters: Filters, board: Board) -> Q:
         if filters.role:
             q &= _role_q(filters.role, board.board_id)
         if filters.new:
-            # Признака «новая» до K2.5 нет — новых задач нет (``is_new`` = false).
-            q &= Q(pk__in=[])
+            q &= is_new_q(board.board_id)
     return q
 
 
@@ -307,6 +318,62 @@ def build_board(board: Board, scope, filters: Filters) -> dict:
     }
 
 
+def _card_rows(queryset):
+    """Карточки без описания (``has_description`` — аннотацией) и с проектом —
+    как основная выборка доски."""
+    return (queryset.defer("description").select_related("project")
+            .annotate(has_description=ExpressionWrapper(~Q(description=""),
+                                                        output_field=BooleanField())))
+
+
+def personal_summary(scope) -> dict:
+    """``GET boards/personal/summary`` — блок профиля (спека §K2.5, K-28).
+
+    Владелец — только вызывающий (``elevated`` тоже получает свою). Набор —
+    личная доска без фильтров (окно «Готово»/«Отменено» по умолчанию):
+    ``columns`` и ``overdue_count`` совпадают с её счётчиками и с фильтром
+    ``due=overdue``, ``new_count`` — с ``new=1``. ``new`` — до 5 новых по
+    времени назначения вызывающего (новые выше), ``upcoming`` — до 5 рабочих
+    (``todo``/``in_progress``/``in_review``) по сроку, без срока — в конце.
+
+    Запросов — постоянное число: счётчики одним агрегатом, две выборки
+    карточек по 5 и одна сборка ``build_cards`` на обе.
+    """
+    board = resolve_board(BoardKind.PERSONAL, None, scope)
+    user_id = board.board_id
+    tasks = (Task.objects.filter(is_deleted=False)
+             .filter(board_base_q(board, scope))
+             .filter(done_window_q(DEFAULT_DONE_DAYS)))
+
+    new_q = filters_q(Filters(new=True), board)
+    overdue_q = filters_q(Filters(due="overdue"), board)
+    totals = tasks.order_by().aggregate(
+        new_count=Count("pk", filter=new_q),
+        overdue_count=Count("pk", filter=overdue_q),
+        **{f"status_{status}": Count("pk", filter=Q(status=status)) for status in COLUMNS},
+    )
+
+    assigned_at = (TaskAssignee.objects.filter(task=OuterRef("pk"), user_id=user_id)
+                   .values("assigned_at")[:1])
+    new = list(_card_rows(tasks.filter(is_new_q(user_id)))
+               .annotate(my_assigned_at=Subquery(assigned_at))
+               .order_by(F("my_assigned_at").desc(nulls_last=True), F("id").desc())
+               [:SUMMARY_LIMIT])
+    upcoming = list(_card_rows(tasks.filter(status__in=UPCOMING_STATUSES))
+                    .order_by(F("due_date").asc(nulls_last=True), F("created_at").desc(),
+                              F("id").desc())
+                    [:SUMMARY_LIMIT])
+    cards = build_cards(new + upcoming, board, scope)
+    return {
+        "new": cards[:len(new)],
+        "new_count": totals["new_count"],
+        "upcoming": cards[len(new):],
+        "columns": [{"status": status, "count": totals[f"status_{status}"]}
+                    for status in COLUMNS],
+        "overdue_count": totals["overdue_count"],
+    }
+
+
 def _side_counts(task_ids: list[int]) -> dict[tuple[str, int], int]:
     """Комментарии и вложения — один сгруппированный запрос на все карточки."""
     if not task_ids:
@@ -338,6 +405,12 @@ def _my_role(task: Task, user_id: int) -> str | None:
     if any(w.user_id == user_id for w in task.watchers.all()):
         return "watcher"
     return None
+
+
+def _is_new(task: Task, user_id: int) -> bool:
+    """Признак «новая» на личной доске — по предзагруженным строкам
+    исполнителей (то же условие, что ``is_new_q``, без запроса на карточку)."""
+    return any(a.user_id == user_id and a.seen_at is None for a in task.assignees.all())
 
 
 def _relation(task: Task, subtree: frozenset[int]) -> str | None:
@@ -404,8 +477,9 @@ def build_cards(tasks: list[Task], board: Board, scope) -> list[dict]:
             "relation": (_relation(task, board.subtree)
                          if board.kind == BoardKind.DEPARTMENT else None),
             "my_role": _my_role(task, board.board_id) if personal else None,
-            # Признак «новая» — K2.5 (личная доска); до него — всегда false.
-            "is_new": False,
+            # Только личная (K-28): на общих досках признак раскрыл бы, что
+            # открыл или не открыл другой человек.
+            "is_new": _is_new(task, board.board_id) if personal else False,
             "can": {"status": task_service.can_progress(task, scope),
                     "reorder": can_reorder(task, board, scope)},
         })

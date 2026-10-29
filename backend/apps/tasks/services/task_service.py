@@ -453,7 +453,9 @@ def claim(task_id: int, request) -> Task:
         raise DomainError("task_claim_unavailable",
                           "Задачу уже взяли в работу", status=409)
     user_id = scope.user_id
-    TaskAssignee.objects.create(task=task, user_id=user_id, role=AssigneeRole.PRIMARY)
+    # Взял сам — задача для него не «новая» (S2-15).
+    TaskAssignee.objects.create(task=task, user_id=user_id, role=AssigneeRole.PRIMARY,
+                                seen_at=assignee_seen_at(user_id, user_id))
     old_status = task.status
     task.assignee_id = user_id
     task.apply_transition(Status.IN_PROGRESS)
@@ -548,6 +550,23 @@ def _compose_initial_crew(primary_id: int | None,
             if by_user[uid] == AssigneeRole.PRIMARY and uid not in explicit_primary:
                 by_user[uid] = AssigneeRole.COLLABORATOR
     return list(by_user.items())
+
+
+def assignee_seen_at(user_id: int, actor_id: int | None):
+    """``seen_at`` НОВОЙ строки исполнителя (канбан, этап 2, K2.5, S2-15):
+    назначил себя сам — уже видел (``now()``), назначили другие — ``None``,
+    задача «новая» на его личной доске. Смена роли существующей строки сюда не
+    ходит; снятый и назначенный снова получает новую строку — снова новость."""
+    return timezone.now() if actor_id is not None and user_id == actor_id else None
+
+
+def mark_seen(task_id: int, request) -> None:
+    """``POST tasks/<id>/seen`` (§K2.5, S2-17): отметить, что вызывающий
+    открыл задачу. Невидимая — 404 (``load_for_action``); строки исполнителя
+    нет или она уже просмотрена — ничего. В журнал не пишется."""
+    load_for_action(task_id, request)
+    TaskAssignee.objects.filter(task_id=task_id, user_id=request.token.user_id,
+                                seen_at__isnull=True).update(seen_at=timezone.now())
 
 
 def _notify(recipient_id: int, actor_id: int | None, task: Task,
@@ -673,7 +692,8 @@ def create_task(data, user_id: int | None = None, *, scope=None) -> Task:
         task.labels.set(Label.objects.filter(id__in=data.label_ids))
 
     TaskAssignee.objects.bulk_create(
-        [TaskAssignee(task=task, user_id=uid, role=role) for uid, role in crew]
+        [TaskAssignee(task=task, user_id=uid, role=role,
+                      seen_at=assignee_seen_at(uid, user_id)) for uid, role in crew]
     )
 
     for uid, _role in crew:
@@ -781,7 +801,7 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
     task.save()
 
     if "assignee_id" in changes:
-        _sync_primary_assignee(task, changes["assignee_id"])
+        _sync_primary_assignee(task, changes["assignee_id"], user_id)
         if changes["assignee_id"]:
             _notify(changes["assignee_id"], user_id, task,
                     f"task_assigned:{task.key}")
@@ -850,8 +870,12 @@ def _check_update(task: Task, changes: dict, department_ids, scope) -> None:
         get_task(parent_id, scope=scope)                 # невидимый родитель — 404 (S1-18)
 
 
-def _sync_primary_assignee(task: Task, new_primary_id: int | None) -> None:
-    """Keep ``TaskAssignee`` consistent after the legacy scalar changed."""
+def _sync_primary_assignee(task: Task, new_primary_id: int | None,
+                           actor_id: int | None) -> None:
+    """Keep ``TaskAssignee`` consistent after the legacy scalar changed.
+
+    A brand-new row gets ``seen_at`` from ``assignee_seen_at`` (S2-15); an
+    existing row only changes role and keeps its flag."""
     task.assignees.filter(role=AssigneeRole.PRIMARY).exclude(
         user_id=new_primary_id
     ).update(role=AssigneeRole.COLLABORATOR)
@@ -863,7 +887,8 @@ def _sync_primary_assignee(task: Task, new_primary_id: int | None) -> None:
         row.save(update_fields=["role"])
     else:
         TaskAssignee.objects.create(task=task, user_id=new_primary_id,
-                                    role=AssigneeRole.PRIMARY)
+                                    role=AssigneeRole.PRIMARY,
+                                    seen_at=assignee_seen_at(new_primary_id, actor_id))
 
 
 def delete_task(task_id: int) -> None:
@@ -908,8 +933,9 @@ def replace_assignees(task_id: int, assignments: list,
                 row.role = a.role
                 row.save(update_fields=["role"])
         else:
-            TaskAssignee.objects.create(task=task, user_id=a.user_id,
-                                        role=a.role)
+            # Только новые строки получают признак; смена роли выше — нет.
+            TaskAssignee.objects.create(task=task, user_id=a.user_id, role=a.role,
+                                        seen_at=assignee_seen_at(a.user_id, actor_id))
             _notify(a.user_id, actor_id, task, f"task_assigned:{task.key}")
 
     primary = next((a.user_id for a in assignments

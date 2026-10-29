@@ -1957,6 +1957,25 @@ class BoardsListOut(BaseModel):
     projects: list[BoardsProjectRow]
 
 
+# ── сводка личной доски для профиля (канбан, этап 2, K2.5) ──────────────
+
+class SummaryColumnOut(BaseModel):
+    status: Status
+    count: int
+
+
+class PersonalSummaryOut(BaseModel):
+    """``GET boards/personal/summary`` (спека этапа 2 §K2.5): до 5 «новых» и
+    до 5 «ближайших» карточек облегчённого формата доски, счётчики колонок
+    личной доски без фильтров и просроченных."""
+
+    new: list[BoardCardOut]
+    new_count: int
+    upcoming: list[BoardCardOut]
+    columns: list[SummaryColumnOut]
+    overdue_count: int
+
+
 # ── перестановка карточки (канбан, этап 2, K2.3) ────────────────────────
 
 class MoveIn(BaseModel):

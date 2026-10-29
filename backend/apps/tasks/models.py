@@ -1150,6 +1150,12 @@ class TaskAssignee(models.Model):
         default=AssigneeRole.COLLABORATOR, db_default=AssigneeRole.COLLABORATOR,
     )
     assigned_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+    # Когда исполнитель открыл задачу (канбан, этап 2, K2.5; мастер-план
+    # §3.3). ``NULL`` — «новая задача» на его личной доске и в сводке
+    # профиля. Новой строке ставит ``task_service.assignee_seen_at``: сам
+    # себя назначил — ``now()``, назначили другие — ``NULL``. Наружу не
+    # отдаётся: признак читается только по строке самого вызывающего.
+    seen_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = "Исполнитель задачи"
@@ -1157,6 +1163,11 @@ class TaskAssignee(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["task", "user_id"],
                                     name="uq_task_assignee"),
+        ]
+        indexes = [
+            # «Новые» пользователя — малая доля строк: частичный индекс.
+            models.Index(fields=["user_id"], name="ix_task_assignee_unseen",
+                         condition=models.Q(seen_at__isnull=True)),
         ]
 
 

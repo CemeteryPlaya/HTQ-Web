@@ -1,5 +1,5 @@
-"""HTTP-ручки досок задач — ``/api/tasks/v1/boards/*`` и ``tasks/<id>/move``
-(канбан, этап 2).
+"""HTTP-ручки досок задач — ``/api/tasks/v1/boards/*``, ``tasks/<id>/move`` и
+``tasks/<id>/seen`` (канбан, этап 2).
 
 Спека этапа 2 §K2.2, S2-25: все ручки этапа — в паре ``urls_boards.py`` /
 ``views_boards.py`` (сторож гейта ``apps/access/tests/test_gate.py``
@@ -13,6 +13,8 @@
 
 from __future__ import annotations
 
+from django.http import HttpResponse
+
 from htqweb.http import api_view, json_error
 
 from . import schemas
@@ -20,6 +22,7 @@ from .models import BoardKind
 from .services import board_move
 from .services import board_service
 from .services import task_scope
+from .services import task_service
 from .views import _ParamError, _int_param, _str_param
 
 
@@ -78,6 +81,22 @@ def department_board(request, department_id: int):
 @api_view(methods=("GET",), module="tasks", level="read")
 def project_board(request, project_id: int):
     return _board(request, BoardKind.PROJECT, project_id)
+
+
+@api_view(methods=("GET",), module="tasks", level="read")
+def personal_summary(request):
+    """Сводка личной доски для профиля (спека §K2.5): владелец — только
+    токен, параметры запроса не читаются."""
+    return schemas.PersonalSummaryOut.model_validate(
+        board_service.personal_summary(task_scope.for_request(request)))
+
+
+@api_view(methods=("POST",), status=204, module="tasks", level="read")
+def task_seen(request, task_id: int):
+    """Отметка «просмотрено» своей строки исполнителя (§K2.5, S2-17): гейт
+    ``read`` — это не правка задачи. Ответ — 204 всегда, когда задача видна."""
+    task_service.mark_seen(task_id, request)
+    return HttpResponse(status=204)
 
 
 @api_view(methods=("POST",), body=schemas.MoveIn, module="tasks", level="write")

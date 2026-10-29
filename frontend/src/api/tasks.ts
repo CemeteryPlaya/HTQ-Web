@@ -764,6 +764,14 @@ export const transferTask = async (id: number, body: TaskTransferBody): Promise<
   return normalizeTask(res.data);
 };
 
+/**
+ * «Просмотрено»: гасит признак «новая задача» своей строки исполнителя
+ * (канбан K2.5). Сервер отвечает 204 и тогда, когда строки нет.
+ */
+export const markTaskSeen = async (id: number | string): Promise<void> => {
+  await api.post(`${BASE}tasks/${id}/seen/`);
+};
+
 export const fetchTaskStats = async (params?: Record<string, string>): Promise<TaskStats> => {
   const query = buildQuery(params, TASK_FIELD_ALIASES);
   const res = await api.get(`${BASE}tasks/stats/${query}`);
