@@ -498,6 +498,13 @@ business logic).
 | `/api/tasks/v1/tasks/{id}/`                       | GET, PATCH, DELETE | Невидимая — 404. Карточка несёт `can: {full_edit, soft_edit, comment, transfer, claim, delete}` (те же правила, что у ручек — кнопки фронта показываются по ним) и `department_links: [{department_id, name, kind}]` (`member` — отдел-участник, `origin` — отдел-отправитель переноса); `department_ids`/`departments` — только участники. Связи и подзадачи в карточке — только видимые. PATCH: `reporter_id` меняет только `elevated` (422 `task_reporter_forbidden`); отдел — в пределах своего поддерева (403 `task_department_forbidden`), у главы — управляемых поддеревьев, дальше — 422 `task_department_use_transfer` (для этого есть перенос); закрытый отдел — 422 `task_department_inactive` |
 | `/api/tasks/v1/tasks/{id}/transfer/`              | POST   | «Отправить в отдел» (канбан K1.6): `{department_id, sender_department_id?}` (лишнее поле — 422). Переносит глава отдела задачи (основной отдел — в поддереве управляемых) или `elevated`; задачу без отдела — глава с полной правкой. Исполнители снимаются, статус — `todo` (в т.ч. из `in_review`), отдел-отправитель остаётся связью `origin` (видит ход работ, прав не получает); автор, руководитель, делегаты, наблюдатели — те же. Глава отдела-получателя получает уведомление. Коды: 403 `task_transfer_forbidden`, 409 `task_transfer_terminal` (`done`/`cancelled`), 422 `task_transfer_same`, `task_department_inactive`, `task_transfer_sender` (отправитель — не свой отдел); выключенный `hr` — 503 (кроме `elevated`). Ответ — карточка |
 | `/api/tasks/v1/tasks/{id}/claim/`                 | POST   | «Взять в работу»: неразобранная (`backlog`/`todo`, без исполнителей) задача СВОЕГО отдела — основной отдел или связь-участник в поддереве своего или управляемых отделов. Вызывающий — основной исполнитель, статус `in_progress`. Видна только как отправителю (`origin`), через «все отделы» или доску проекта — 403 `task_claim_forbidden`; уже взята или не ждёт исполнителя — 409 `task_claim_unavailable`. Двое одновременно — один 200, другой 409. Ответ — карточка |
+| `/api/tasks/v1/tasks/{id}/move`                   | POST   | Перестановка карточки на доске и перенос между колонками (канбан K2.3, гейт `tasks:write`): `{board: {kind, id?}, status, after_id?, before_id?}` (лишнее поле — 422; `id` у `personal` — 422). `after_id` — видимая карточка над перемещаемой, `before_id` — под ней; нет обеих — в конец колонки. Статус равен текущему — чистая перестановка, без журнала. Порядок отказов: доска не видна — 404 `board_not_found`; задача не видна — 404, не на этой доске — 404 `task_not_on_board`; нет права на смену статуса — 403 `task_move_forbidden`; переход запрещён FSM — 400 `task_transition_invalid` (`details.allowed`); нет права на порядок — 403 `task_move_forbidden`; соседи не годятся — 409 `board_order_stale` (тело одинаковое при любой причине — клиент перечитывает колонку). Право на порядок: личная — всегда; отдела — ход работ по задаче или доска в поддереве управляемых отделов; проекта — ход работ или владелец доски; ОД и ГД («все отделы», узел `project.board`) — нет. Ответ — карточка доски |
+| `/api/tasks/v1/tasks/{id}/seen`                   | POST   | «Просмотрено» (канбан K2.5, гейт `tasks:read`): снимает признак «новая» со СВОЕЙ строки исполнителя этой задачи. 204 всегда, когда задача видна (нет строки — ничего не меняется), невидимая — 404; в журнал не пишется. Фронт зовёт при открытии `/tasks/{id}` |
+| `/api/tasks/v1/boards/`                           | GET    | Доски, которые вызывающий может открыть: `{personal: true, departments: [{id, name, path, depth, source, is_active}], projects: [{id, name, color, project_ref, project_code}]}`. `departments` — действующие отделы поддеревьев своего (`source: own`) и управляемых (`managed`); у «всех отделов» и `elevated` — все отделы компании (`all`), закрытые с `is_active: false` в конце; порядок — по `path`. Выключенный `hr` — `departments: []` |
+| `/api/tasks/v1/boards/personal`                   | GET    | Личная доска: задачи, где вызывающий исполнитель, автор, руководитель, делегат или наблюдатель. Владелец — только токен (параметров нет, `user_id` и пр. не читаются). Карточка несёт `my_role` (старшая роль: `assignee > supervisor > reporter > delegate > watcher`) и `is_new` (назначен исполнителем и ещё не открывал задачу). Доп. фильтры: `role=assignee\|supervisor\|reporter\|delegate\|watcher`, `new=0\|1` |
+| `/api/tasks/v1/boards/personal/summary`           | GET    | Сводка личной доски для профиля: `{new, new_count, upcoming, columns: [{status, count}], overdue_count}` — до 5 новых (по времени назначения), до 5 ближайших по сроку из `todo`/`in_progress`/`in_review`, счётчики колонок без фильтров, просроченные. `elevated` получает свою сводку |
+| `/api/tasks/v1/boards/departments/{id}`           | GET    | Доска отдела с поддеревом: задачи, чей основной отдел или связь любого вида — в поддереве. Открывают отдел своего поддерева или управляемого, «все отделы», `elevated`; иначе 404 `board_not_found`. Выключенный `hr` — 503 раньше любых 404/422. Карточка несёт `relation`: `own` (основной отдел), `linked` (связь-участник), `sent` (только связь `origin`) |
+| `/api/tasks/v1/boards/projects/{id}`              | GET    | Доска проекта (`tasks.Project`): правила видимости — как у списка досок (`projects/`); 404 `board_not_found`. Задачи — видимые вызывающему; держателю доски по узлу `project.board` — все задачи доски |
 | `/api/tasks/v1/tasks/{id}/comments/`              | GET, POST |                           |
 | `/api/tasks/v1/tasks/{id}/attachments/`           | GET, POST |                           |
 | `/api/tasks/v1/tasks/{id}/activity/`              | GET    | Activity log                 |
@@ -572,6 +579,41 @@ business logic).
 исполнители. Видимость через «все отделы», доску проекта или связь `origin` прав не даёт (ОД и ГД
 только читают и комментируют). Ошибки новых правил — `{detail, code, fields}` с кодами выше; прежние
 ответы `{"detail"}` не менялись.
+
+**Доски задач** (канбан-доски, этап 2; спека
+[docs/plans/2026-10-27-kanban-stage2-spec.md](docs/plans/2026-10-27-kanban-stage2-spec.md)). Доска — запрос
+над задачами, а не таблица: ключ — пара `(kind, id)`, `personal` (id не передаётся — это токен),
+`department` (id отдела `hr`), `project` (`tasks.Project.id`). Ответ любой доски —
+`{board: {kind, id, title, background}, columns: [{status, count, cards, has_more}], can: {create_statuses}}`:
+семь колонок всегда, в порядке FSM (`backlog, todo, in_progress, in_review, blocked, done, cancelled`),
+пустая — `count: 0`; `cards` — первые 200, `has_more = count > 200` (дозагрузки колонки пока нет).
+`done`/`cancelled` — только закрытые за `?done_days=` суток (по умолчанию 30, `0` — все, до 3650).
+Фильтры всех досок: `q` (название, описание, ключ), `label`, `member` (исполнитель),
+`due=overdue|soon|none`; плохое значение — 422. Карточка облегчённая:
+`{id, key, summary, status, priority, labels, due_date, completed_at, progress_percent, has_description,
+counts: {comments, attachments}, members: [{user_id, name, avatar_url, role}], project, department,
+relation, my_role, is_new, can: {status, reorder}}` — `can.status` и `can.reorder` считаются теми же
+функциями, что проверяют `PATCH status` и `move`. Порядок в колонке — ручной (ранг строки
+`BoardCardRank` этой доски), карточки без ранга — ниже ранжированных, новые выше; **ранг наружу не
+отдаётся**. Каждая доска хранит свой порядок: перестановка на доске отдела не двигает карточку на
+личной; перенос в другой отдел сбрасывает порядок задачи на досках отделов.
+`can.create_statuses` — колонки, в которые можно быстро добавить карточку: `[]`, если создание на этой
+доске не пройдёт правил; иначе `backlog`, `todo`, у `elevated` ещё `in_progress`, `in_review`,
+`blocked`; `done`/`cancelled` — ни у кого.
+
+**Быстрое добавление и право на доску проекта.** `POST tasks/` принимает необязательное
+`board: {kind, id?}`: доска должна быть видна (404 `board_not_found`; доска отдела при выключенном
+`hr` — 503 первым), отдел или проект доски подставляется, если не прислан, а присланный отдел вне
+поддерева доски или другой проект — 422 `task_board_mismatch`; статус — из `can.create_statuses`
+(иначе 422 `task_status_initial`, `done`/`cancelled` — и у `elevated`); карточка встаёт в конец своей
+колонки; задача, не попавшая на доску (например, пакет работ другого проекта или чужой автор на личной
+доске), — 422 `task_board_mismatch` и откат. Ответ — прежняя карточка задачи. Ставить задачу в доску
+проекта — при создании и при смене проекта (`project_id` или `roadmap_id`: пакет работ задаёт проект
+сам), с `board` и без — может `elevated`, владелец доски (руководитель «Проекта») или член отдела
+доски; иначе 403 `task_project_forbidden`. Видимость доски узлом `project.board` или «всеми отделами»
+права ставить задачи не даёт. Сознательные изменения поведения этапа 2: эта проверка (раньше
+`project_id`/`roadmap_id` не проверялись вовсе) и строка `status` в журнале задачи при `PATCH status`
+(раньше смена статуса через `PATCH` в журнал не писалась).
 
 Source: `backend/apps/tasks/urls.py`. FSM transitions and the role model
 (reporter/supervisor/assignee/delegate/watcher) are unchanged from the

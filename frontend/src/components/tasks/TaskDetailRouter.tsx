@@ -20,13 +20,15 @@ export const TaskDetailRouter: React.FC = () => {
     // страницах: одно место для обеих. Без условия «я исполнитель» — сервер
     // сам ничего не делает, если строки нет. Страж от двойного эффекта
     // StrictMode: один вызов на id. Признак второстепенный — ошибку не
-    // показываем.
+    // показываем. В архивной компании запись отвергается 403 с тостом
+    // «только чтение», поэтому ждём прав и в архиве не зовём.
     const seenFor = useRef<string | null>(null);
+    const { isLoading: permissionsLoading, companyArchived } = permissions;
     useEffect(() => {
-        if (!id || seenFor.current === id) return;
+        if (!id || permissionsLoading || companyArchived || seenFor.current === id) return;
         seenFor.current = id;
         void markTaskSeen(id).catch(() => undefined);
-    }, [id]);
+    }, [id, permissionsLoading, companyArchived]);
 
     if (isLoading) {
         return (

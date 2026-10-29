@@ -18,8 +18,8 @@ from __future__ import annotations
 import pytest
 from django.test import Client
 
-from apps.tasks.models import (BoardCardRank, BoardKind, DepartmentLinkKind, Status, Task,
-                               TaskDepartmentLink)
+from apps.tasks.models import (BoardCardRank, BoardKind, DepartmentLinkKind, ProjectSite,
+                               Roadmap, Site, SiteBlock, Status, Task, TaskDepartmentLink)
 
 from .helpers import BASE, post_json
 from .org_fixtures import (ELEVATED, EMP_DEV, EMP_IT, HEAD_IT, OD, OUTSIDER, PM, TD,
@@ -238,6 +238,52 @@ def test_project_board_by_node_is_forbidden(org):
     project = make_board("П-Q6", members=(PM,), department=org.ops)
     response = _create(as_user(OD), _ref(PROJECT, project.pk))
     assert (response.status_code, _code(response)) == (403, "task_project_forbidden")
+
+
+def _roadmap(project) -> Roadmap:
+    site = Site.objects.create(name=f"Площадка {project.pk}", code=f"Q{project.pk}")
+    ProjectSite.objects.create(project=project, site=site, is_primary=True)
+    block = SiteBlock.objects.create(site=site, name="Блок 1")
+    return Roadmap.objects.create(project=project, site_block=block, name="Монтаж")
+
+
+def test_roadmap_of_other_allowed_project_is_rolled_back(org):
+    """Пакет работ задаёт проект сам (S2-21): пакет другого проекта, куда
+    вызывающему ставить можно, уводит задачу с доски — 422 и откат."""
+    project = make_board("П-Q8", department=org.it)
+    other = make_board("П-Q9", department=org.it)
+    roadmap = _roadmap(other)
+    count = Task.objects.count()
+    response = _create(as_user(EMP_IT), _ref(PROJECT, project.pk), roadmap_id=roadmap.pk)
+    assert (response.status_code, _code(response)) == (422, "task_board_mismatch")
+    assert Task.objects.count() == count
+    assert not BoardCardRank.objects.exists()
+
+
+def test_roadmap_of_foreign_project_is_forbidden(org):
+    """Пакет работ чужого проекта — право проверяется по итоговому проекту
+    (403), а не по проекту доски."""
+    project = make_board("П-Q10", department=org.it)
+    foreign = make_board("П-Q11", department=org.ops)
+    roadmap = _roadmap(foreign)
+    count = Task.objects.count()
+    response = _create(as_user(EMP_IT), _ref(PROJECT, project.pk), roadmap_id=roadmap.pk)
+    assert (response.status_code, _code(response)) == (403, "task_project_forbidden")
+    assert Task.objects.count() == count
+
+
+def test_extra_department_follows_plain_create_rules(org):
+    """Доска проверяет только основной отдел (S2-10); дополнительный отдел вне
+    её поддерева решают прежние правила отдела — так же, как без доски."""
+    body = {"department_ids": [org.dev.id, org.ops.id]}
+    plain = _create(as_user(EMP_IT), **body)
+    count = Task.objects.count()
+    quick = _create(as_user(EMP_IT), _ref(DEPT, org.it.id), **body)
+    assert (quick.status_code, _code(quick)) == (plain.status_code, _code(plain))
+    if quick.status_code == 201:
+        assert quick.json()["id"] in _column_ids(as_user(EMP_IT), DEPT, org.it.id, "todo")
+    else:
+        assert Task.objects.count() == count
 
 
 # ── личная доска ─────────────────────────────────────────────────────────

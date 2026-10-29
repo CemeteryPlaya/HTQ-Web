@@ -25,8 +25,9 @@ const profileState = vi.hoisted(() => ({ isLoading: false }));
 vi.mock('@/hooks/useActiveProfile', () => ({
   useActiveProfile: () => ({ activeProfile: null, isLoading: profileState.isLoading }),
 }));
+const permState = vi.hoisted(() => ({ isLoading: false, companyArchived: false }));
 vi.mock('@/hooks/usePermissions', () => ({
-  usePermissions: () => ({ atLeast: () => true }),
+  usePermissions: () => ({ atLeast: () => true, ...permState }),
 }));
 vi.mock('@/pages/hr/HRTaskDetail', () => ({ default: () => <div>Карточка задачи</div> }));
 vi.mock('@/pages/hr/EmployeeTaskDetail', () => ({ default: () => <div>Задача сотрудника</div> }));
@@ -38,17 +39,21 @@ const GoTo: React.FC<{ to: string }> = ({ to }) => {
   return <button type="button" onClick={() => navigate(to)}>перейти</button>;
 };
 
-const page = (
+// Новый элемент на каждый вызов: `rerender` с прежним React пропустил бы.
+const makePage = () => (
   <>
     <Routes><Route path="/tasks/:id" element={<TaskDetailRouter />} /></Routes>
     <GoTo to="/tasks/43" />
   </>
 );
+const page = makePage();
 
 beforeEach(() => {
   markTaskSeen.mockReset();
   markTaskSeen.mockResolvedValue(undefined);
   profileState.isLoading = false;
+  permState.isLoading = false;
+  permState.companyArchived = false;
 });
 
 describe('TaskDetailRouter — отметка «просмотрено»', () => {
@@ -70,6 +75,26 @@ describe('TaskDetailRouter — отметка «просмотрено»', () =>
     profileState.isLoading = true;
     renderWithProviders(page, { route: '/tasks/42' });
     await waitFor(() => expect(markTaskSeen).toHaveBeenCalledWith('42'));
+  });
+
+  it('в архивной компании не зовёт — запись там отвергается 403 с тостом', async () => {
+    permState.companyArchived = true;
+    renderWithProviders(page, { route: '/tasks/42' });
+    expect(await screen.findByText('Карточка задачи')).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(markTaskSeen).not.toHaveBeenCalled();
+  });
+
+  it('ждёт загрузки прав: архив ещё не известен — не зовёт', async () => {
+    permState.isLoading = true;
+    const { rerender } = renderWithProviders(page, { route: '/tasks/42' });
+    expect(await screen.findByText('Карточка задачи')).toBeInTheDocument();
+    expect(markTaskSeen).not.toHaveBeenCalled();
+    permState.isLoading = false;
+    rerender(makePage());
+    await waitFor(() => expect(markTaskSeen).toHaveBeenCalledTimes(1));
   });
 
   it('новый id в адресе — новый вызов', async () => {

@@ -648,9 +648,15 @@ def _rich(n: int, org, project) -> None:
         [TaskDepartmentLink(task=t, department_id=org.dev.id) for t in tasks])
 
 
+#: Таблицы платформы за кэшем на 5 с (рубильник сервисов, резолв компании
+#: запроса): истечёт кэш между замерами — лишние запросы, к доске не
+#: относящиеся. Их не считаем.
+_TTL_CACHED = ("core_service_status", '"companies_')
+
+
 def _counted(context) -> int:
-    # Рубильник сервисов кэшируется на 5 с — его запрос к доске не относится.
-    return sum(1 for q in context.captured_queries if "core_service_status" not in q["sql"])
+    return sum(1 for q in context.captured_queries
+               if not any(table in q["sql"] for table in _TTL_CACHED))
 
 
 @pytest.mark.parametrize("kind", ["personal", "department", "project"])

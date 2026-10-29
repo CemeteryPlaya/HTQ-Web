@@ -213,14 +213,33 @@ def test_list_queries_do_not_grow_with_subtree(org):
         Department.objects.create(name=f"Подотдел {i}", path=f"kb_it.extra{i}")
     with CaptureQueriesContext(connection) as large:
         client.get(f"{BASE}/tasks/?limit=50", **as_user(EMP_IT))
-    # Рубильник сервисов кэшируется на 5 с: истечёт между запросами — у
-    # одного из них будет лишний запрос к ServiceStatus, к поддереву не
-    # относящийся. Его не считаем.
-    assert _counted(large) <= _counted(small)
+    # Рубильник сервисов и резолв компании запроса (компания, её модули,
+    # членство) кэшируются на 5 с: истечёт кэш между запросами — у одного из
+    # них будут лишние запросы, к поддереву не относящиеся (под нагрузкой
+    # полного прогона это случалось). Их не считаем.
+    assert _counted(large) <= _counted(small), _extra(large, small)
+
+
+#: Таблицы платформы за кэшем на 5 с (``apps.core.services``,
+#: ``apps.companies.interface``).
+_TTL_CACHED = ("core_service_status", '"companies_')
 
 
 def _counted(context) -> int:
-    return sum(1 for q in context.captured_queries if "core_service_status" not in q["sql"])
+    return sum(1 for q in context.captured_queries
+               if not any(table in q["sql"] for table in _TTL_CACHED))
+
+
+def _extra(large, small) -> list[str]:
+    """Запросы, которых в «малом» прогоне не было, — для сообщения падения."""
+    seen = [q["sql"] for q in small.captured_queries]
+    extra = []
+    for q in large.captured_queries:
+        if q["sql"] in seen:
+            seen.remove(q["sql"])
+        else:
+            extra.append(q["sql"][:120])
+    return extra
 
 
 def test_scope_built_once_per_request(org, monkeypatch):
