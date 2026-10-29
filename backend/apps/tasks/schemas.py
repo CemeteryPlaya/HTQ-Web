@@ -1816,3 +1816,117 @@ class HoldingTotals(BaseModel):
 class HoldingProjectsOut(BaseModel):
     companies: list[HoldingCompanyRow]
     totals: HoldingTotals
+
+
+# ── доски (канбан, этап 2, K2.2) ────────────────────────────────────────
+#
+# Ответы ручек ``boards/*``. Ранга карточки здесь нет и быть не должно
+# (S2-19): по разнице рангов считались бы скрытые карточки между видимыми.
+
+class BoardBackground(BaseModel):
+    type: Literal["gradient", "color"]
+    value: str
+
+
+class BoardHeader(BaseModel):
+    kind: Literal["personal", "department", "project"]
+    #: У личной доски — ``None``: владелец берётся только из токена.
+    id: int | None
+    #: У личной — ``None`` (фронт подписывает её сам, S2-11).
+    title: str | None
+    background: BoardBackground
+
+
+class BoardCardLabel(BaseModel):
+    id: int
+    name: str
+    color: str
+
+
+class BoardCardCounts(BaseModel):
+    comments: int
+    attachments: int
+
+
+class BoardCardMember(BaseModel):
+    user_id: int
+    name: str | None
+    avatar_url: str | None
+    role: AssigneeRole
+
+
+class BoardCardProject(BaseModel):
+    id: int
+    name: str
+    color: str
+
+
+class BoardCardDepartment(BaseModel):
+    id: int
+    name: str | None
+
+
+class BoardCardCan(BaseModel):
+    status: bool
+    reorder: bool
+
+
+class BoardCardOut(BaseModel):
+    id: int
+    key: str
+    summary: str
+    status: Status
+    priority: Priority
+    labels: list[BoardCardLabel]
+    due_date: date | None
+    completed_at: datetime | None
+    progress_percent: int
+    has_description: bool
+    counts: BoardCardCounts
+    members: list[BoardCardMember]
+    project: BoardCardProject | None
+    department: BoardCardDepartment | None
+    relation: Literal["own", "linked", "sent"] | None
+    my_role: Literal["assignee", "supervisor", "reporter", "delegate", "watcher"] | None
+    is_new: bool
+    can: BoardCardCan
+
+
+class BoardColumnOut(BaseModel):
+    status: Status
+    count: int
+    cards: list[BoardCardOut]
+    has_more: bool
+
+
+class BoardCan(BaseModel):
+    create_statuses: list[Status]
+
+
+class BoardOut(BaseModel):
+    board: BoardHeader
+    columns: list[BoardColumnOut]
+    can: BoardCan
+
+
+class BoardsDepartmentRow(BaseModel):
+    id: int
+    name: str
+    path: str
+    depth: int
+    source: Literal["own", "managed", "all"]
+    is_active: bool
+
+
+class BoardsProjectRow(BaseModel):
+    id: int
+    name: str
+    color: str
+    project_ref: str
+    project_code: str | None
+
+
+class BoardsListOut(BaseModel):
+    personal: bool
+    departments: list[BoardsDepartmentRow]
+    projects: list[BoardsProjectRow]

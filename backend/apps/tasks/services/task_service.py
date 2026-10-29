@@ -136,6 +136,26 @@ def department_q(department_ids, *, member_only: bool = False) -> Q:
     return Q(department_id__in=ids) | Exists(links)
 
 
+def participant_exists_q(user_id: int) -> Q:
+    """Участие в задаче — то же правило, что ``_participant_q``, но строки
+    исполнителей, делегатов и наблюдателей — через ``Exists``, без джойнов.
+
+    Для выборок досок (спека этапа 2, S2-18): без джойнов строки не множатся,
+    и выборке не нужен ``DISTINCT``. Личная доска — ровно это условие (K-03).
+    """
+    def rows(model):
+        return Exists(model.objects.filter(task=OuterRef("pk"), user_id=user_id))
+
+    return (
+        Q(assignee_id=user_id)
+        | Q(reporter_id=user_id)
+        | Q(supervisor_id=user_id)
+        | rows(TaskAssignee)
+        | rows(TaskDelegate)
+        | rows(TaskWatcher)
+    )
+
+
 def visibility_q(scope) -> Q | None:
     """Что видит вызывающий (мастер-план канбан-досок §5.2).
 
@@ -148,7 +168,20 @@ def visibility_q(scope) -> Q | None:
     """
     if scope is None or scope.elevated:
         return None
-    q = _participant_q(scope.user_id)
+    return _widened(_participant_q(scope.user_id), scope)
+
+
+def visibility_exists_q(scope) -> Q | None:
+    """Та же формула, что ``visibility_q``, но участие — через ``Exists``
+    (``participant_exists_q``): условие для выборок без ``DISTINCT`` — доски
+    проектов (спека этапа 2 §1, S2-18). ``None`` — без ограничений."""
+    if scope is None or scope.elevated:
+        return None
+    return _widened(participant_exists_q(scope.user_id), scope)
+
+
+def _widened(q: Q, scope) -> Q:
+    """Участие ``q`` плюс отделы, «все отделы» и доски «Проектов» (§5.2)."""
     if scope.department_ids:
         q |= department_q(scope.department_ids)
     if scope.all_departments:
@@ -358,7 +391,9 @@ def can_edit(task: Task, scope) -> bool:
         return True
     if is_head_of(task, scope):
         return True
-    return task.delegates.filter(user_id=scope.user_id).exists()
+    # Обход ``.all()``, а не ``.filter().exists()`` (S2-26): с предзагрузкой
+    # (доска, карточка) — без запроса на задачу, без неё — один запрос, как был.
+    return any(row.user_id == scope.user_id for row in task.delegates.all())
 
 
 def tab_q(tab: str | None, scope) -> Q | None:
@@ -434,7 +469,23 @@ def can_progress(task: Task, scope) -> bool:
         return True
     if task.assignee_id == scope.user_id:
         return True
-    return task.assignees.filter(user_id=scope.user_id).exists()
+    return any(row.user_id == scope.user_id for row in task.assignees.all())
+
+
+def can_create_on_project(project, scope) -> bool:
+    """Право ставить задачи в доску проекта (спека этапа 2, S2-21).
+
+    Администратор задач, владелец доски (= руководитель «Проекта») или член
+    отдела доски (поддеревья своего и управляемых отделов). Видимость доски
+    через узел ``project.board`` и через «все отделы» права не даёт — это
+    доступ только для чтения. Чистый предикат: создание и правка задач его
+    пока не зовут (K2.4), им пользуются флаги доски ``can.create_statuses``.
+    """
+    if scope.elevated:
+        return True
+    if project.owner_id is not None and project.owner_id == scope.user_id:
+        return True
+    return project.department_id is not None and project.department_id in scope.department_ids
 
 
 def require_full_edit(task: Task, request) -> None:
