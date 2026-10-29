@@ -17,8 +17,8 @@ from apps.hr import interface as hr
 from htqweb.errors import DomainError
 from htqweb.fallback import fallback
 
-from ..models import (DepartmentLinkKind, Status, TERMINAL_STATUSES, Task, TaskAssignee,
-                      TaskDepartmentLink)
+from ..models import (BoardCardRank, BoardKind, DepartmentLinkKind, Status, TERMINAL_STATUSES,
+                      Task, TaskAssignee, TaskDepartmentLink)
 from . import department_rules
 from . import task_scope
 from . import task_service
@@ -101,6 +101,10 @@ def transfer(task_id: int, target_department_id: int, request, *,
     task.status = Status.TODO
     task.department_id = target_department_id
     task.save()
+    # Места на досках отделов (S2-16): у получателя задача встаёт в
+    # неранжированную часть «К выполнению», сверху. Ранги личных досок и
+    # досок проектов остаются — задача на них та же.
+    BoardCardRank.objects.filter(task=task, board_kind=BoardKind.DEPARTMENT).delete()
 
     task_service._log(task, actor, "transfer", sender, target_department_id)
     task_service._log(task, actor, "department_id", old_department, target_department_id)

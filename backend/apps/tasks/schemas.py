@@ -1930,3 +1930,39 @@ class BoardsListOut(BaseModel):
     personal: bool
     departments: list[BoardsDepartmentRow]
     projects: list[BoardsProjectRow]
+
+
+# ── перестановка карточки (канбан, этап 2, K2.3) ────────────────────────
+
+class BoardRef(BaseModel):
+    """Доска в теле запроса: ``{kind, id?}``. У личной ``id`` нет вовсе —
+    владелец только из токена (мастер-план §5.4); присланный ``id`` — 422,
+    даже ``null``. У досок отдела и проекта ``id`` обязателен."""
+
+    kind: Literal["personal", "department", "project"]
+    id: int | None = None
+
+    model_config = {"extra": "forbid"}
+
+    @model_validator(mode="after")
+    def _check_id(self):
+        if self.kind == "personal":
+            if "id" in self.model_fields_set:
+                raise ValueError("у личной доски id не передаётся")
+        elif self.id is None:
+            raise ValueError("id доски обязателен")
+        return self
+
+
+class MoveIn(BaseModel):
+    """``POST tasks/<id>/move`` (спека этапа 2 §K2.3). ``after_id`` — видимая
+    карточка над перемещаемой, ``before_id`` — под ней; нет обеих — в конец
+    колонки. ``status`` равен текущему — чистая перестановка (S2-27). Ранга в
+    теле нет и быть не может (S2-19): лишние поля — 422."""
+
+    board: BoardRef
+    status: Status
+    after_id: int | None = None
+    before_id: int | None = None
+
+    model_config = {"extra": "forbid"}

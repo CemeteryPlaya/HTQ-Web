@@ -1,4 +1,5 @@
-"""HTTP-ручки досок задач — ``/api/tasks/v1/boards/*`` (канбан, этап 2).
+"""HTTP-ручки досок задач — ``/api/tasks/v1/boards/*`` и ``tasks/<id>/move``
+(канбан, этап 2).
 
 Спека этапа 2 §K2.2, S2-25: все ручки этапа — в паре ``urls_boards.py`` /
 ``views_boards.py`` (сторож гейта ``apps/access/tests/test_gate.py``
@@ -16,6 +17,7 @@ from htqweb.http import api_view, json_error
 
 from . import schemas
 from .models import BoardKind
+from .services import board_move
 from .services import board_service
 from .services import task_scope
 from .views import _ParamError, _int_param, _str_param
@@ -76,3 +78,10 @@ def department_board(request, department_id: int):
 @api_view(methods=("GET",), module="tasks", level="read")
 def project_board(request, project_id: int):
     return _board(request, BoardKind.PROJECT, project_id)
+
+
+@api_view(methods=("POST",), body=schemas.MoveIn, module="tasks", level="write")
+def task_move(request, task_id: int, data: schemas.MoveIn):
+    """Перестановка карточки и перенос между колонками (спека §K2.3): доска,
+    задача и права — в ``board_move``; ответ — карточка доски."""
+    return schemas.BoardCardOut.model_validate(board_move.move(task_id, request, data))

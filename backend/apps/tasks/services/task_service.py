@@ -730,15 +730,11 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
                 changes["site_block_id"])
 
     if "status" in changes:
-        target = changes.pop("status")
-        try:
-            task.apply_transition(target)
-        except ValueError as exc:
-            # Invalid FSM edge -> the original's 400.
-            raise ValueError(str(exc)) from exc
-        if task.assignee_id:
-            _notify(task.assignee_id, user_id, task,
-                    f"status_changed:{task.key}")
+        # Та же функция, что у ``move`` доски (S2-06): переход FSM, журнал
+        # ``status`` (раньше ``PATCH`` его не писал) и прежнее уведомление.
+        # Прежний статус тоже идёт сюда: такого перехода в FSM нет, и ``PATCH``
+        # отвечает прежним 400, как до этапа 2.
+        change_status(task, changes.pop("status"), user_id)
 
     for field_name in TRACKED_FIELDS:
         if field_name in changes:
@@ -774,6 +770,28 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
                 defaults={"kind": DepartmentLinkKind.MEMBER})
 
     return task
+
+
+def change_status(task: Task, target: str, actor_id: int | None) -> None:
+    """Смена статуса задачи — одна для ``PATCH`` и ``move`` доски (спека
+    этапа 2 §K2.3, S2-06).
+
+    Переход проверяет FSM (``ValueError`` — ``PATCH`` отдаёт прежний 400
+    ``{"detail"}``, ``move`` — ``task_transition_invalid``); задача меняется
+    только в памяти (``apply_transition``: ``completed_at``, прогресс 100 у
+    «Готово») — сохраняет вызывающий, один раз; журнал ``status``; прежнее
+    уведомление основному исполнителю. Права проверяет вызывающий. Для того же
+    статуса ``move`` её не зовёт (S2-27): такого перехода в FSM нет.
+    """
+    old_status = task.status
+    try:
+        task.apply_transition(target)
+    except ValueError as exc:
+        # Invalid FSM edge -> the original's 400.
+        raise ValueError(str(exc)) from exc
+    _log(task, actor_id, "status", old_status, task.status)
+    if task.assignee_id:
+        _notify(task.assignee_id, actor_id, task, f"status_changed:{task.key}")
 
 
 def _check_update(task: Task, changes: dict, department_ids, scope) -> None:

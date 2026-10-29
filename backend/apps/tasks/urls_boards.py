@@ -1,4 +1,5 @@
-"""Маршруты досок задач ``/api/tasks/v1/boards…`` (канбан, этап 2, S2-25).
+"""Маршруты досок задач ``/api/tasks/v1/boards…`` и ``tasks/<id>/move``
+(канбан, этап 2, S2-25).
 
 Подключается из ``urls.py`` через ``include``. ``APPEND_SLASH = False``:
 каждый путь — в обоих написаниях. У личной доски параметров пути нет —
@@ -18,4 +19,6 @@ urlpatterns = [
     path("boards/departments/<int:department_id>/", views.department_board),
     path("boards/projects/<int:project_id>", views.project_board),
     path("boards/projects/<int:project_id>/", views.project_board),
+    path("tasks/<int:task_id>/move", views.task_move),
+    path("tasks/<int:task_id>/move/", views.task_move),
 ]
