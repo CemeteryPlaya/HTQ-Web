@@ -23,7 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import timedelta
 
-from django.db import models
+from django.db import models, transaction
 from django.db.models import (BooleanField, CharField, Count, Exists, ExpressionWrapper, F,
                               OuterRef, Q, Subquery, Value, Window)
 from django.db.models.functions import Collate, RowNumber
@@ -38,10 +38,12 @@ from htqweb.fallback import fallback
 from ..models import (AssigneeRole, BoardCardRank, BoardKind, DepartmentLinkKind, Project,
                       Status, TERMINAL_STATUSES, Task, TaskAssignee, TaskAttachment,
                       TaskComment, TaskDelegate, TaskWatcher)
+from . import board_rank
 from . import board_scope
 from . import department_rules
 from . import hydration
 from . import project_service
+from . import task_scope
 from . import task_service
 
 #: Колонки доски — статусы в порядке FSM; в ответе есть всегда (§1).
@@ -427,21 +429,129 @@ def can_reorder(task: Task, board: Board, scope) -> bool:
     return owner is not None and owner == scope.user_id
 
 
-def create_statuses(board: Board, scope) -> list[str]:
+def _create_rules_error(board: Board, scope, department_ids) -> DomainError | None:
+    """Отказ, которым создание на этой доске не пройдёт правил, или ``None``:
+    доска отдела — правила отдела (``origin_for_create``: глава в чужой отдел —
+    да, со связью ``origin``; рядовой и директор с одним «все отделы» — нет),
+    доска проекта — право ставить в неё задачи (S2-21). Ошибка та же, что
+    поднимет само создание."""
+    if board.kind == BoardKind.DEPARTMENT:
+        try:
+            department_rules.origin_for_create(scope, department_ids)
+        except DomainError as exc:
+            return exc
+    elif board.kind == BoardKind.PROJECT:
+        if not task_service.can_create_on_project(board.project, scope):
+            return task_service.project_forbidden()
+    return None
+
+
+def create_statuses(board: Board, scope, *, department_ids=None) -> list[str]:
     """Колонки быстрого добавления (S2-09): пусто, если создание на этой доске
     не пройдёт правил; иначе «Бэклог» и «К выполнению» (+ три рабочие у
     администратора задач). Одна функция для ответа доски и для ``POST`` (K2.4).
+
+    ``department_ids`` — отделы будущей задачи (``POST`` с отделом из
+    поддерева доски); по умолчанию — сам отдел доски, как у карточки, которую
+    добавляют без отдела.
     """
-    allowed = list(ELEVATED_CREATE_STATUSES if scope.elevated else CREATE_STATUSES)
-    if board.kind == BoardKind.DEPARTMENT:
-        try:
-            department_rules.origin_for_create(scope, [board.board_id])
-        except DomainError:
-            return []
-    elif board.kind == BoardKind.PROJECT:
-        if not task_service.can_create_on_project(board.project, scope):
-            return []
+    if department_ids is None:
+        department_ids = [board.board_id] if board.kind == BoardKind.DEPARTMENT else []
+    if _create_rules_error(board, scope, department_ids) is not None:
+        return []
+    allowed = ELEVATED_CREATE_STATUSES if scope.elevated else CREATE_STATUSES
     return [str(status) for status in allowed]
+
+
+# ── быстрое добавление ──────────────────────────────────────────────────
+
+def _mismatch(message: str) -> DomainError:
+    return DomainError("task_board_mismatch", message, status=422)
+
+
+def _with_board_defaults(data, board: Board):
+    """Отдел или проект доски — в тело задачи, если не присланы (S2-10), ДО
+    правил отдела: подстановка после них открыла бы ОД запись в чужой отдел.
+    Присланное, противоречащее доске, — 422 ``task_board_mismatch``.
+
+    Доска отдела: основной отдел задачи (``department_id`` или первый из
+    ``department_ids``) — из поддерева доски. Доска проекта: проект — этот.
+    Пакет работ (``roadmap_id``) задаёт проект сам; чужой проект пакета
+    ловит проверка «задача на доске» после создания.
+    """
+    if board.kind == BoardKind.DEPARTMENT:
+        primary = data.department_id or (data.department_ids[0] if data.department_ids
+                                         else None)
+        if primary is None:
+            return data.model_copy(update={"department_id": board.board_id})
+        if primary not in board.subtree:
+            raise _mismatch("Отдел задачи не из отдела этой доски")
+    elif board.kind == BoardKind.PROJECT:
+        if data.project_id is None:
+            return data.model_copy(update={"project_id": board.board_id})
+        if data.project_id != board.board_id:
+            raise _mismatch("Проект задачи не совпадает с доской")
+    return data
+
+
+def _check_create_status(data, board: Board, scope) -> None:
+    """Статус новой карточки — из ``create_statuses`` доски (S2-09). Создание
+    не пройдёт правил (список пуст) — их собственный отказ (403); статус не
+    из списка — прежний 422 ``task_status_initial``, «Готово»/«Отменено» — и
+    у администратора задач."""
+    department_ids = None
+    if board.kind == BoardKind.DEPARTMENT:
+        department_ids = list(dict.fromkeys(
+            ([data.department_id] if data.department_id else []) + list(data.department_ids)))
+    statuses = create_statuses(board, scope, department_ids=department_ids)
+    if str(data.status) in statuses:
+        return
+    if not statuses:
+        raise _create_rules_error(board, scope, department_ids or [])
+    raise DomainError("task_status_initial",
+                      "В эту колонку доски новую задачу не поставить", status=422)
+
+
+def place_new_card(board: Board, task: Task) -> None:
+    """Новая карточка — в конец своей колонки доски (S2-02): вся
+    неранжированная часть колонки (в окне) получает ранги в нынешнем порядке,
+    карточка — ранг после последнего. Под ``lock_board``."""
+    kind, board_id = board.kind, board.board_id
+    order = [row for row in board_rank.column_order(kind, board_id, task.status,
+                                                    board_full_q(board))
+             if row[0] != task.pk]
+    if order:
+        order = board_rank.materialize_through(kind, board_id, order, len(order) - 1)
+    rank = board_rank.between(order[-1][1] if order else None, None)
+    if len(rank) > board_rank.MAX_LEN:
+        order = board_rank.rebalance(kind, board_id, order)
+        rank = board_rank.between(order[-1][1], None)
+    board_rank.place(kind, board_id, task.pk, rank)
+
+
+def create_on_board(data, request) -> Task:
+    """``POST tasks/`` с ``board`` (спека этапа 2 §K2.4).
+
+    Порядок: доска (отдела при выключенном ``hr`` — 503 до прочих проверок;
+    невидимая — 404) → отдел/проект доски по умолчанию и противоречие (422
+    ``task_board_mismatch``) → статус из ``create_statuses`` → создание с
+    прежними правилами (``task_service.create_task``) → замок доски →
+    задача на доске для вызывающего (иначе 422 и откат) → ранг в конце
+    колонки. Всё после доски — одной транзакцией.
+    """
+    scope = task_scope.for_request(request)
+    board = resolve_board(data.board.kind, data.board.id, scope)
+    data = _with_board_defaults(data, board)
+    _check_create_status(data, board, scope)
+    with transaction.atomic():
+        task = task_service.create_task(data, user_id=request.token.user_id, scope=scope)
+        board_rank.lock_board(board.kind, board.board_id)
+        on_board = Task.objects.filter(board_base_q(board, scope), pk=task.pk,
+                                       is_deleted=False).exists()
+        if not on_board:
+            raise _mismatch("Задача не попадает на эту доску")
+        place_new_card(board, task)
+    return task
 
 
 # ── список досок ─────────────────────────────────────────────────────────

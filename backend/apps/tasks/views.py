@@ -35,6 +35,7 @@ from apps.companies import interface as companies
 from . import schemas
 from .services import block_service
 from .services import board_scope
+from .services import board_service
 from .services import calendar_service
 from .services import contractor_service
 from .services import daily_report_service
@@ -463,9 +464,16 @@ def _create_task(request, data: schemas.TaskCreate):
     # ``create_task`` raises ValueError for a site that does not belong to
     # the task's project. Unlike _update_task this view had no except arm at
     # all, so any ValueError from the service reached the client as a 500.
+    # Тело (в т.ч. ``board``) разбирает ``api_view(body=…)`` раньше этого
+    # кода, поэтому неразборчивое тело — 422 прежде 503 доски отдела без
+    # ``hr``; среди собственных проверок доска идёт первой (спека этапа 2 §1).
     try:
-        task = task_service.create_task(data, user_id=request.token.user_id,
-                                        scope=task_scope.for_request(request))
+        if data.board is not None:
+            # Быстрое добавление на доску (K2.4): ответ — тот же ``build_detail``.
+            task = board_service.create_on_board(data, request)
+        else:
+            task = task_service.create_task(data, user_id=request.token.user_id,
+                                            scope=task_scope.for_request(request))
     except ValueError as exc:
         return json_error(str(exc), 400)
     # Re-read through the visibility-aware loader so the response is built

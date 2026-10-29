@@ -41,6 +41,7 @@ from ..models import (
     AssigneeRole,
     DepartmentLinkKind,
     Label,
+    Project,
     Status,
     TERMINAL_STATUSES,
     TRANSITIONS,
@@ -478,14 +479,33 @@ def can_create_on_project(project, scope) -> bool:
     Администратор задач, владелец доски (= руководитель «Проекта») или член
     отдела доски (поддеревья своего и управляемых отделов). Видимость доски
     через узел ``project.board`` и через «все отделы» права не даёт — это
-    доступ только для чтения. Чистый предикат: создание и правка задач его
-    пока не зовут (K2.4), им пользуются флаги доски ``can.create_statuses``.
+    доступ только для чтения. Чистый предикат: его зовут флаги доски
+    ``can.create_statuses`` и ``require_project_right`` (создание и правка).
     """
     if scope.elevated:
         return True
     if project.owner_id is not None and project.owner_id == scope.user_id:
         return True
     return project.department_id is not None and project.department_id in scope.department_ids
+
+
+def project_forbidden() -> DomainError:
+    return DomainError("task_project_forbidden",
+                       "Ставить задачи в эту доску проекта вы не вправе", status=403)
+
+
+def require_project_right(project_id: int | None, scope) -> None:
+    """Задачу ставят в доску проекта ``project_id`` (S2-21): создание и смена
+    проекта, напрямую или через пакет работ, — по ИТОГОВОМУ проекту. Иначе
+    403 ``task_project_forbidden``. Без проекта и без ``scope`` (внутренний
+    вызов) — без проверки; несуществующую доску проверка не ловит — её
+    отвергает прежний путь (ключ проекта)."""
+    if project_id is None or scope is None or scope.elevated:
+        return
+    project = (Project.objects.filter(pk=project_id)
+               .only("pk", "owner_id", "department_id").first())
+    if project is not None and not can_create_on_project(project, scope):
+        raise project_forbidden()
 
 
 def require_full_edit(task: Task, request) -> None:
@@ -602,6 +622,9 @@ def create_task(data, user_id: int | None = None, *, scope=None) -> Task:
     project_id, site_id, site_block_id, roadmap_id = (
         roadmap_service.resolve_task_roadmap(
             data.project_id, data.site_id, data.site_block_id, data.roadmap_id))
+    # Право ставить задачи в доску проекта — по итоговому проекту, после
+    # пакета работ (S2-21): раньше проект при создании не проверялся вовсе.
+    require_project_right(project_id, scope)
     # Раскрывается в ValueError -> 400, если объект не относится к проекту;
     # заодно наследует единственный объект проекта, когда он не прислан.
     site_id = site_service.resolve_task_site(project_id, site_id)
@@ -709,6 +732,12 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
             changes["project_id"] = project_id
             changes["site_id"] = site_id
             changes["site_block_id"] = block_id
+
+    # Смена проекта (напрямую или пакетом работ) — право ставить задачи в
+    # новую доску (S2-21); прежний проект и снятие проекта не проверяются.
+    new_project = changes.get("project_id", task.project_id)
+    if new_project != task.project_id:
+        require_project_right(new_project, scope)
 
     if "project_id" in changes or "site_id" in changes:
         effective_project = changes.get("project_id", task.project_id)
