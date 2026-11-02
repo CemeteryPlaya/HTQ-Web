@@ -3,14 +3,20 @@
  * `/tasks/board/{department|project}/:id/automation/:section?`, как
  * отдельный экран Butler в Trello — слева разделы, справа список или
  * конструктор (`?edit=new|<id>` — перезагрузка его не теряет). Видят все,
- * кто видит доску; правит администратор доски (решение U-03).
+ * кто видит доску; правит администратор доски (решение U-03). Этап S5b —
+ * команды по сроку и по расписанию, журнал запусков, «Рекомендации» и
+ * «Применить шаблон процесса HTQ».
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarClock, LayoutDashboard, ListChecks, MousePointerClick, Zap } from 'lucide-react';
+import {
+  ArrowLeft, CalendarClock, LayoutDashboard, Lightbulb, ListChecks, MousePointerClick, Repeat,
+  Wand2, Zap,
+} from 'lucide-react';
 
 import { TasksLayout } from '@/components/tasks/TasksLayout';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorStatus } from '@/lib/apiError';
 import { cn } from '@/lib/utils';
@@ -20,23 +26,30 @@ import { useBoard } from '../hooks/useBoard';
 import { EMPTY_FILTERS, type SharedBoardKey } from '../types';
 import { AutomationBuilder } from './AutomationBuilder';
 import { AutomationList } from './AutomationList';
+import { AutomationLog } from './AutomationLog';
+import { AutomationSuggestions } from './AutomationSuggestions';
 import { useBoardAutomations } from './hooks';
+import { PresetDialog } from './PresetDialog';
 import { AutomationRefsProvider } from './refs';
 import type { AutomationKind } from './types';
 
 const K = 'tasks.automation';
 
-const SECTIONS: ReadonlyArray<{ section: AutomationSection; kind: AutomationKind; icon: typeof Zap }> = [
+interface SectionDef {
+  section: AutomationSection;
+  icon: typeof Zap;
+  /** Раздел-список автоматизаций своего вида; без вида — журнал и подсказки. */
+  kind?: AutomationKind;
+}
+
+const SECTIONS: readonly SectionDef[] = [
   { section: 'rules', kind: 'rule', icon: Zap },
   { section: 'card-buttons', kind: 'card_button', icon: MousePointerClick },
   { section: 'board-buttons', kind: 'board_button', icon: LayoutDashboard },
-];
-
-/** Разделы S5b — пока подписью «скоро», чтобы было видно, что их ждать. */
-const LATER: ReadonlyArray<{ key: string; icon: typeof Zap }> = [
-  { key: 'due', icon: CalendarClock },
-  { key: 'schedule', icon: CalendarClock },
-  { key: 'log', icon: ListChecks },
+  { section: 'due', kind: 'due', icon: CalendarClock },
+  { section: 'schedule', kind: 'schedule', icon: Repeat },
+  { section: 'log', icon: ListChecks },
+  { section: 'suggestions', icon: Lightbulb },
 ];
 
 export default function AutomationPage() {
@@ -58,11 +71,13 @@ function AutomationScreen({ boardKey }: { boardKey: SharedBoardKey }) {
   const { t } = useTranslation();
   const { section: raw } = useParams<{ section?: string }>();
   const [params, setParams] = useSearchParams();
+  const [presetOpen, setPresetOpen] = useState(false);
   const current = SECTIONS.find((item) => item.section === raw) ?? SECTIONS[0];
   const { data: board, error: boardError } = useBoard(boardKey, EMPTY_FILTERS);
   const { data: automations = [], isLoading } = useBoardAutomations(boardKey);
   const canEdit = Boolean(board?.can.admin);
-  const items = automations.filter((item) => item.kind === current.kind);
+  const kind = current.kind;
+  const items = kind ? automations.filter((item) => item.kind === kind) : [];
   const edit = params.get('edit');
   const editing = edit === 'new' ? null : automations.find((item) => String(item.id) === edit) ?? undefined;
 
@@ -80,6 +95,28 @@ function AutomationScreen({ boardKey }: { boardKey: SharedBoardKey }) {
     );
   }
 
+  let content;
+  if (isLoading) {
+    content = <Skeleton className="h-40 w-full" />;
+  } else if (current.section === 'log') {
+    content = <AutomationLog boardKey={boardKey} automations={automations} canEdit={canEdit} />;
+  } else if (current.section === 'suggestions') {
+    content = <AutomationSuggestions boardKey={boardKey} />;
+  } else if (kind && edit !== null && canEdit && editing !== undefined) {
+    content = (
+      <AutomationBuilder key={edit} boardKey={boardKey} kind={editing?.kind ?? kind} automation={editing}
+        onDone={() => openBuilder(null)} />
+    );
+  } else if (kind) {
+    content = (
+      <>
+        <p className="mb-3 text-sm text-muted-foreground">{t(`${K}.about.${kind}`)}</p>
+        <AutomationList boardKey={boardKey} kind={kind} items={items} canEdit={canEdit}
+          onCreate={() => openBuilder('new')} onEdit={(itemId) => openBuilder(String(itemId))} />
+      </>
+    );
+  }
+
   return (
     <TasksLayout title={t('tasks.nav.tasks', 'Задачи')} wide>
       <AutomationRefsProvider boardKey={boardKey} automations={automations}>
@@ -92,6 +129,11 @@ function AutomationScreen({ boardKey }: { boardKey: SharedBoardKey }) {
               <Zap className="h-5 w-5 text-amber-500" />
               {t(`${K}.title`)}{board?.board.title ? ` · ${board.board.title}` : ''}
             </h2>
+            {canEdit && (
+              <Button variant="outline" size="sm" className="ml-auto gap-1.5" onClick={() => setPresetOpen(true)}>
+                <Wand2 className="h-4 w-4" />{t(`${K}.preset.open`)}
+              </Button>
+            )}
           </div>
           <div className="mt-4 grid min-h-0 gap-4 md:grid-cols-[200px_minmax(0,1fr)]">
             <nav aria-label={t(`${K}.sectionsLabel`)} className="flex gap-1 overflow-x-auto md:flex-col">
@@ -103,32 +145,17 @@ function AutomationScreen({ boardKey }: { boardKey: SharedBoardKey }) {
                       : 'text-muted-foreground hover:bg-muted',
                   )}>
                   <item.icon className="h-4 w-4" />
-                  {t(`${K}.sections.${item.kind}`)}
-                  <span className="ml-auto text-xs">{automations.filter((a) => a.kind === item.kind).length}</span>
+                  {t(`${K}.sections.${item.kind ?? item.section}`)}
+                  {item.kind && (
+                    <span className="ml-auto text-xs">{automations.filter((a) => a.kind === item.kind).length}</span>
+                  )}
                 </NavLink>
               ))}
-              {LATER.map((item) => (
-                <span key={item.key} className="flex shrink-0 items-center gap-2 px-3 py-2 text-sm text-muted-foreground/60">
-                  <item.icon className="h-4 w-4" />{t(`${K}.later.${item.key}`)}
-                </span>
-              ))}
             </nav>
-            <div className="min-w-0 pb-6">
-              {isLoading ? <Skeleton className="h-40 w-full" />
-                : edit !== null && canEdit && editing !== undefined ? (
-                  <AutomationBuilder key={edit} boardKey={boardKey} kind={editing?.kind ?? current.kind}
-                    automation={editing}
-                    onDone={() => openBuilder(null)} />
-                ) : (
-                  <>
-                    <p className="mb-3 text-sm text-muted-foreground">{t(`${K}.about.${current.kind}`)}</p>
-                    <AutomationList boardKey={boardKey} kind={current.kind} items={items} canEdit={canEdit}
-                      onCreate={() => openBuilder('new')} onEdit={(itemId) => openBuilder(String(itemId))} />
-                  </>
-                )}
-            </div>
+            <div className="min-w-0 pb-6">{content}</div>
           </div>
         </div>
+        {canEdit && <PresetDialog boardKey={boardKey} open={presetOpen} onOpenChange={setPresetOpen} />}
       </AutomationRefsProvider>
     </TasksLayout>
   );

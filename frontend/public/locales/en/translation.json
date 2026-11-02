@@ -2048,17 +2048,18 @@
       "sections": {
         "rule": "Rules",
         "card_button": "Card buttons",
-        "board_button": "Board buttons"
-      },
-      "later": {
-        "due": "Due date — coming soon",
-        "schedule": "Calendar — coming soon",
-        "log": "Log — coming soon"
+        "board_button": "Board buttons",
+        "due": "Due date",
+        "schedule": "Calendar",
+        "log": "Log",
+        "suggestions": "Recommendations"
       },
       "about": {
         "rule": "A rule runs by itself when something happens to a card: it is moved, assigned, a checklist item is checked.",
         "card_button": "The button appears in the card window and runs its actions when pressed by someone who works on the task.",
-        "board_button": "The button appears in the board header: it runs actions on the cards of a list or board-level actions."
+        "board_button": "The button appears in the board header: it runs actions on the cards of a list or board-level actions.",
+        "due": "A due date command runs on, before or after the due date — once per card and due date, from 09:00 platform time.",
+        "schedule": "A calendar command runs at the set time: every day, on working days, on chosen weekdays or once a month — on the cards of a list or as board actions."
       },
       "empty": {
         "rule": "No rules yet.",
@@ -2067,15 +2068,35 @@
         "labels": "no labels — the task administrator creates them",
         "fields": "no suitable custom fields — add them in the board settings",
         "templates": "no templates — add them in the board settings",
-        "options": "the field has no options"
+        "options": "the field has no options",
+        "due": "No due date commands yet.",
+        "schedule": "No calendar commands yet."
       },
       "create": {
         "rule": "Create a rule",
         "card_button": "Create a card button",
-        "board_button": "Create a board button"
+        "board_button": "Create a board button",
+        "due": "Create a due date command",
+        "schedule": "Create a calendar command"
       },
       "readOnly": "Only the board administrator can change automation.",
-      "preset": "HTQ template",
+      "preset": {
+        "open": "HTQ process template",
+        "title": "Apply the «HTQ task process» template",
+        "about": "Process lists, the «Причина ожидания» and «Взята в работу» fields, the «Протокольные поручения» and «Просрочено» labels, the «Чек-лист» template and 31 automations. Below is what will change on this board.",
+        "created": "Will be created",
+        "updated": "Will be restored to the template",
+        "fields": "New fields",
+        "labels": "New labels",
+        "templates": "New checklist templates",
+        "unchanged": "Template automations without changes: {{count}}",
+        "nothing": "The template is already applied — nothing to change.",
+        "warning": "Changes to template automations and the names, colors and hiding of lists will be restored to the template. Your own automations stay as they are.",
+        "apply": "Apply",
+        "applied": "Template applied: created {{created}}, restored {{updated}}",
+        "failed": "Could not apply the template",
+        "previewFailed": "Could not work out what will change"
+      },
       "disabled": "disabled",
       "broken": "Broken: {{reason}}. Fix it and save — then it can be enabled again.",
       "toggle": "Enable or disable «{{name}}»",
@@ -2688,7 +2709,51 @@
         "description": ", description:",
         "unique": ",",
         "assign": ", assignees:"
-      }
+      },
+      "nextRun": "Next run: {{when}}",
+      "log": {
+        "title": "Run log",
+        "about": "What the board automation did: runs, unmet conditions, failures and setting changes. Kept for 90 days, setting changes — forever.",
+        "adminOnly": "Only the board administrator can see the run log.",
+        "problems": "Problems only",
+        "rule": "Automation",
+        "allRules": "All automations",
+        "empty": "No runs yet.",
+        "emptyProblems": "No problems.",
+        "deletedRule": "Automation deleted",
+        "more": "Show more",
+        "status": {
+          "ok": "Done",
+          "no_match": "Conditions not met",
+          "failed": "Failed",
+          "blocked": "Blocked",
+          "limited": "Hit a limit",
+          "skipped": "Skipped",
+          "changed": "Settings"
+        },
+        "details": {
+          "actions": "Actions run: {{count}}",
+          "blocked": "Move from «{{from}}» to «{{to}}» blocked: {{message}}",
+          "skipped": "Run at {{planned}} skipped — the platform was down",
+          "broken": "Broken: {{reason}}",
+          "created": "Created",
+          "updated": "Changed",
+          "deleted": "Deleted"
+        }
+      },
+      "suggestions": {
+        "title": "Recommendations",
+        "about": "Suggestions come from your own manual actions on this board over 30 days: what you repeated 10 times or more can become a card button. Everyone has their own.",
+        "empty": "No suggestions yet: they appear once you repeat the same action on this board 10 times within 30 days.",
+        "stats": "Repeated: {{count}}, last — {{date}}",
+        "add": "Add button",
+        "dismiss": "Hide",
+        "added": "The «{{name}}» button was added to the board cards",
+        "addFailed": "Could not add the button",
+        "dismissFailed": "Could not hide the suggestion",
+        "adviceOnly": "Only the board administrator can add the button — let them know."
+      },
+      "presetBadge": "HTQ template"
     },
     "projectStaff": {
       "pageTitle": "Project staff reports",

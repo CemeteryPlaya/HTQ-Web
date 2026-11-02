@@ -87,6 +87,52 @@ export interface AutomationCatalog {
   };
 }
 
+/** Строка журнала запусков (спецификация логики §13). `changed` — история
+ * настроек (`event`: created, updated, deleted; поломка — `details.broken`). */
+export type RunStatus = 'ok' | 'no_match' | 'failed' | 'blocked' | 'limited' | 'skipped' | 'changed';
+
+export interface AutomationRun {
+  id: number;
+  rule_id: number | null;
+  rule_name: string | null;
+  task: { id: number; key: string; summary: string } | null;
+  event: string;
+  status: RunStatus;
+  actor_id: number | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface RunsPage {
+  items: AutomationRun[];
+  next_before: number | null;
+}
+
+/** «Рекомендация» (решение L-04): кнопка из моих повторяющихся действий. */
+export interface Suggestion {
+  key: string;
+  name: string;
+  icon: string;
+  actions: Step[];
+  count: number;
+  last_at: string;
+}
+
+export interface SuggestionsPayload {
+  items: Suggestion[];
+  /** «Добавить» — администратору доски. */
+  can_add: boolean;
+}
+
+/** Отчёт шаблона процесса (K-40): что заведено, что уже было, что вернётся. */
+export interface PresetReport {
+  dry_run: boolean;
+  fields: { created: string[]; kept: string[] };
+  labels: { created: string[]; kept: string[] };
+  templates: { created: string[]; kept: string[] };
+  automations: { created: string[]; updated: string[]; unchanged: string[] };
+}
+
 /** Итог кнопки доски: над колонкой — сколько карточек обработано и пропущено
  * (их нажавший вести не вправе). */
 export interface BoardButtonResult {

@@ -48,9 +48,16 @@ function initialDraft(kind: AutomationKind, automation: Automation | null): Auto
     };
   }
   const trigger: Step = kind === 'board_button' ? { type: 'board_button', cards: { status: null } }
-    : kind === 'card_button' ? { type: 'card_button' } : { type: '' };
+    : kind === 'card_button' ? { type: 'card_button' }
+      // Команды (этап S5b): по сроку — день после срока, по расписанию —
+      // рабочие дни в 09:00, действия доски.
+      : kind === 'due' ? { type: 'due', offset_days: 1, working: false }
+        : kind === 'schedule' ? { type: 'schedule', freq: 'weekdays', weekdays: [], day_of_month: null,
+          time: '09:00', cards: null }
+          : { type: '' };
+  const buttonLike = kind === 'card_button' || kind === 'board_button';
   return {
-    kind, name: '', icon: kind === 'rule' ? '' : 'play', enabled: true, trigger, conditions: [], actions: [],
+    kind, name: '', icon: buttonLike ? 'play' : '', enabled: true, trigger, conditions: [], actions: [],
   };
 }
 
@@ -292,11 +299,13 @@ export function AutomationBuilder({ boardKey, kind, automation, onDone }: Props)
               onChange={(event) => { setNameTouched(true); update({ name: event.target.value }); }} />
           </div>
         )}
-        {kind === 'board_button' && (
+        {(kind === 'board_button' || kind === 'due' || kind === 'schedule') && (
           <Phrase role="kind" step={draft.trigger} mode="edit" className="text-sm"
             onChange={(trigger) => update({
               trigger,
-              conditions: trigger.cards ? draft.conditions : [],
+              // Без колонки (действия доски) условий нет; у команды по сроку
+              // колонки нет вовсе — она всегда над карточкой.
+              conditions: kind === 'due' || trigger.cards ? draft.conditions : [],
             })} />
         )}
       </StepCard>

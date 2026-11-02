@@ -5,6 +5,10 @@
  * поэтому общий тест словарей (`translationKeys.test.ts`) их не видит —
  * проверка здесь.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import i18n from 'i18next';
 import { describe, expect, it } from 'vitest';
 
@@ -64,6 +68,33 @@ describe.each([['ru', ru], ['en', en]] as const)('словарь %s', (_lng, dic
     for (const priority of ['critical', 'high', 'medium', 'low', 'trivial']) {
       const key = `tasks.automation.priority.${priority}`;
       if (typeof lookup(dict as Dict, key) !== 'string') missing.push(key);
+    }
+    expect(missing).toEqual([]);
+  });
+});
+
+/** Ключи компонентов собираются шаблоном `${K}.…` — общий тест словарей их не
+ * видит. Ключ, ставший объектом (подраздел с тем же именем), i18next
+ * показывает сообщением об ошибке прямо в интерфейсе. */
+describe('статические ключи компонентов автоматизации', () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const dir = path.resolve(here, '..');
+  const files = fs.readdirSync(dir).filter((name) => /\.(ts|tsx)$/.test(name))
+    .map((name) => path.join(dir, name))
+    .concat([path.resolve(dir, '../card/CardButtonsBlock.tsx')]);
+
+  it('каждый — строка в ru и en', () => {
+    const missing: string[] = [];
+    for (const file of files) {
+      const text = fs.readFileSync(file, 'utf-8');
+      const base = /const K = '([^']+)'/.exec(text)?.[1];
+      if (!base) continue;
+      for (const match of text.matchAll(/`\$\{K\}\.([A-Za-z_.]+)`/g)) {
+        const key = `${base}.${match[1]}`;
+        for (const [lng, dict] of [['ru', ru], ['en', en]] as const) {
+          if (typeof lookup(dict as Dict, key) !== 'string') missing.push(`${lng}: ${key} (${path.basename(file)})`);
+        }
+      }
     }
     expect(missing).toEqual([]);
   });

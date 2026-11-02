@@ -11,7 +11,7 @@ import type { PersonOption } from '../card/types';
 import type { SharedBoardKey } from '../types';
 import type {
   Automation, AutomationCatalog, AutomationDraft, AutomationKind, AutomationPatch,
-  BoardButtonResult,
+  BoardButtonResult, PresetReport, RunsPage, SuggestionsPayload,
 } from './types';
 
 const path = (suffix: string) => apiPath('tasks', suffix);
@@ -47,9 +47,35 @@ export const automationApi = {
   /** Имена уже выбранных людей; ушедших из компании в ответе нет. */
   people: async (ids: number[]): Promise<PersonOption[]> =>
     (await api.get<PersonOption[]>(path('people'), { params: { ids: ids.join(',') } })).data,
+
+  /** Журнал запусков доски — администратору доски (403 иначе). */
+  runs: async (key: SharedBoardKey, params: { rule?: number; problems?: boolean; before?: number | null }):
+    Promise<RunsPage> => {
+    const query: Record<string, string> = {};
+    if (params.rule) query.rule = String(params.rule);
+    if (params.problems) query.problems = '1';
+    if (params.before) query.before = String(params.before);
+    return (await api.get<RunsPage>(path(`${boardPath(key)}/automation/runs`), { params: query })).data;
+  },
+
+  suggestions: async (key: SharedBoardKey): Promise<SuggestionsPayload> =>
+    (await api.get<SuggestionsPayload>(path(`${boardPath(key)}/automation/suggestions`))).data,
+
+  dismissSuggestion: async (key: SharedBoardKey, suggestion: string): Promise<void> => {
+    await api.post(path(`${boardPath(key)}/automation/suggestions/dismiss`), { key: suggestion });
+  },
+
+  /** Шаблон «Процесс задач HTQ»; `dryRun` — тот же отчёт без записи. */
+  applyPreset: async (key: SharedBoardKey, dryRun: boolean): Promise<PresetReport> =>
+    (await api.post<PresetReport>(path(`${boardPath(key)}/preset`),
+      { preset: 'htq_process', dry_run: dryRun })).data,
 };
 
 export const automationKeys = {
   catalog: () => ['tasks', 'automation', 'catalog'] as const,
   board: (key: SharedBoardKey) => ['tasks', 'automation', key.kind, key.id] as const,
+  runs: (key: SharedBoardKey, filters: { rule?: number; problems?: boolean }) =>
+    ['tasks', 'automation-runs', key.kind, key.id, filters.rule ?? null, Boolean(filters.problems)] as const,
+  runsPrefix: (key: SharedBoardKey) => ['tasks', 'automation-runs', key.kind, key.id] as const,
+  suggestions: (key: SharedBoardKey) => ['tasks', 'automation-suggestions', key.kind, key.id] as const,
 };

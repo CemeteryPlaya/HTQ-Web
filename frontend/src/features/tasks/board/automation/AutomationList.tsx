@@ -34,7 +34,7 @@ interface Props {
 }
 
 export function AutomationList({ boardKey, kind, items, canEdit, onCreate, onEdit }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const refs = useAutomationRefs();
   const actions = useAutomationActions(boardKey);
   const [deleting, setDeleting] = useState<Automation | null>(null);
@@ -75,10 +75,19 @@ export function AutomationList({ boardKey, kind, items, canEdit, onCreate, onEdi
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{item.name}</span>
-                  {item.preset_key && <Badge variant="secondary">{t(`${K}.preset`)}</Badge>}
+                  {item.preset_key && <Badge variant="secondary">{t(`${K}.presetBadge`)}</Badge>}
                   {!item.enabled && !item.broken_reason && <Badge variant="outline">{t(`${K}.disabled`)}</Badge>}
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{sentence(t, refs, item)}</p>
+                {kind === 'schedule' && item.enabled && item.next_run_at && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t(`${K}.nextRun`, {
+                      when: new Date(item.next_run_at).toLocaleString(i18n.language, {
+                        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+                      }),
+                    })}
+                  </p>
+                )}
                 {item.broken_reason && (
                   <p className="mt-2 flex items-start gap-1.5 rounded bg-destructive/10 px-2 py-1 text-sm text-destructive">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

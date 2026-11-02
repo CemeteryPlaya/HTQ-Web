@@ -7,7 +7,7 @@
  */
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 import { TasksLayout } from '@/components/tasks/TasksLayout';
@@ -19,7 +19,7 @@ import type { TaskStatus } from '@/types/tasks';
 
 import { BoardCanvas } from './BoardCanvas';
 import { BoardHeader } from './BoardHeader';
-import { boardKeyFromPath, rememberBoard } from './boardRoutes';
+import { automationUrl, boardKeyFromPath, rememberBoard } from './boardRoutes';
 import { BoardSettingsDialog } from './BoardSettingsDialog';
 import { canvasStyle } from './boardColors';
 import { CardModal } from './card/CardModal';
@@ -84,6 +84,11 @@ export default function BoardsPage() {
 
   if (!boardKey) {
     return <BoardSection><BoardMissing notFound detail={null} /></BoardSection>;
+  }
+  // Ссылка уведомления «автоматизация сломана» (`?automation=1`) ведёт на
+  // страницу автоматизации доски (этап S5b).
+  if (boardKey.kind !== 'personal' && new URLSearchParams(location.search).has('automation')) {
+    return <Navigate replace to={automationUrl(boardKey)} />;
   }
   // Своё состояние у каждой доски: свёрнутые колонки, быстрая правка.
   return <BoardScreen key={`${boardKey.kind}:${'id' in boardKey ? boardKey.id : ''}`}

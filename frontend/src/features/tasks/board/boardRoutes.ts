@@ -12,7 +12,8 @@ export function boardUrl(key: BoardKey): string {
 }
 
 /** Разделы страницы автоматизации доски (этап S5, решение U-01). */
-export type AutomationSection = 'rules' | 'card-buttons' | 'board-buttons';
+export type AutomationSection =
+  | 'rules' | 'card-buttons' | 'board-buttons' | 'due' | 'schedule' | 'log' | 'suggestions';
 
 /** Страница автоматизации доски отдела или проекта; у личной её нет. */
 export function automationUrl(key: Exclude<BoardKey, { kind: 'personal' }>,
