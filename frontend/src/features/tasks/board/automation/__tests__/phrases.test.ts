@@ -50,7 +50,7 @@ describe.each([['ru', ru], ['en', en]] as const)('словарь %s', (_lng, dic
           const key = choiceKey(spec, slot, choice);
           if (typeof lookup(dict as Dict, key) !== 'string') missing.push(key);
         }
-        for (const key of [slot.any, slot.fmt]) {
+        for (const key of [slot.any, slot.fmt, slot.prefix]) {
           if (key && typeof lookup(dict as Dict, `tasks.automation.${key}`) !== 'string') {
             missing.push(`tasks.automation.${key}`);
           }
@@ -60,6 +60,10 @@ describe.each([['ru', ru], ['en', en]] as const)('словарь %s', (_lng, dic
         const key = `tasks.automation.choice.${spec.role}.${spec.type}.op.${op}`;
         if (typeof lookup(dict as Dict, key) !== 'string') missing.push(key);
       }
+    }
+    for (const priority of ['critical', 'high', 'medium', 'low', 'trivial']) {
+      const key = `tasks.automation.priority.${priority}`;
+      if (typeof lookup(dict as Dict, key) !== 'string') missing.push(key);
     }
     expect(missing).toEqual([]);
   });
@@ -116,6 +120,40 @@ describe('текст фраз', () => {
       .toBe('добавить чек-лист «Проверка» по шаблону «Чек-лист»');
     expect(stepText(t, refs, 'action', { type: 'move', status: 'in_progress', position: 'top' }))
       .toBe('перенести карточку в «Исполнение», в начало');
+  });
+
+  it('«создать задачу»: пустые необязательные части не видны, заполненные — с подписью (S4c)', () => {
+    const base = {
+      type: 'create_task', summary: 'Отчёт', status: 'todo', assignee_ids: [], due_in_days: null,
+      due_working: false, label_ids: [], priority: null, template_id: null, description: '',
+      unique: false,
+    };
+    expect(stepText(t, refs, 'action', base))
+      .toBe('создать задачу «Отчёт» в колонке «Ожидающие исполнения»');
+    expect(stepText(t, refs, 'action', {
+      ...base, assignee_ids: [12], due_in_days: 3, due_working: true, label_ids: [4],
+      priority: 'high', template_id: 't1', unique: true,
+    })).toBe('создать задачу «Отчёт» в колонке «Ожидающие исполнения», исполнители: «Сапаров Ерлан», '
+      + 'срок через 3 раб. дн., метки: «Просрочено», приоритет высокий, чек-лист «Чек-лист», '
+      + 'только если такой ещё нет');
+  });
+
+  it('новые блоки S4c: роли, «застряла», приоритет, подзадача, удаление', () => {
+    expect(stepText(t, refs, 'action', { type: 'notify_roles', roles: ['supervisor', 'board_admins'],
+      text: 'Срочно' })).toBe('уведомить руководителя задачи, главу отдела (владельца проекта): «Срочно»');
+    expect(stepText(t, refs, 'condition', { type: 'in_column_for', days: 5, working: true, negate: false }))
+      .toBe('карточка находится в своей колонке дольше 5 раб. дн.');
+    expect(stepText(t, refs, 'condition', { type: 'priority', op: 'at_least', value: 'high' }))
+      .toBe('приоритет карточки не ниже, чем высокий');
+    expect(stepText(t, refs, 'condition', { type: 'actor_role', role: 'supervisor', negate: true }))
+      .toBe('это сделано не руководителем задачи');
+    expect(stepText(t, refs, 'action', { type: 'create_subtask', summary: 'Часть', status: 'todo',
+      assign: 'same', due_in_days: null, due_working: false, template_id: null }))
+      .toBe('создать подзадачу «Часть» в колонке «Ожидающие исполнения», исполнители: как у карточки');
+    expect(stepText(t, refs, 'action', { type: 'remove_checklist', title: null }))
+      .toBe('удалить все чек-листы');
+    expect(stepText(t, refs, 'trigger', { type: 'priority_changed', to: null }))
+      .toBe('когда приоритет карточки меняют на любой');
   });
 
   it('предложение правила и название по умолчанию', () => {

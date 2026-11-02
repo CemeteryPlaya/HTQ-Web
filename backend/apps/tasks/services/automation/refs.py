@@ -78,18 +78,26 @@ def ensure_unused(board_kind: str, board_id: int, what: str, **ref) -> None:
 
 # ── поломка ─────────────────────────────────────────────────────────────
 
+def board_admin_ids(board_kind: str, board_id: int) -> set[int]:
+    """Глава отдела доски или владелец проекта задач — им же «уведомить по
+    роли» и условие «кем сделано» (этап S4c). Кадры выключены — никого."""
+    ids: set = set()
+    if board_kind == BoardKind.DEPARTMENT:
+        try:
+            ids.update(hr.department_manager_user_ids([board_id]).values())
+        except Exception:  # noqa: BLE001 — кадры выключены: главы не узнать
+            pass
+    else:
+        ids.add(Project.objects.filter(pk=board_id).values_list("owner_id", flat=True).first())
+    return {uid for uid in ids if uid}
+
+
 def admins(rule: AutomationRule) -> set[int]:
     """Кто узнаёт о поломке: администраторы доски (глава отдела или владелец
     проекта задач) и автор автоматизации."""
-    ids = {rule.created_by, rule.updated_by}
-    if rule.board_kind == BoardKind.DEPARTMENT:
-        try:
-            ids.update(hr.department_manager_user_ids([rule.board_id]).values())
-        except Exception:  # noqa: BLE001 — кадры выключены: остаётся автор
-            pass
-    else:
-        ids.add(Project.objects.filter(pk=rule.board_id).values_list("owner_id", flat=True).first())
-    return {uid for uid in ids if uid}
+    ids = board_admin_ids(rule.board_kind, rule.board_id)
+    ids.update(uid for uid in (rule.created_by, rule.updated_by) if uid)
+    return ids
 
 
 def mark_broken(rule: AutomationRule, reason: str) -> None:

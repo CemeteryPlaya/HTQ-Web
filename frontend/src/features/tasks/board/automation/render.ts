@@ -81,6 +81,11 @@ export function slotText(t: TFunction, refs: AutomationRefs, spec: PhraseSpec, s
   switch (slot.kind) {
     case 'choice':
       return choiceLabel(t, spec, slot, value);
+    case 'multiChoice':
+      return empty ? t(`${KEY}.placeholder`)
+        : (value as unknown[]).map((item) => choiceLabel(t, spec, slot, item)).join(', ');
+    case 'priority':
+      return empty ? anyText(t, slot) : t(`${KEY}.priority.${String(value)}`);
     case 'fieldOp':
       return empty ? t(`${KEY}.placeholder`) : fieldOpLabel(t, spec, String(value));
     case 'fieldValue':
@@ -108,6 +113,9 @@ export function slotText(t: TFunction, refs: AutomationRefs, spec: PhraseSpec, s
       const label = refs.labels.find((item) => item.id === value);
       return quoted(t, slot, label?.name ?? t(`${KEY}.deleted`, { id: String(value) }));
     }
+    case 'labels':
+      return (value as number[]).map((id) => `«${refs.labels.find((item) => item.id === id)?.name
+        ?? t(`${KEY}.deleted`, { id: String(id) })}»`).join(', ');
     case 'person':
       return quoted(t, slot, personName(refs, Number(value)));
     case 'people':
@@ -159,13 +167,34 @@ function tidy(text: string): string {
   return text.replace(/\s+/g, ' ').replace(/\s+([,.:;])/g, '$1').replace(/,(\s*[,:])/g, '$1').trim();
 }
 
+/** Необязательное место «тихое»: в тексте пропадает вместе с подписью, если
+ * пусто или равно `quietWhen` (этап S4c — длинное «создать задачу»). */
+export function isQuiet(slot: Slot, params: Params): boolean {
+  const value = params[slot.name];
+  if ('quietWhen' in slot && value === slot.quietWhen) return true;
+  if (!slot.quiet) return false;
+  return value === null || value === undefined || value === ''
+    || (Array.isArray(value) && value.length === 0);
+}
+
+/** Подпись места; в конструкторе — без запятой-связки в начале. */
+export function prefixText(t: TFunction, slot: Slot, edit = false): string {
+  if (!slot.prefix) return '';
+  const text = t(`${KEY}.${slot.prefix}`);
+  return edit ? text.replace(/^[,\s]+/, '') : text;
+}
+
 /** Фраза шага текстом. Незнакомый тип — сам ключ типа (сторож-зеркало не
  * даст ему появиться, но старые данные бывают). */
 export function stepText(t: TFunction, refs: AutomationRefs, role: Role, step: Step): string {
   const spec = phraseSpec(role, step.type);
   if (!spec) return step.type;
-  return tidy(tokens(t, spec, step).map((token) => ('text' in token ? token.text
-    : slotText(t, refs, spec, token.slot, step))).join(''));
+  return tidy(tokens(t, spec, step).map((token) => {
+    if ('text' in token) return token.text;
+    if (isQuiet(token.slot, step)) return '';
+    const value = slotText(t, refs, spec, token.slot, step);
+    return token.slot.prefix ? `${prefixText(t, token.slot)} ${value}` : value;
+  }).join(''));
 }
 
 const capitalize = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text);

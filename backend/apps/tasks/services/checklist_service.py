@@ -256,11 +256,18 @@ def update_checklist(checklist_id: int, request, *, title: str | None = None,
 
 
 @transaction.atomic
+def remove_checklist(task: Task, checklist: TaskChecklist, actor: int | None) -> None:
+    """Удалить чек-лист с пунктами — общий путь ручного удаления и
+    автоматизации (этап S4c). События автоматизации нет, как и раньше у
+    ручного удаления: триггера «чек-лист удалён» в каталоге нет."""
+    task_service._log(task, actor, "checklist_deleted", checklist.title, None)
+    checklist.delete()
+
+
 def delete_checklist(checklist_id: int, request) -> None:
     checklist = _checklist(checklist_id)
     task = _lock_task(checklist.task_id, request, full=True)
-    task_service._log(task, _actor(request), "checklist_deleted", checklist.title, None)
-    checklist.delete()
+    remove_checklist(task, checklist, _actor(request))
 
 
 # ── пункты ──────────────────────────────────────────────────────────────

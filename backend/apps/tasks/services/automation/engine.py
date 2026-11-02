@@ -21,15 +21,16 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Max, Q
 
+from apps.refdata import interface as refdata
 from htqweb import date_rules
 from htqweb.errors import DomainError
 
 from ...models import (TERMINAL_STATUSES, AutomationKind, AutomationRule, AutomationRun,
                        AutomationRunStatus, BoardField, BoardFieldType, BoardKind, Label,
-                       Status, Task, TaskAssignee, TaskChecklist, TaskChecklistItem,
-                       TaskFieldValue)
+                       Priority, Status, Task, TaskActivity, TaskAssignee, TaskChecklist,
+                       TaskChecklistItem, TaskComment, TaskFieldValue)
 from .. import board_fields
 from . import context
 from . import refs
@@ -186,6 +187,8 @@ def trigger_matches(rule: AutomationRule, event: Event, task: Task) -> bool:
         return True
     if kind == "field_changed":
         return data.get("field_id") == trigger["field_id"] and _field_change_matches(trigger, data)
+    if kind == "priority_changed":
+        return trigger.get("to") in (None, data.get("to"))
     return True
 
 
@@ -250,6 +253,64 @@ def _field_value(task: Task, field_id: int):
         raise refs.RefMissing("удалено поле из условия")
     row = TaskFieldValue.objects.filter(task=task, field=field).first()
     return field, board_fields.value_json(field, row)
+
+
+def _status_since(task: Task):
+    """С какого момента задача в своей колонке: последняя смена статуса в
+    журнале задачи, иначе создание."""
+    moment = (TaskActivity.objects.filter(task=task, field_name="status")
+              .aggregate(at=Max("created_at"))["at"])
+    return moment or task.created_at
+
+
+def _idle_since(task: Task):
+    """Последнее ручное движение: строка журнала или комментарий человека.
+    Правки и комментарии автоматизации (``via_rule_id``) движением не
+    считаются — иначе её же напоминания прятали бы застрявшую задачу."""
+    moments = [task.created_at,
+               TaskActivity.objects.filter(task=task, via_rule_id__isnull=True)
+               .aggregate(at=Max("created_at"))["at"],
+               TaskComment.objects.filter(task=task, via_rule_id__isnull=True)
+               .aggregate(at=Max("created_at"))["at"]]
+    return max(moment for moment in moments if moment is not None)
+
+
+def _days_after(moment, today, working: bool) -> int:
+    """Сколько дней прошло с ``moment`` по сегодня (местная дата платформы):
+    календарных или рабочих — по производственному календарю, день самого
+    события не считается."""
+    start = moment.astimezone(context.local_tz()).date()
+    if not working:
+        return (today - start).days
+    return refdata.working_days_between(start + timedelta(days=1), today) or 0
+
+
+_PRIORITY_RANK = {Priority.TRIVIAL: 0, Priority.LOW: 1, Priority.MEDIUM: 2, Priority.HIGH: 3,
+                  Priority.CRITICAL: 4}
+
+
+def _priority_holds(op: str, priority: str, value: str) -> bool:
+    if op == "is":
+        return priority == value
+    if op == "is_not":
+        return priority != value
+    rank, wanted = _PRIORITY_RANK.get(priority, 2), _PRIORITY_RANK[value]
+    return rank >= wanted if op == "at_least" else rank <= wanted
+
+
+def _actor_has_role(role: str, task: Task, event: Event, rule: AutomationRule) -> bool:
+    """Роль того, кто сделал, в задаче — на момент проверки. Правка
+    автоматизации — ни одна роль."""
+    actor = event.actor_id
+    if actor is None or event.by_automation:
+        return False
+    if role == "assignee":
+        return actor in _assignee_ids(task)
+    if role == "supervisor":
+        return task.supervisor_id == actor
+    if role == "author":
+        return task.reporter_id == actor
+    return actor in refs.board_admin_ids(rule.board_kind, rule.board_id)
 
 
 def _condition_holds(condition: dict, task: Task, event: Event, rule: AutomationRule) -> bool:
@@ -331,6 +392,18 @@ def _condition_holds(condition: dict, task: Task, event: Event, rule: Automation
             result = event.actor_id == condition["user_id"]
         else:
             result = event.actor_id != condition["user_id"]
+    elif kind in ("in_column_for", "idle_for"):
+        since = _status_since(task) if kind == "in_column_for" else _idle_since(task)
+        result = _days_after(since, today, bool(condition.get("working"))) > condition["days"]
+    elif kind == "actor_role":
+        result = _actor_has_role(condition["role"], task, event, rule)
+    elif kind == "priority":
+        result = _priority_holds(condition.get("op", "is"), task.priority, condition["value"])
+    elif kind == "has_start":
+        result = task.start_date is not None
+    elif kind == "has_open_subtasks":
+        result = (Task.objects.filter(parent=task, is_deleted=False)
+                  .exclude(status__in=TERMINAL_STATUSES).exists())
     else:
         raise DomainError("automation_ref_missing", f"Неизвестное условие «{kind}»", status=422)
     return result != negate

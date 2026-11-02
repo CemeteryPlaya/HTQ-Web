@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Braces, Plus, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { DateInput } from '@/components/ui/date-input';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -30,6 +31,8 @@ import type { Step } from './types';
 
 const ANY = '__any';
 const K = 'tasks.automation';
+/** Приоритеты задачи — от высшего к низшему, как в окне карточки. */
+const PRIORITIES = ['critical', 'high', 'medium', 'low', 'trivial'] as const;
 const TRIGGER = 'h-7 w-auto min-w-[6rem] max-w-[16rem] gap-1 px-2 text-sm';
 
 interface Props {
@@ -98,6 +101,39 @@ export function SlotEditor({ spec, slot, step, onChange, invalid }: Props) {
         </Select>
       );
     }
+    case 'multiChoice': {
+      const picked = Array.isArray(value) ? value.map(String) : [];
+      const choices = slot.choices ?? [];
+      return (
+        <ToggleGroup type="multiple" size="sm" aria-label={label} value={picked}
+          className={cn('flex-wrap justify-start', invalid && picked.length === 0 && 'rounded ring-1 ring-destructive')}
+          onValueChange={(next) => set({ [slot.name]: choices.filter((choice) => next.includes(String(choice))) })}>
+          {choices.map((choice) => (
+            <ToggleGroupItem key={String(choice)} value={String(choice)} className="h-7 px-2 text-xs">
+              {choiceLabel(t, spec, slot, choice)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      );
+    }
+    case 'priority':
+      return (
+        <Select value={value ? String(value) : slot.optional ? ANY : undefined}
+          onValueChange={(raw) => set({ [slot.name]: raw === ANY ? null : raw })}>
+          <SelectTrigger className={triggerClass} aria-label={label}>
+            <SelectValue placeholder={t(`${K}.pick.priority`)} />
+          </SelectTrigger>
+          <SelectContent>
+            {slot.optional && <SelectItem value={ANY}>{t(`${K}.${slot.any}`)}</SelectItem>}
+            {PRIORITIES.map((priority) => (
+              <SelectItem key={priority} value={priority}>{t(`${K}.priority.${priority}`)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      );
+    case 'labels':
+      return <LabelsPicker value={Array.isArray(value) ? (value as number[]) : []}
+        onChange={(ids) => set({ [slot.name]: ids })} />;
     case 'column': {
       const columns = refs.columns.filter((column) => !slot.statuses || slot.statuses.includes(column.status));
       return (
@@ -284,6 +320,36 @@ export function SlotEditor({ spec, slot, step, onChange, invalid }: Props) {
         </span>
       );
   }
+}
+
+/** Несколько меток (этап S4c, «создать задачу» с метками). */
+function LabelsPicker({ value, onChange }: { value: number[]; onChange: (ids: number[]) => void }) {
+  const { t } = useTranslation();
+  const refs = useAutomationRefs();
+  if (refs.labels.length === 0) return <NoOptions text={t(`${K}.empty.labels`)} />;
+  const toggle = (id: number) => onChange(value.includes(id)
+    ? value.filter((item) => item !== id) : [...value, id]);
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="sm" aria-label={t(`${K}.slot.labels`)}
+          className="h-7 max-w-[16rem] truncate px-2 text-sm font-normal">
+          {value.length
+            ? value.map((id) => refs.labels.find((item) => item.id === id)?.name ?? `#${id}`).join(', ')
+            : t(`${K}.pick.labels`)}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64 p-2" align="start">
+        {refs.labels.map((item) => (
+          <label key={item.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted">
+            <Checkbox checked={value.includes(item.id)} onCheckedChange={() => toggle(item.id)} />
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: item.color }} />
+            {item.name}
+          </label>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 function VariablesMenu({ onPick }: { onPick: (name: string) => void }) {

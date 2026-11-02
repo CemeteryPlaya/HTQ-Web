@@ -19,8 +19,9 @@ export type Role = 'trigger' | 'kind' | 'condition' | 'action';
 export type Params = Record<string, unknown>;
 
 export type SlotKind =
-  | 'column' | 'label' | 'person' | 'people' | 'field' | 'fieldOp' | 'fieldValue' | 'template'
-  | 'number' | 'text' | 'longText' | 'time' | 'weekdays' | 'choice' | 'scope' | 'dueOffset';
+  | 'column' | 'label' | 'labels' | 'person' | 'people' | 'field' | 'fieldOp' | 'fieldValue'
+  | 'template' | 'number' | 'text' | 'longText' | 'time' | 'weekdays' | 'choice' | 'multiChoice'
+  | 'priority' | 'scope' | 'dueOffset';
 
 export interface Slot {
   /** Параметр шага. */
@@ -46,6 +47,14 @@ export interface Slot {
   variables?: boolean;
   /** Место видно только при таких параметрах. */
   show?: (params: Params) => boolean;
+  /** Подпись перед значением (ключ `tasks.automation.prefix.*`, этап S4c):
+   * в тексте — вместе со значением, в конструкторе — всегда. */
+  prefix?: string;
+  /** В тексте место пропадает целиком, если пусто: необязательные части
+   * длинной фразы не загромождают список. */
+  quiet?: boolean;
+  /** То же, когда значение равно этому (флажок «только если такой ещё нет»). */
+  quietWhen?: unknown;
 }
 
 export interface PhraseSpec {
@@ -131,6 +140,10 @@ export const PHRASES: readonly PhraseSpec[] = [
     { name: 'value', kind: 'fieldValue', show: (p) => ['equals', 'gt', 'lt'].includes(String(p.op)) },
   ], { field_id: null, op: 'set', value: null }),
   phrase('trigger', 'fields_filled'),
+  phrase('trigger', 'priority_changed', [
+    { name: 'to', kind: 'priority', optional: true, any: 'any.priority' },
+  ], { to: null }),
+  phrase('trigger', 'subtasks_completed'),
 
   // ── кнопки и команды: «триггер» вида ─────────────────────────────────
   phrase('kind', 'card_button'),
@@ -190,6 +203,26 @@ export const PHRASES: readonly PhraseSpec[] = [
     { name: 'op', kind: 'choice', choices: ['is', 'is_not', 'automation', 'person'] },
     { name: 'user_id', kind: 'person', show: (p) => p.op === 'is' || p.op === 'is_not' },
   ], { op: 'person', user_id: null }),
+  phrase('condition', 'in_column_for', [
+    { name: 'negate', ...NEGATE },
+    { name: 'days', kind: 'number', min: 1, max: 365 },
+    WORKING,
+  ], { days: 5, working: true, negate: false }),
+  phrase('condition', 'idle_for', [
+    { name: 'negate', ...NEGATE },
+    { name: 'days', kind: 'number', min: 1, max: 365 },
+    WORKING,
+  ], { days: 5, working: true, negate: false }),
+  phrase('condition', 'actor_role', [
+    { name: 'negate', ...NEGATE },
+    { name: 'role', kind: 'choice', choices: ['assignee', 'supervisor', 'author', 'board_admin'] },
+  ], { role: 'supervisor', negate: false }),
+  phrase('condition', 'priority', [
+    { name: 'op', kind: 'choice', choices: ['is', 'is_not', 'at_least', 'at_most'] },
+    { name: 'value', kind: 'priority' },
+  ], { op: 'at_least', value: 'high' }),
+  phrase('condition', 'has_start', [{ name: 'negate', ...NEGATE }], { negate: false }),
+  phrase('condition', 'has_open_subtasks', [{ name: 'negate', ...NEGATE }], { negate: false }),
 
   // ── действия ─────────────────────────────────────────────────────────
   phrase('action', 'move', [
@@ -208,13 +241,27 @@ export const PHRASES: readonly PhraseSpec[] = [
   phrase('action', 'create_task', [
     { name: 'summary', kind: 'text', variables: true },
     { name: 'status', kind: 'column', statuses: ['backlog', 'todo'] },
-  ], { summary: '', status: 'todo' }),
+    { name: 'assignee_ids', kind: 'people', optional: true, quiet: true, prefix: 'prefix.assignees' },
+    { name: 'due_in_days', kind: 'number', min: 0, max: 3650, optional: true, quiet: true,
+      prefix: 'prefix.due_in' },
+    { ...WORKING, name: 'due_working', show: (p) => typeof p.due_in_days === 'number' },
+    { name: 'label_ids', kind: 'labels', optional: true, quiet: true, prefix: 'prefix.labels' },
+    { name: 'priority', kind: 'priority', optional: true, quiet: true, any: 'any.priority_default',
+      prefix: 'prefix.priority' },
+    { name: 'template_id', kind: 'template', optional: true, quiet: true, any: 'any.no_checklist',
+      prefix: 'prefix.checklist' },
+    { name: 'description', kind: 'longText', optional: true, quiet: true, variables: true,
+      prefix: 'prefix.description' },
+    { name: 'unique', kind: 'choice', choices: [false, true], quietWhen: false, prefix: 'prefix.unique' },
+  ], { summary: '', status: 'todo', assignee_ids: [], due_in_days: null, due_working: false,
+    label_ids: [], priority: null, template_id: null, description: '', unique: false }),
   phrase('action', 'copy_task', [
     { name: 'summary', kind: 'text', variables: true },
     { name: 'status', kind: 'column', statuses: ['backlog', 'todo'] },
   ], { summary: '{cardname}', status: 'todo' }),
   phrase('action', 'set_due', [
-    { name: 'mode', kind: 'choice', choices: ['today', 'in_days', 'field'] },
+    { name: 'mode', kind: 'choice',
+      choices: ['today', 'in_days', 'next_workday', 'end_of_week', 'end_of_month', 'field'] },
     { name: 'days', kind: 'number', min: 0, max: 3650, show: inDays },
     { ...WORKING, show: inDays },
     { name: 'field_id', kind: 'field', fieldUse: 'due_from', show: (p) => p.mode === 'field' },
@@ -286,6 +333,30 @@ export const PHRASES: readonly PhraseSpec[] = [
     { name: 'days', kind: 'number', min: -3650, max: 3650, nonZero: true },
     WORKING,
   ], { field_id: null, days: 1, working: false }),
+  phrase('action', 'notify_roles', [
+    { name: 'roles', kind: 'multiChoice',
+      choices: ['assignees', 'supervisor', 'author', 'watchers', 'board_admins'] },
+    { name: 'text', kind: 'longText', variables: true },
+  ], { roles: ['supervisor'], text: '' }),
+  phrase('action', 'set_priority', [{ name: 'value', kind: 'priority' }], { value: 'high' }),
+  phrase('action', 'create_subtask', [
+    { name: 'summary', kind: 'text', variables: true },
+    { name: 'status', kind: 'column', statuses: ['backlog', 'todo'] },
+    { name: 'assign', kind: 'choice', choices: ['none', 'same', 'actor'], prefix: 'prefix.assign' },
+    { name: 'due_in_days', kind: 'number', min: 0, max: 3650, optional: true, quiet: true,
+      prefix: 'prefix.due_in' },
+    { ...WORKING, name: 'due_working', show: (p) => typeof p.due_in_days === 'number' },
+    { name: 'template_id', kind: 'template', optional: true, quiet: true, any: 'any.no_checklist',
+      prefix: 'prefix.checklist' },
+  ], { summary: '', status: 'todo', assign: 'same', due_in_days: null, due_working: false,
+    template_id: null }),
+  phrase('action', 'remove_checklist', [
+    { name: 'title', kind: 'text', optional: true, any: 'any.all_checklists', fmt: 'fmt.checklist' },
+  ], { title: null }),
+  phrase('action', 'remove_checked_items', [
+    { name: 'checklist_title', kind: 'text', optional: true, any: 'any.all_checklists_in',
+      fmt: 'fmt.in_checklist' },
+  ], { checklist_title: null }),
   phrase('action', 'sort_column', [
     { name: 'status', kind: 'column' },
     { name: 'by', kind: 'choice', choices: ['due', 'priority', 'title', 'created', 'field'] },

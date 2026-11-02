@@ -2624,7 +2624,10 @@
         "choice": "Вариант",
         "scope": "Над чем",
         "dueOffset": "Когда",
-        "working": "Дни"
+        "working": "Дни",
+        "labels": "Метки",
+        "multiChoice": "Роли",
+        "priority": "Приоритет"
       },
       "pick": {
         "column": "колонка…",
@@ -2632,7 +2635,9 @@
         "field": "поле…",
         "option": "вариант…",
         "person": "сотрудник…",
-        "fieldFirst": "сначала выберите поле"
+        "fieldFirst": "сначала выберите поле",
+        "labels": "метки…",
+        "priority": "приоритет…"
       },
       "people": {
         "hint": "Начните вводить имя",
@@ -2699,7 +2704,12 @@
         "to_checklist": "в любой чек-лист",
         "first_checklist": "в первый чек-лист",
         "item": "любой пункт",
-        "template": "пустым"
+        "template": "пустым",
+        "priority": "любой",
+        "priority_default": "обычный (средний)",
+        "no_checklist": "без чек-листа",
+        "all_checklists": "все чек-листы",
+        "all_checklists_in": "во всех чек-листах"
       },
       "phrase": {
         "trigger": {
@@ -2727,7 +2737,9 @@
           "item_added": "когда добавляют [text] [checklist_title]",
           "comment_added": "когда к карточке пишут [match] [text]",
           "field_changed": "когда поле [field_id] [op] [value]",
-          "fields_filled": "когда у карточки заполнены все свои поля"
+          "fields_filled": "когда у карточки заполнены все свои поля",
+          "priority_changed": "когда приоритет карточки меняют на [to]",
+          "subtasks_completed": "когда все подзадачи карточки завершены"
         },
         "kind": {
           "card_button": "кнопка на карточке",
@@ -2748,7 +2760,13 @@
           "description": "описание карточки [negate] [match] [text]",
           "field": "поле [field_id] [op] [value]",
           "fields_filled": "у карточки [negate] заполнены все свои поля",
-          "actor": "это сделано [op] [user_id]"
+          "actor": "это сделано [op] [user_id]",
+          "in_column_for": "карточка [negate] в своей колонке дольше [days] [working]",
+          "idle_for": "карточка [negate] без ручных изменений дольше [days] [working]",
+          "actor_role": "это сделано [negate] [role]",
+          "priority": "приоритет карточки [op] [value]",
+          "has_start": "карточка [negate]",
+          "has_open_subtasks": "у карточки [negate] незавершённые подзадачи"
         },
         "action": {
           "move": "перенести карточку в [status], [position]",
@@ -2759,7 +2777,7 @@
           "add_label": "добавить метку [label_id]",
           "remove_label": "снять метку [label_id]",
           "remove_all_labels": "снять все метки",
-          "create_task": "создать задачу [summary] в колонке [status]",
+          "create_task": "создать задачу [summary] в колонке [status] [assignee_ids] [due_in_days] [due_working] [label_ids] [priority] [template_id] [description] [unique]",
           "copy_task": "скопировать карточку под названием [summary] в колонку [status]",
           "set_due": "поставить срок [mode] [days] [working] [field_id]",
           "shift_due": "сдвинуть срок на [days] [working]",
@@ -2789,7 +2807,12 @@
           "clear_field": "очистить поле [field_id]",
           "increment_field": "изменить число в поле [field_id] на [by]",
           "shift_field_date": "сдвинуть дату в поле [field_id] на [days] [working]",
-          "sort_column": "отсортировать колонку [status] по [by] [field_id], [direction]"
+          "sort_column": "отсортировать колонку [status] по [by] [field_id], [direction]",
+          "notify_roles": "уведомить [roles]: [text]",
+          "set_priority": "поставить приоритет [value]",
+          "create_subtask": "создать подзадачу [summary] в колонке [status] [assign] [due_in_days] [due_working] [template_id]",
+          "remove_checklist": "удалить [title]",
+          "remove_checked_items": "удалить отмеченные пункты [checklist_title]"
         }
       },
       "choice": {
@@ -2928,6 +2951,58 @@
               "automation": "автоматизацией",
               "person": "человеком, а не автоматизацией"
             }
+          },
+          "in_column_for": {
+            "negate": {
+              "false": "находится",
+              "true": "не находится"
+            },
+            "working": {
+              "false": "дн.",
+              "true": "раб. дн."
+            }
+          },
+          "idle_for": {
+            "negate": {
+              "false": "стоит",
+              "true": "не стоит"
+            },
+            "working": {
+              "false": "дн.",
+              "true": "раб. дн."
+            }
+          },
+          "actor_role": {
+            "negate": {
+              "false": "",
+              "true": "не"
+            },
+            "role": {
+              "assignee": "исполнителем",
+              "supervisor": "руководителем задачи",
+              "author": "автором",
+              "board_admin": "главой отдела (владельцем проекта)"
+            }
+          },
+          "priority": {
+            "op": {
+              "is": "",
+              "is_not": "не",
+              "at_least": "не ниже, чем",
+              "at_most": "не выше, чем"
+            }
+          },
+          "has_start": {
+            "negate": {
+              "false": "с датой начала",
+              "true": "без даты начала"
+            }
+          },
+          "has_open_subtasks": {
+            "negate": {
+              "false": "есть",
+              "true": "нет"
+            }
           }
         },
         "action": {
@@ -2947,7 +3022,10 @@
             "mode": {
               "today": "на сегодня",
               "in_days": "через",
-              "field": "из поля"
+              "field": "из поля",
+              "next_workday": "на следующий рабочий день",
+              "end_of_week": "на конец недели",
+              "end_of_month": "на конец месяца"
             },
             "working": {
               "false": "дн.",
@@ -3001,6 +3079,36 @@
               "asc": "по возрастанию",
               "desc": "по убыванию"
             }
+          },
+          "create_task": {
+            "due_working": {
+              "false": "дн.",
+              "true": "раб. дн."
+            },
+            "unique": {
+              "false": "создавать всегда",
+              "true": "только если такой ещё нет"
+            }
+          },
+          "notify_roles": {
+            "roles": {
+              "assignees": "исполнителей",
+              "supervisor": "руководителя задачи",
+              "author": "автора",
+              "watchers": "наблюдателей",
+              "board_admins": "главу отдела (владельца проекта)"
+            }
+          },
+          "create_subtask": {
+            "assign": {
+              "none": "нет",
+              "same": "как у карточки",
+              "actor": "тот, кто это сделал"
+            },
+            "due_working": {
+              "false": "дн.",
+              "true": "раб. дн."
+            }
           }
         }
       },
@@ -3017,6 +3125,23 @@
         "done": "«{{name}}» — готово",
         "failed": "Кнопка не сработала",
         "unavailable": "Сейчас кнопка не подходит к этой карточке"
+      },
+      "priority": {
+        "critical": "критический",
+        "high": "высокий",
+        "medium": "средний",
+        "low": "низкий",
+        "trivial": "тривиальный"
+      },
+      "prefix": {
+        "assignees": ", исполнители:",
+        "due_in": ", срок через",
+        "labels": ", метки:",
+        "priority": ", приоритет",
+        "checklist": ", чек-лист",
+        "description": ", описание:",
+        "unique": ",",
+        "assign": ", исполнители:"
       }
     },
     "projectStaff": {

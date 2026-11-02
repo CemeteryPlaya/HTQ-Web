@@ -33,6 +33,7 @@ AUTOMATION_LIMIT = 100
 CARDS_PER_RUN = 200
 
 StatusKey = Literal["backlog", "todo", "in_progress", "in_review", "blocked", "done", "cancelled"]
+PriorityKey = Literal["critical", "high", "medium", "low", "trivial"]
 Position = Literal["top", "bottom"]
 FieldValue = Union[bool, int, float, str, None]
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -149,10 +150,24 @@ class FieldsFilledEvent(_Spec):
     type: Literal["fields_filled"]
 
 
+class PriorityEvent(_Spec):
+    """Приоритет изменён — на X или на любой (этап S4c)."""
+
+    type: Literal["priority_changed"]
+    to: PriorityKey | None = None
+
+
+class SubtasksEvent(_Spec):
+    """Все подзадачи завершены («Готово» или «Отменена»), и хотя бы одна
+    выполнена: событие родителя, когда завершилась последняя открытая."""
+
+    type: Literal["subtasks_completed"]
+
+
 RuleTrigger = Annotated[Union[
     CardCreated, Moved, StatusMark, ColumnCount, LabelEvent, AttachmentEvent,
     AssigneeEvent, SupervisorEvent, DueEvent, ChecklistEvent, ItemEvent, CommentEvent,
-    FieldEvent, FieldsFilledEvent,
+    FieldEvent, FieldsFilledEvent, PriorityEvent, SubtasksEvent,
 ], Field(discriminator="type")]
 
 #: Триггеры смены колонки — только у них есть «Запретить перенос» (K-38).
@@ -316,9 +331,46 @@ class ActorCondition(_Spec):
         return self
 
 
+class Stalled(_Spec):
+    """«Застряла» (этап S4c): в текущей колонке дольше N дней — от последней
+    смены статуса; без ручного движения N дней — от последней правки или
+    комментария человека (правки автоматизации движением не считаются)."""
+
+    type: Literal["in_column_for", "idle_for"]
+    days: int = Field(..., ge=1, le=365)
+    working: bool = False
+    negate: bool = False
+
+
+class ActorRole(_Spec):
+    """Кем сделано — по роли в задаче: исполнитель, руководитель задачи,
+    автор, глава отдела доски (владелец проекта). Правка автоматизации — ни
+    одна роль."""
+
+    type: Literal["actor_role"]
+    role: Literal["assignee", "supervisor", "author", "board_admin"]
+    negate: bool = False
+
+
+class PriorityCondition(_Spec):
+    """Приоритет равен, не равен, не ниже или не выше X."""
+
+    type: Literal["priority"]
+    op: Literal["is", "is_not", "at_least", "at_most"] = "is"
+    value: PriorityKey
+
+
+class TaskFlag(_Spec):
+    """С датой начала; есть незавершённые подзадачи."""
+
+    type: Literal["has_start", "has_open_subtasks"]
+    negate: bool = False
+
+
 Condition = Annotated[Union[
     InColumn, HasLabel, Assigned, HasDue, DueWindow, ChecklistsState, HasChecklist,
-    TextMatch, FieldCondition, FieldsFilledCondition, ActorCondition,
+    TextMatch, FieldCondition, FieldsFilledCondition, ActorCondition, Stalled, ActorRole,
+    PriorityCondition, TaskFlag,
 ], Field(discriminator="type")]
 
 
@@ -356,11 +408,22 @@ class LabelAction(_Spec):
 
 
 class CreateTaskAction(_Spec):
-    """Создать задачу в колонке доски автоматизации (название с переменными)."""
+    """Создать задачу в колонке доски автоматизации (название с переменными).
+    Этап S4c: сразу с описанием, исполнителями, сроком через N дней, метками,
+    чек-листом по шаблону доски и приоритетом; ``unique`` — не создавать,
+    если на доске уже есть незавершённая задача с тем же названием."""
 
     type: Literal["create_task"]
     summary: str = Field(..., min_length=1, max_length=500)
     status: Literal["backlog", "todo"] = "todo"
+    description: str = Field(default="", max_length=10000)
+    assignee_ids: list[int] = Field(default_factory=list, max_length=MAX_PEOPLE)
+    due_in_days: int | None = Field(default=None, ge=0, le=3650)
+    due_working: bool = False
+    label_ids: list[int] = Field(default_factory=list, max_length=20)
+    template_id: str | None = Field(default=None, max_length=16)
+    priority: PriorityKey | None = None
+    unique: bool = False
 
 
 class CopyTaskAction(_Spec):
@@ -372,10 +435,13 @@ class CopyTaskAction(_Spec):
 
 
 class SetDueAction(_Spec):
-    """Срок: сегодня, через N дней (рабочих или календарных), из своего поля-даты."""
+    """Срок: сегодня, через N дней (рабочих или календарных), из своего
+    поля-даты; этап S4c — следующий рабочий день, последний рабочий день
+    недели или месяца (прошёл — следующей недели или месяца)."""
 
     type: Literal["set_due"]
-    mode: Literal["today", "in_days", "field"] = "in_days"
+    mode: Literal["today", "in_days", "field", "next_workday", "end_of_week",
+                  "end_of_month"] = "in_days"
     days: int = Field(default=0, ge=0, le=3650)
     working: bool = False
     field_id: int | None = None
@@ -501,6 +567,59 @@ class ShiftFieldDateAction(_Spec):
         return self
 
 
+#: Роли «уведомить по роли»: адресаты считаются по задаче при запуске.
+NOTIFY_ROLES = ("assignees", "supervisor", "author", "watchers", "board_admins")
+
+
+class NotifyRolesAction(_Spec):
+    """Уведомить по роли (этап S4c): исполнителей, руководителя задачи,
+    автора, наблюдателей, главу отдела доски или владельца проекта. Людей в
+    настройках нет — сменились люди, правило не ломается."""
+
+    type: Literal["notify_roles"]
+    roles: list[Literal["assignees", "supervisor", "author", "watchers", "board_admins"]] = Field(
+        ..., min_length=1, max_length=len(NOTIFY_ROLES))
+    text: str = Field(..., min_length=1, max_length=1000)
+
+    @model_validator(mode="after")
+    def _distinct(self) -> "NotifyRolesAction":
+        _need(len(set(self.roles)) == len(self.roles), "Роли повторяются")
+        return self
+
+
+class SetPriorityAction(_Spec):
+    type: Literal["set_priority"]
+    value: PriorityKey
+
+
+class CreateSubtaskAction(_Spec):
+    """Подзадача карточки (этап S4c): родитель — карточка, отдел, проект,
+    объект и приоритет — как у неё; исполнители — никто, как у карточки или
+    тот, кто это сделал."""
+
+    type: Literal["create_subtask"]
+    summary: str = Field(..., min_length=1, max_length=500)
+    status: Literal["backlog", "todo"] = "todo"
+    assign: Literal["none", "same", "actor"] = "none"
+    due_in_days: int | None = Field(default=None, ge=0, le=3650)
+    due_working: bool = False
+    template_id: str | None = Field(default=None, max_length=16)
+
+
+class RemoveChecklistAction(_Spec):
+    """Удалить чек-лист X; без названия — все чек-листы карточки."""
+
+    type: Literal["remove_checklist"]
+    title: str | None = Field(default=None, max_length=200)
+
+
+class RemoveCheckedItemsAction(_Spec):
+    """Удалить отмеченные пункты чек-листа X; без названия — всех."""
+
+    type: Literal["remove_checked_items"]
+    checklist_title: str | None = Field(default=None, max_length=200)
+
+
 class SortColumnAction(_Spec):
     """Сортировать колонку доски (кнопка доски и расписание)."""
 
@@ -521,7 +640,8 @@ Action = Annotated[Union[
     CopyTaskAction, SetDueAction, ShiftDueAction, AddChecklistAction, ItemAction, UserAction,
     PickAssigneeAction, SupervisorAction, RenameAction, DescriptionAction, CommentAction,
     NotifyAction, SetFieldAction, ClearFieldAction, IncrementFieldAction, ShiftFieldDateAction,
-    SortColumnAction,
+    SortColumnAction, NotifyRolesAction, SetPriorityAction, CreateSubtaskAction,
+    RemoveChecklistAction, RemoveCheckedItemsAction,
 ], Field(discriminator="type")]
 
 _CONDITIONS = TypeAdapter(list[Condition])
@@ -694,6 +814,13 @@ def _collect(refs: _Refs, trigger, conditions, actions) -> None:
             refs.users.add(action.user_id)
         elif kind == "add_checklist" and action.template_id:
             refs.templates.add(action.template_id)
+        elif kind == "create_task":
+            refs.labels.update(action.label_ids)
+            refs.users.update(action.assignee_ids)
+            if action.template_id:
+                refs.templates.add(action.template_id)
+        elif kind == "create_subtask" and action.template_id:
+            refs.templates.add(action.template_id)
         elif kind == "set_field":
             refs.field(action.field_id, "set", action)
         elif kind == "clear_field":
@@ -713,9 +840,10 @@ def _collect(refs: _Refs, trigger, conditions, actions) -> None:
 #: Переменные текстов действий (``actions.render``).
 VARIABLES = ("cardname", "username", "date", "duedate")
 _VARIABLE = re.compile(r"\{([^{}]*)\}")
-#: Поле действия, текст которого подставляет переменные.
-_RENDERED = {"create_task": "summary", "copy_task": "summary", "rename": "summary",
-             "set_description": "text", "comment": "text", "notify": "text"}
+#: Поля действия, текст которых подставляет переменные.
+_RENDERED = {"create_task": ("summary", "description"), "copy_task": ("summary",),
+             "rename": ("summary",), "set_description": ("text",), "comment": ("text",),
+             "notify": ("text",), "notify_roles": ("text",), "create_subtask": ("summary",)}
 #: Действия, которым нужен «сделавший» (кто запустил событие или нажал кнопку).
 _ACTOR_ACTIONS = frozenset({"join_actor", "watch_actor"})
 
@@ -775,26 +903,26 @@ def _check_logic(kind: str, trigger, conditions, actions) -> None:
         status = target
     if kind in (AutomationKind.DUE, AutomationKind.SCHEDULE):
         for index, condition in enumerate(conditions):
-            if condition.type == "actor":
+            if condition.type in ("actor", "actor_role"):
                 raise _invalid("У команды нет «сделавшего» — условие «кто сделал» не подходит",
                                path=f"conditions.{index}")
         for index, action in enumerate(actions):
-            if action.type in _ACTOR_ACTIONS or (action.type == "set_supervisor"
-                                                and action.who == "actor"):
+            if (action.type in _ACTOR_ACTIONS
+                    or (action.type == "set_supervisor" and action.who == "actor")
+                    or (action.type == "create_subtask" and action.assign == "actor")):
                 raise _invalid(f"Действие {index + 1}: у команды нет «сделавшего» — "
                                "выберите человека", path=f"actions.{index}")
     for index, action in enumerate(actions):
-        attr = _RENDERED.get(action.type)
-        if attr is None:
-            continue
-        text = getattr(action, attr) or ""
-        if unknown := sorted({name for name in _VARIABLE.findall(text) if name not in VARIABLES}):
-            known = ", ".join("{" + name + "}" for name in VARIABLES)
-            raise _invalid(f"Действие {index + 1}: неизвестная переменная {{{unknown[0]}}} — "
-                           f"доступны {known}", path=f"actions.{index}.{attr}")
-        if action.type == "comment" and not text.replace("@card", "").strip():
-            raise _invalid(f"Действие {index + 1}: кроме «@card» нужен текст комментария",
-                           path=f"actions.{index}.text")
+        for attr in _RENDERED.get(action.type, ()):
+            text = getattr(action, attr) or ""
+            if unknown := sorted({name for name in _VARIABLE.findall(text)
+                                  if name not in VARIABLES}):
+                known = ", ".join("{" + name + "}" for name in VARIABLES)
+                raise _invalid(f"Действие {index + 1}: неизвестная переменная {{{unknown[0]}}} — "
+                               f"доступны {known}", path=f"actions.{index}.{attr}")
+            if action.type == "comment" and not text.replace("@card", "").strip():
+                raise _invalid(f"Действие {index + 1}: кроме «@card» нужен текст комментария",
+                               path=f"actions.{index}.text")
 
 
 def references(rule) -> _Refs:
@@ -858,7 +986,8 @@ def validate(board, kind: str, trigger: dict, conditions: list, actions: list) -
 
 _TRIGGER_GROUPS = {
     "move": (CardCreated, Moved, StatusMark, ColumnCount),
-    "changes": (LabelEvent, AttachmentEvent, AssigneeEvent, SupervisorEvent),
+    "changes": (LabelEvent, AttachmentEvent, AssigneeEvent, SupervisorEvent, PriorityEvent,
+                SubtasksEvent),
     "dates": (DueEvent,),
     "checklists": (ChecklistEvent, ItemEvent),
     "content": (CommentEvent,),
@@ -867,12 +996,13 @@ _TRIGGER_GROUPS = {
 _ACTION_GROUPS = {
     "move": (MoveAction, RepositionAction, BlockAction),
     "labels": (LabelAction,),
-    "tasks": (CreateTaskAction, CopyTaskAction),
+    "tasks": (CreateTaskAction, CopyTaskAction, CreateSubtaskAction),
     "dates": (SetDueAction, ShiftDueAction),
-    "checklists": (AddChecklistAction, ItemAction),
+    "checklists": (AddChecklistAction, ItemAction, RemoveChecklistAction, RemoveCheckedItemsAction),
     "members": (UserAction, PickAssigneeAction, SupervisorAction),
-    "content": (RenameAction, DescriptionAction, CommentAction, NotifyAction),
-    "fields": (SetFieldAction, ClearFieldAction, IncrementFieldAction, ShiftFieldDateAction),
+    "content": (RenameAction, DescriptionAction, CommentAction, NotifyAction, NotifyRolesAction),
+    "fields": (SetFieldAction, ClearFieldAction, IncrementFieldAction, ShiftFieldDateAction,
+               SetPriorityAction),
     "sort": (SortColumnAction,),
 }
 _PLAIN_GROUPS = {
@@ -953,4 +1083,7 @@ PARAM_KINDS = {
     "time": "time", "weekdays": "weekdays",
     "title": "text", "text": "text", "summary": "text", "checklist_title": "text",
     "message": "text",
+    # Этап S4c.
+    "roles": "roles", "role": "choice", "assignee_ids": "people", "label_ids": "labels",
+    "due_in_days": "number", "description": "text", "to": "priority", "priority": "priority",
 }

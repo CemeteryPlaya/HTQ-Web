@@ -210,6 +210,11 @@ Spec delta (Phase K, этап 1):
 | S5a.4 | Конструктор «триггер → условия → действия → название» с вкладками групп, как в Trello; ошибки 422 по шагам | `AutomationBuilder.test.tsx` зелёный | S5a.3 | cc:完了 |
 | S5a.5 | Кнопки в окне карточки (`CardButtonsBlock`, `available`/`reason`) и в шапке доски (`BoardButtonsBar`) | тесты блоков зелёные; `tsc` — 148; eslint — 0; сборка | S5a.4 | cc:完了 |
 | S5a.6 | Документы, живая проверка на стенде с дампом, коммит | сценарии плана S5 пройдены | S5a.5 | cc:完了 |
+| S4c.1 | Каталог: «уведомить по роли», «застряла N дней», «кем сделано — роль», приоритет, полное «создать задачу», подзадачи, удаление чек-листов, даты (решения E-01…E-03 от 02.11, [план S4c](docs/plans/2026-11-02-kanban-s4c-catalog-extension-plan.md), спецификация §17) | `test_automation_catalog.py` зелёный | S5a | cc:完了 |
+| S4c.2 | Движок и сервисы: события `priority_changed`, `subtasks_completed`, новые условия и действия, `checklist_service.remove_checklist` | `test_automation_engine.py`, `test_automation_actions.py` зелёные | S4c.1 | cc:完了 |
+| S4c.3 | Шаблон HTQ: напоминание до срока, эскалация просрочки, «сдана — проверьте», зависшие в «В ожидании» — 31 автоматизация | `test_automation_preset.py`, `test_automation_scheduled.py` зелёные | S4c.2 | cc:完了 |
+| S4c.4 | Фронт: фразы новых типов, места `multiChoice`/`labels`/приоритет, `prefix`, словари | `phrases.test.ts`, сторож-зеркало зелёные; `tsc` — 148; eslint — 0; сборка | S4c.3 | cc:完了 |
+| S4c.5 | Документы, регрессия, живая проверка на стенде с дампом, коммит | сценарии плана S4c пройдены | S4c.4 | cc:完了 |
 | S5b | «По сроку», «По расписанию», «Журнал», «Рекомендации», «Применить шаблон процесса HTQ» (U-02) | план S5 | S5a | cc:TODO |
 | S6 | Уборка после S6a: «Мои задачи» в профиле, удаление `EmployeeTasks`/`TaskRouter`, «Открыть на доске» в `/tasks/:id`, e2e `42_tasks_boards.spec.ts` | план S6 | S5b, S6a | cc:TODO |
 

@@ -21,9 +21,9 @@ from htqweb.errors import DomainError
 from htqweb.tenancy.context import current_company_or_none
 
 from ... import schemas
-from ...models import (TRANSITIONS, AutomationRule, BoardField, BoardFieldType, BoardKind,
-                       BoardSettings, Label, Priority, Task, TaskAssignee, TaskChecklist,
-                       TaskChecklistItem, TaskFieldValue)
+from ...models import (TERMINAL_STATUSES, TRANSITIONS, AutomationRule, BoardField, BoardFieldType,
+                       BoardKind, BoardSettings, Label, Priority, Task, TaskAssignee,
+                       TaskChecklist, TaskChecklistItem, TaskFieldValue)
 from .. import board_fields
 from .. import board_service
 from .. import checklist_service
@@ -32,6 +32,7 @@ from .. import task_content_service
 from .. import task_notify
 from .. import task_service
 from . import context
+from . import refs
 from .context import ChainLimit, Running
 from .refs import RefMissing
 
@@ -208,14 +209,86 @@ def _created(ctx: _Ctx, created: Task) -> dict:
     return {"task_id": created.pk, "key": created.key}
 
 
+def _due_in(action: dict) -> date | None:
+    """Срок новой задачи — через N дней от сегодня (этап S4c)."""
+    days = action.get("due_in_days")
+    return None if days is None else _add_days(context.today(), days, action.get("due_working", False))
+
+
+def _template(ctx: _Ctx, template_id: str) -> dict:
+    """Шаблон чек-листа доски автоматизации; удалён — поломка (§10)."""
+    row = BoardSettings.objects.filter(board_kind=ctx.rule.board_kind,
+                                       board_id=ctx.rule.board_id).first()
+    template = next((item for item in board_fields.templates_of(row)
+                     if item["id"] == template_id), None)
+    if template is None:
+        raise RefMissing("удалён шаблон чек-листа из действия")
+    return template
+
+
+def _open_twin(ctx: _Ctx, summary: str) -> bool:
+    """На доске автоматизации уже есть незавершённая задача с таким
+    названием — «только если такой ещё нет» (как «unique» в Trello)."""
+    rows = Task.objects.filter(is_deleted=False, summary__iexact=summary.strip()).exclude(
+        status__in=TERMINAL_STATUSES)
+    if ctx.rule.board_kind == BoardKind.DEPARTMENT:
+        return rows.filter(department_id=ctx.rule.board_id).exists()
+    return rows.filter(project_id=ctx.rule.board_id).exists()
+
+
+def _crew_of(user_ids) -> list:
+    return [schemas.AssigneeAssignment(user_id=uid, role="primary" if index == 0 else "collaborator")
+            for index, uid in enumerate(dict.fromkeys(user_ids))]
+
+
 def _create_task(ctx: _Ctx, action: dict) -> dict:
+    summary = render(ctx, action["summary"])[:500] or "Задача"
+    if action.get("unique") and _open_twin(ctx, summary):
+        return {"skipped": "exists"}
+    people = action.get("assignee_ids") or []
+    _require_members(people)
+    labels = action.get("label_ids") or []
+    for label_id in labels:
+        _require_label(label_id)
+    template = _template(ctx, action["template_id"]) if action.get("template_id") else None
     _count_created()
     reporter = ctx.event_actor or ctx.rule.created_by
     created = task_service.create_task(
-        schemas.TaskCreate(summary=render(ctx, action["summary"])[:500] or "Задача",
+        schemas.TaskCreate(summary=summary,
+                           description=render(ctx, action.get("description") or "")[:10000],
                            status=action.get("status", "todo"), reporter_id=reporter,
-                           **_board_home(ctx)),
+                           priority=action.get("priority") or Priority.MEDIUM,
+                           assignees=_crew_of(people), label_ids=sorted(set(labels)),
+                           due_date=_due_in(action), **_board_home(ctx)),
         user_id=reporter, scope=None)
+    if template is not None:
+        checklist_service.add_checklist(created, template["title"], template["items"], ctx.actor)
+    return _created(ctx, created)
+
+
+def _create_subtask(ctx: _Ctx, action: dict) -> dict:
+    """Подзадача карточки (этап S4c): родитель — карточка; отдел, проект,
+    объект и приоритет — её же, поэтому домашние доски у них общие."""
+    parent = ctx.fresh()
+    assign = action.get("assign", "none")
+    if assign == "same":
+        crew = [schemas.AssigneeAssignment(user_id=uid, role=role) for uid, role in _crew(ctx)]
+    elif assign == "actor" and ctx.event_actor:
+        crew = _crew_of([ctx.event_actor])
+    else:
+        crew = []
+    template = _template(ctx, action["template_id"]) if action.get("template_id") else None
+    _count_created()
+    reporter = ctx.event_actor or ctx.rule.created_by
+    created = task_service.create_task(
+        schemas.TaskCreate(summary=render(ctx, action["summary"])[:500] or "Подзадача",
+                           status=action.get("status", "todo"), reporter_id=reporter,
+                           parent_id=parent.pk, department_id=parent.department_id,
+                           project_id=parent.project_id, site_id=parent.site_id,
+                           priority=parent.priority, assignees=crew, due_date=_due_in(action)),
+        user_id=reporter, scope=None)
+    if template is not None:
+        checklist_service.add_checklist(created, template["title"], template["items"], ctx.actor)
     return _created(ctx, created)
 
 
@@ -246,6 +319,10 @@ def _set_due(ctx: _Ctx, action: dict) -> dict:
         due = today
     elif mode == "in_days":
         due = _add_days(today, action.get("days", 0), action.get("working", False))
+    elif mode == "next_workday":
+        due = _add_days(today, 1, True)
+    elif mode in ("end_of_week", "end_of_month"):
+        due = _period_end(today, mode)
     else:
         field = _field(ctx, action["field_id"])
         value = _field_value(ctx, field)
@@ -254,6 +331,28 @@ def _set_due(ctx: _Ctx, action: dict) -> dict:
         due = date.fromisoformat(value)
     _update(ctx, due_date=due)
     return {"due": due.isoformat()}
+
+
+def _period_bounds(day: date, mode: str) -> tuple[date, date]:
+    if mode == "end_of_week":
+        first = day - timedelta(days=day.weekday())
+        return first, first + timedelta(days=6)
+    first = day.replace(day=1)
+    return first, (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+
+
+def _period_end(today: date, mode: str) -> date:
+    """Последний рабочий день недели или месяца (производственный календарь);
+    прошёл или рабочих дней не осталось — того же следующего периода."""
+    first, last = _period_bounds(today, mode)
+    for _attempt in range(3):
+        day = last
+        while day >= max(first, today):
+            if refdata.is_working_day(day):
+                return day
+            day -= timedelta(days=1)
+        first, last = _period_bounds(last + timedelta(days=1), mode)
+    return last
 
 
 def _shift_due(ctx: _Ctx, action: dict) -> dict:
@@ -289,15 +388,7 @@ def _same(left: str | None, right: str | None) -> bool:
 
 
 def _add_checklist(ctx: _Ctx, action: dict) -> dict:
-    items = []
-    if action.get("template_id"):
-        row = BoardSettings.objects.filter(board_kind=ctx.rule.board_kind,
-                                           board_id=ctx.rule.board_id).first()
-        template = next((item for item in board_fields.templates_of(row)
-                         if item["id"] == action["template_id"]), None)
-        if template is None:
-            raise RefMissing("удалён шаблон чек-листа из действия")
-        items = template["items"]
+    items = _template(ctx, action["template_id"])["items"] if action.get("template_id") else []
     checklist = checklist_service.add_checklist(ctx.task, action["title"], items, ctx.actor)
     return {"checklist_id": checklist.pk}
 
@@ -355,6 +446,22 @@ def _reset_all(ctx: _Ctx, action: dict) -> dict:
 
 def _remove_item(ctx: _Ctx, action: dict) -> dict:
     items = _matching_items(ctx, action)
+    for item in items:
+        checklist_service.remove_item(ctx.task, item, ctx.actor)
+    return {"items": len(items)}
+
+
+def _remove_checklist(ctx: _Ctx, action: dict) -> dict:
+    rows = _checklists(ctx, action.get("title"))
+    for row in rows:
+        checklist_service.remove_checklist(ctx.task, row, ctx.actor)
+    return {"checklists": len(rows)}
+
+
+def _remove_checked_items(ctx: _Ctx, action: dict) -> dict:
+    items = list(TaskChecklistItem.objects.select_related("checklist")
+                 .filter(checklist__in=_checklists(ctx, action.get("checklist_title")), is_done=True)
+                 .order_by("checklist__position", "position", "id"))
     for item in items:
         checklist_service.remove_item(ctx.task, item, ctx.actor)
     return {"items": len(items)}
@@ -499,6 +606,42 @@ def _notify(ctx: _Ctx, action: dict) -> dict:
     return {"people": len(action["user_ids"])}
 
 
+def _role_people(ctx: _Ctx, roles) -> set[int]:
+    """Адресаты «уведомить по роли» — по задаче сейчас (этап S4c)."""
+    task = ctx.fresh()
+    people: set = set()
+    if "assignees" in roles:
+        people.update(uid for uid, _role in _crew(ctx))
+    if "supervisor" in roles:
+        people.add(task.supervisor_id)
+    if "author" in roles:
+        people.add(task.reporter_id)
+    if "watchers" in roles:
+        people.update(task.watchers.values_list("user_id", flat=True))
+    if "board_admins" in roles:
+        people.update(refs.board_admin_ids(ctx.rule.board_kind, ctx.rule.board_id))
+    people.discard(None)
+    return people
+
+
+def _notify_roles(ctx: _Ctx, action: dict) -> dict:
+    """Ушедший из компании адресат просто не получает уведомления: людей в
+    настройках нет, ломаться нечему (в отличие от «уведомить сотрудников»)."""
+    people = _role_people(ctx, action["roles"])
+    slug = current_company_or_none()
+    if slug:
+        people &= set(companies.active_member_ids(slug))
+    if people:
+        task_notify.automation_notice(ctx.task, ctx.actor, sorted(people), render(ctx, action["text"]))
+    return {"people": len(people)}
+
+
+def _set_priority(ctx: _Ctx, action: dict) -> dict:
+    if ctx.fresh().priority != action["value"]:
+        _update(ctx, priority=action["value"])
+    return {}
+
+
 # ── свои поля ───────────────────────────────────────────────────────────
 
 def _set_field(ctx: _Ctx, action: dict) -> dict:
@@ -597,6 +740,10 @@ _HANDLERS = {
     "set_field": _set_field, "clear_field": _clear_field,
     "increment_field": _increment_field, "shift_field_date": _shift_field_date,
     "sort_column": _sort_column,
+    # Этап S4c.
+    "notify_roles": _notify_roles, "set_priority": _set_priority,
+    "create_subtask": _create_subtask, "remove_checklist": _remove_checklist,
+    "remove_checked_items": _remove_checked_items,
 }
 
 

@@ -128,7 +128,7 @@ def test_describe_lists_everything():
     assert "attachment_removed" not in triggers
     actions = {item["type"] for item in described["actions"]}
     assert {"move", "block", "check_all", "notify", "sort_column", "round_robin_assignee"} <= actions
-    assert len(actions) == 39
+    assert len(actions) == 44
     assert set(described["kinds"]) == {"card_button", "board_button", "due", "schedule"}
     assert described["board_actions"] == ["create_task", "notify", "sort_column"]
 

@@ -658,6 +658,7 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
     status_changed = False
     old_assignee_id = task.assignee_id
     old_status, old_due, old_supervisor = task.status, task.due_date, task.supervisor_id
+    old_priority = task.priority
     old_labels = set(task.labels.values_list("pk", flat=True)) if label_ids is not None else set()
     old_crew = _crew_ids(task) if "assignee_id" in changes else set()
     old_home = (task.department_id, task.project_id)
@@ -791,8 +792,28 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
                             task.pk, user_id, {"user_id": task.supervisor_id}))
     if (task.department_id, task.project_id) != old_home:
         events += arrived_events(task, user_id, _home_keys(*old_home))
+    if task.priority != old_priority:
+        events.append(Event("priority_changed", task.pk, user_id,
+                            {"from": old_priority, "to": task.priority}))
+    if status_changed and (subtasks := subtasks_event(task, old_status, user_id)):
+        events.append(subtasks)
     automation.emit(*events)
     return task
+
+
+def subtasks_event(task: Task, old_status: str, actor_id: int | None) -> Event | None:
+    """«Все подзадачи выполнены» (этап S4c) — событие родителя: подзадача
+    только что завершилась («Готово» или «Отменена»), открытых не осталось и
+    хотя бы одна выполнена."""
+    if (not task.parent_id or old_status in TERMINAL_STATUSES
+            or task.status not in TERMINAL_STATUSES):
+        return None
+    siblings = Task.objects.filter(parent_id=task.parent_id, is_deleted=False)
+    if (siblings.exclude(status__in=TERMINAL_STATUSES).exists()
+            or not siblings.filter(status=Status.DONE).exists()
+            or not Task.objects.filter(pk=task.parent_id, is_deleted=False).exists()):
+        return None
+    return Event("subtasks_completed", task.parent_id, actor_id, {"subtask_id": task.pk})
 
 
 def _home_keys(department_id: int | None, project_id: int | None) -> set:

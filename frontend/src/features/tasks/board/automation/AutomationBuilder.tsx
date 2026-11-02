@@ -215,7 +215,7 @@ export function AutomationBuilder({ boardKey, kind, automation, onDone }: Props)
   const name = nameTouched ? draft.name : suggestion;
   const allowed = useMemo(() => (catalog ? allowedActions(draft, catalog) : []), [catalog, draft]);
   const conditionTypes = useMemo(() => phrasesOf('condition').map((spec) => spec.type)
-    .filter((type) => !(type === 'actor' && (kind === 'due' || kind === 'schedule'))), [kind]);
+    .filter((type) => !((type === 'actor' || type === 'actor_role') && (kind === 'due' || kind === 'schedule'))), [kind]);
 
   if (!catalog) return <Skeleton className="h-64 w-full" />;
 

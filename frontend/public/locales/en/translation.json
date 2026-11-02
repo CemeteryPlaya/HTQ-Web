@@ -2170,7 +2170,10 @@
         "choice": "Option",
         "scope": "On what",
         "dueOffset": "When",
-        "working": "Days"
+        "working": "Days",
+        "labels": "Labels",
+        "multiChoice": "Roles",
+        "priority": "Priority"
       },
       "pick": {
         "column": "list…",
@@ -2178,7 +2181,9 @@
         "field": "field…",
         "option": "option…",
         "person": "employee…",
-        "fieldFirst": "choose a field first"
+        "fieldFirst": "choose a field first",
+        "labels": "labels…",
+        "priority": "priority…"
       },
       "people": {
         "hint": "Start typing a name",
@@ -2245,7 +2250,12 @@
         "to_checklist": "to any checklist",
         "first_checklist": "to the first checklist",
         "item": "any item",
-        "template": "empty"
+        "template": "empty",
+        "priority": "any",
+        "priority_default": "default (medium)",
+        "no_checklist": "no checklist",
+        "all_checklists": "all checklists",
+        "all_checklists_in": "in all checklists"
       },
       "phrase": {
         "trigger": {
@@ -2273,7 +2283,9 @@
           "item_added": "when [text] is added [checklist_title]",
           "comment_added": "when [match] [text] is posted on a card",
           "field_changed": "when the [field_id] field [op] [value]",
-          "fields_filled": "when all custom fields of a card are filled in"
+          "fields_filled": "when all custom fields of a card are filled in",
+          "priority_changed": "when the card priority is changed to [to]",
+          "subtasks_completed": "when all subtasks of the card are finished"
         },
         "kind": {
           "card_button": "card button",
@@ -2294,7 +2306,13 @@
           "description": "the card has a description [negate] [match] [text]",
           "field": "the [field_id] field is [op] [value]",
           "fields_filled": "all custom fields of the card are [negate] filled in",
-          "actor": "it was done [op] [user_id]"
+          "actor": "it was done [op] [user_id]",
+          "in_column_for": "the card [negate] in its list for more than [days] [working]",
+          "idle_for": "the card [negate] without manual changes for more than [days] [working]",
+          "actor_role": "it was done [negate] [role]",
+          "priority": "the card priority is [op] [value]",
+          "has_start": "the card [negate]",
+          "has_open_subtasks": "the card [negate] unfinished subtasks"
         },
         "action": {
           "move": "move the card to [status], [position]",
@@ -2305,7 +2323,7 @@
           "add_label": "add the [label_id] label",
           "remove_label": "remove the [label_id] label",
           "remove_all_labels": "remove all labels",
-          "create_task": "create a card [summary] in [status]",
+          "create_task": "create a card [summary] in [status] [assignee_ids] [due_in_days] [due_working] [label_ids] [priority] [template_id] [description] [unique]",
           "copy_task": "copy the card as [summary] to [status]",
           "set_due": "set the due date [mode] [days] [working] [field_id]",
           "shift_due": "shift the due date by [days] [working]",
@@ -2335,7 +2353,12 @@
           "clear_field": "clear the [field_id] field",
           "increment_field": "change the number in the [field_id] field by [by]",
           "shift_field_date": "shift the date in the [field_id] field by [days] [working]",
-          "sort_column": "sort the [status] list by [by] [field_id], [direction]"
+          "sort_column": "sort the [status] list by [by] [field_id], [direction]",
+          "notify_roles": "notify [roles]: [text]",
+          "set_priority": "set the priority to [value]",
+          "create_subtask": "create the subtask [summary] in [status] [assign] [due_in_days] [due_working] [template_id]",
+          "remove_checklist": "remove [title]",
+          "remove_checked_items": "remove checked items [checklist_title]"
         }
       },
       "choice": {
@@ -2474,6 +2497,58 @@
               "automation": "by an automation",
               "person": "by a person, not an automation"
             }
+          },
+          "in_column_for": {
+            "negate": {
+              "false": "has been",
+              "true": "has not been"
+            },
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "idle_for": {
+            "negate": {
+              "false": "has been",
+              "true": "has not been"
+            },
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "actor_role": {
+            "negate": {
+              "false": "by",
+              "true": "not by"
+            },
+            "role": {
+              "assignee": "an assignee",
+              "supervisor": "the supervisor",
+              "author": "the author",
+              "board_admin": "the department head (project owner)"
+            }
+          },
+          "priority": {
+            "op": {
+              "is": "",
+              "is_not": "not",
+              "at_least": "at least",
+              "at_most": "at most"
+            }
+          },
+          "has_start": {
+            "negate": {
+              "false": "has a start date",
+              "true": "has no start date"
+            }
+          },
+          "has_open_subtasks": {
+            "negate": {
+              "false": "has",
+              "true": "has no"
+            }
           }
         },
         "action": {
@@ -2493,7 +2568,10 @@
             "mode": {
               "today": "to today",
               "in_days": "in",
-              "field": "from the field"
+              "field": "from the field",
+              "next_workday": "to the next working day",
+              "end_of_week": "to the end of the week",
+              "end_of_month": "to the end of the month"
             },
             "working": {
               "false": "days",
@@ -2547,6 +2625,36 @@
               "asc": "ascending",
               "desc": "descending"
             }
+          },
+          "create_task": {
+            "due_working": {
+              "false": "days",
+              "true": "working days"
+            },
+            "unique": {
+              "false": "always create",
+              "true": "only if no such card exists yet"
+            }
+          },
+          "notify_roles": {
+            "roles": {
+              "assignees": "the assignees",
+              "supervisor": "the supervisor",
+              "author": "the author",
+              "watchers": "the watchers",
+              "board_admins": "the department head (project owner)"
+            }
+          },
+          "create_subtask": {
+            "assign": {
+              "none": "none",
+              "same": "same as the card",
+              "actor": "the person who did it"
+            },
+            "due_working": {
+              "false": "days",
+              "true": "working days"
+            }
           }
         }
       },
@@ -2563,6 +2671,23 @@
         "done": "«{{name}}» — done",
         "failed": "The button did not run",
         "unavailable": "The button does not apply to this card right now"
+      },
+      "priority": {
+        "critical": "critical",
+        "high": "high",
+        "medium": "medium",
+        "low": "low",
+        "trivial": "trivial"
+      },
+      "prefix": {
+        "assignees": ", assignees:",
+        "due_in": ", due in",
+        "labels": ", labels:",
+        "priority": ", priority",
+        "checklist": ", checklist",
+        "description": ", description:",
+        "unique": ",",
+        "assign": ", assignees:"
       }
     },
     "projectStaff": {

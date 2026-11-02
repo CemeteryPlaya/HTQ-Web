@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { missingSlots, phraseSpec, type Role } from './phrases';
 import { useAutomationRefs } from './refs';
 import { SlotEditor } from './SlotEditor';
-import { stepText, tokens } from './render';
+import { prefixText, stepText, tokens } from './render';
 import type { Step } from './types';
 
 interface Props {
@@ -38,8 +38,15 @@ export function Phrase({ role, step, mode = 'text', onChange, showMissing, class
         <Fragment key={index}>
           {'text' in token
             ? token.text.trim() && <span>{token.text.trim()}</span>
-            : <SlotEditor spec={spec} slot={token.slot} step={step} onChange={onChange}
-                invalid={missing.has(token.slot.name)} />}
+            : (
+              <>
+                {token.slot.prefix && (
+                  <span className="text-muted-foreground">{prefixText(t, token.slot, true)}</span>
+                )}
+                <SlotEditor spec={spec} slot={token.slot} step={step} onChange={onChange}
+                  invalid={missing.has(token.slot.name)} />
+              </>
+            )}
         </Fragment>
       ))}
     </span>

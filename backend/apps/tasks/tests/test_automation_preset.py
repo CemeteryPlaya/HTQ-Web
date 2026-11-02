@@ -27,7 +27,7 @@ from .org_fixtures import EMP_IT, HEAD_IT, as_user, make_org, make_task
 
 pytestmark = pytest.mark.django_db
 
-PRESET_AUTOMATIONS = 27
+PRESET_AUTOMATIONS = 31
 
 
 @pytest.fixture

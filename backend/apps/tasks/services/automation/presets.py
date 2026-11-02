@@ -89,6 +89,15 @@ COMMENT_REWORK = ("@card Задачу вернули на доработку. Ч
                   "нажмите «Сдать» — карточка сама уйдёт в «Готово».")
 COMMENT_OVERDUE = ("@card Срок выполнения прошёл, а задача не завершена. Обновите статус или "
                    "перенесите срок.")
+# Этап S4c (решение E-02): напоминание, эскалация, «сдана — проверьте», зависшие.
+COMMENT_DUE_SOON = ("@card Завтра срок по задаче «{cardname}» — {duedate}. Если не успеваете, "
+                    "перенесите срок или укажите причину в поле «Причина ожидания».")
+NOTIFY_OVERDUE = ("Задача «{cardname}» просрочена на 3 рабочих дня (срок {duedate}). Проверьте, "
+                  "что мешает.")
+NOTIFY_DONE = ("Задача «{cardname}» сдана — проверьте результат. Если нужно доработать, "
+               "нажмите «На доработку».")
+NOTIFY_STUCK = ("Задача «{cardname}» больше 5 рабочих дней в «В ожидании». Посмотрите причину и "
+                "помогите сдвинуть задачу.")
 
 
 def _move(status: str, position: str) -> dict:
@@ -102,6 +111,7 @@ def _block(message: str) -> list[dict]:
 def _automations(reason: int, taken: int, overdue: int, template_id: str) -> list[tuple]:
     """``(ключ, вид, название, значок, триггер, условия, действия)``."""
     rule, due, button = AutomationKind.RULE, AutomationKind.DUE, AutomationKind.CARD_BUTTON
+    schedule = AutomationKind.SCHEDULE
     in_column = lambda status: {"type": "in_column", "status": status}  # noqa: E731
     reason_set = {"type": "field", "field_id": reason, "op": "set"}
     reason_empty = {"type": "field", "field_id": reason, "op": "empty"}
@@ -180,6 +190,20 @@ def _automations(reason: int, taken: int, overdue: int, template_id: str) -> lis
          [{"type": "due_window", "window": "overdue"}],
          [{"type": "add_label", "label_id": overdue},
           {"type": "comment", "text": COMMENT_OVERDUE}]),
+        ("htq.due_reminder", due, "Срок завтра — напоминание", "",
+         {"type": "due", "offset_days": -1, "working": True}, [],
+         [{"type": "comment", "text": COMMENT_DUE_SOON}]),
+        ("htq.overdue_escalation", due, "Просрочка 3 рабочих дня — руководителю", "",
+         {"type": "due", "offset_days": 3, "working": True}, [],
+         [{"type": "notify_roles", "roles": ["supervisor", "board_admins"],
+           "text": NOTIFY_OVERDUE}]),
+        ("htq.done_check", rule, "Сдана — автору и руководителю на проверку", "",
+         {"type": "completed"}, [],
+         [{"type": "notify_roles", "roles": ["author", "supervisor"], "text": NOTIFY_DONE}]),
+        ("htq.blocked_stuck", schedule, "Зависла в «В ожидании» — руководителю", "",
+         {"type": "schedule", "freq": "weekdays", "time": "09:00", "cards": {"status": "blocked"}},
+         [{"type": "in_column_for", "days": 5, "working": True}],
+         [{"type": "notify_roles", "roles": ["supervisor"], "text": NOTIFY_STUCK}]),
         ("htq.take", button, "Взять в работу", "arrow-right",
          {"type": "card_button"}, [in_column("todo"), {"type": "assigned", "who": "anyone"}],
          [{"type": "set_field", "field_id": taken, "mode": "today"},

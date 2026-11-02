@@ -162,9 +162,9 @@ def test_preset_endpoint_is_for_board_admin(org):
     # Пробный прогон (этап S4b): тот же отчёт, в базе — ничего.
     dry = post_json(Client(), url, {"preset": "htq_process", "dry_run": True}, **as_user(HEAD_IT))
     assert dry.status_code == 200 and dry.json()["dry_run"] is True
-    assert len(dry.json()["automations"]["created"]) == 27
+    assert len(dry.json()["automations"]["created"]) == 31
     assert not AutomationRule.objects.filter(board_id=org.it.id).exists()
     response = post_json(Client(), url, {"preset": "htq_process"}, **as_user(HEAD_IT))
     assert response.status_code == 200, response.content
-    assert len(response.json()["automations"]["created"]) == 27
+    assert len(response.json()["automations"]["created"]) == 31
     assert post_json(Client(), url, {"preset": "nope"}, **as_user(HEAD_IT)).status_code == 422
