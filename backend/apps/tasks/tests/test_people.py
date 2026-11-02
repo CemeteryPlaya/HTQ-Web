@@ -35,6 +35,17 @@ def test_only_active_company_members_are_found():
     assert outsider.pk not in ids and suspended.pk not in ids
 
 
+def test_ids_return_names_of_active_members_only():
+    make_org()
+    headers = as_user(EMP_IT)
+    member = _user("kb-picked", "Выбранный")
+    outsider = _user("kb-gone", "Ушедший")
+    companies.grant_membership(COMPANY, member.pk)
+    body = Client().get(f"{BASE}/people", {"ids": f"{member.pk},{outsider.pk},x"}, **headers).json()
+    assert [row["id"] for row in body] == [member.pk]
+    assert body[0]["full_name"]
+
+
 def test_short_query_returns_nothing():
     make_org()
     assert Client().get(f"{BASE}/people", {"query": "Е"}, **as_user(EMP_IT)).json() == []

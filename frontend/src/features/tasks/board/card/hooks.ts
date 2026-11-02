@@ -32,7 +32,7 @@ import type { FeedPage } from './types';
  * `EmployeeTasks` (`/tasks/list`, этап S6a) открывают то же окно. */
 const TASK_LISTS = [['tasks', 'board'], ['hr-tasks'], ['employee-tasks']];
 
-function invalidateTaskLists(queryClient: QueryClient) {
+export function invalidateTaskLists(queryClient: QueryClient) {
   for (const queryKey of TASK_LISTS) void queryClient.invalidateQueries({ queryKey });
 }
 

@@ -93,6 +93,11 @@ export const protectedRoutes: RouteConfig[] = [
   { path: '/tasks/board', component: lazyPages.TasksBoard, requiresAuth: true },
   { path: '/tasks/board/department/:id', component: lazyPages.TasksBoard, requiresAuth: true },
   { path: '/tasks/board/project/:id', component: lazyPages.TasksBoard, requiresAuth: true },
+  // Автоматизация доски (этап S5, решение U-01): раздел — необязательный сегмент.
+  { path: '/tasks/board/department/:id/automation', component: lazyPages.TasksAutomation, requiresAuth: true },
+  { path: '/tasks/board/department/:id/automation/:section', component: lazyPages.TasksAutomation, requiresAuth: true },
+  { path: '/tasks/board/project/:id/automation', component: lazyPages.TasksAutomation, requiresAuth: true },
+  { path: '/tasks/board/project/:id/automation/:section', component: lazyPages.TasksAutomation, requiresAuth: true },
   { path: '/tasks/roadmap', component: lazyPages.HRRoadmap, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   // Перед `/tasks/:id` (см. ниже) и перед ним же по смыслу: карточка пакета
   // работ, а не задачи.

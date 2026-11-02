@@ -1,15 +1,19 @@
 /**
  * Шапка доски (Trello): «Доска | Таблица» раздела «Задачи» (этап S6a),
  * название с переключателем досок, вид доски, справа —
+ * кнопки доски и «Автоматизация» (этап S5, у досок отделов и проектов),
  * «Запросы» со счётчиком ждущих решения (K-32), колокольчик уведомлений по
  * доске (K-30, у досок отделов и проектов), «Фильтр» со счётчиком условий и
  * «Колонки» у администратора доски (K-39).
  */
-import { Bell, BellOff, Filter, KeyRound, Settings2, X } from 'lucide-react';
+import { Bell, BellOff, Filter, KeyRound, Settings2, X, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 
+import { BoardButtonsBar } from './automation/BoardButtonsBar';
+import { automationUrl } from './boardRoutes';
 import { BoardSwitcher } from './BoardSwitcher';
 import { TasksViewToggle } from './TasksViewToggle';
 import type { BoardKey } from './types';
@@ -45,7 +49,16 @@ export function BoardHeader(props: BoardHeaderProps) {
       <span className="hidden rounded-md bg-black/10 px-2 py-0.5 text-xs font-medium sm:inline dark:bg-white/10">
         {kindLabel}
       </span>
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex flex-wrap items-center gap-1.5">
+        {props.boardKey.kind !== 'personal' && <BoardButtonsBar boardKey={props.boardKey} />}
+        {props.boardKey.kind !== 'personal' && (
+          <Button asChild variant="ghost" size="sm" className="gap-1.5 hover:bg-black/10 dark:hover:bg-white/10">
+            <Link to={automationUrl(props.boardKey)}>
+              <Zap className="h-4 w-4" />
+              {t('tasks.automation.open', 'Автоматизация')}
+            </Link>
+          </Button>
+        )}
         <Button variant="ghost" size="sm" onClick={props.onOpenRequests}
           className="gap-1.5 hover:bg-black/10 dark:hover:bg-white/10">
           <KeyRound className="h-4 w-4" />

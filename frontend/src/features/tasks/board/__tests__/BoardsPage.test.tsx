@@ -68,6 +68,8 @@ function serve(board: Board | Error) {
     }
     if (url.endsWith('/access-requests')) return Promise.resolve({ data: [] });
     if (url.endsWith('/feed')) return Promise.resolve({ data: { items: [], next_before: null } });
+    // Шапка доски отдела и проекта читает кнопки доски (этап S5).
+    if (url.endsWith('/automation')) return Promise.resolve({ data: [] });
     return board instanceof Error ? Promise.reject(board) : Promise.resolve({ data: board });
   });
 }

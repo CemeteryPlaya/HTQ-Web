@@ -160,7 +160,11 @@ def task_feed(request, task_id: int):
 @api_view(methods=("GET",), module="tasks", level="read")
 def people_search(request):
     """Люди для окна карточки: `?query=` (от двух букв), `?limit=` (до 50) —
-    действующие участники текущей компании."""
+    действующие участники текущей компании; `?ids=1,2` — имена уже выбранных
+    (до 50, вместо поиска)."""
+    raw_ids = [part for part in (request.GET.get("ids") or "").split(",") if part.strip()]
+    if raw_ids:
+        return people.by_ids([int(part) for part in raw_ids[:50] if part.strip().isdigit()])
     raw_limit = request.GET.get("limit") or ""
     limit = min(int(raw_limit), 50) if raw_limit.isdigit() and int(raw_limit) > 0 else 20
     return people.search(request.GET.get("query") or "", limit)

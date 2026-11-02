@@ -2039,6 +2039,532 @@
       "board": "Board",
       "table": "Table"
     },
+    "automation": {
+      "open": "Automation",
+      "title": "Automation",
+      "back": "Back to board",
+      "noBoard": "Only department and project boards have automation.",
+      "sectionsLabel": "Automation sections",
+      "sections": {
+        "rule": "Rules",
+        "card_button": "Card buttons",
+        "board_button": "Board buttons"
+      },
+      "later": {
+        "due": "Due date — coming soon",
+        "schedule": "Calendar — coming soon",
+        "log": "Log — coming soon"
+      },
+      "about": {
+        "rule": "A rule runs by itself when something happens to a card: it is moved, assigned, a checklist item is checked.",
+        "card_button": "The button appears in the card window and runs its actions when pressed by someone who works on the task.",
+        "board_button": "The button appears in the board header: it runs actions on the cards of a list or board-level actions."
+      },
+      "empty": {
+        "rule": "No rules yet.",
+        "card_button": "No card buttons yet.",
+        "board_button": "No board buttons yet.",
+        "labels": "no labels — the task administrator creates them",
+        "fields": "no suitable custom fields — add them in the board settings",
+        "templates": "no templates — add them in the board settings",
+        "options": "the field has no options"
+      },
+      "create": {
+        "rule": "Create a rule",
+        "card_button": "Create a card button",
+        "board_button": "Create a board button"
+      },
+      "readOnly": "Only the board administrator can change automation.",
+      "preset": "HTQ template",
+      "disabled": "disabled",
+      "broken": "Broken: {{reason}}. Fix it and save — then it can be enabled again.",
+      "toggle": "Enable or disable «{{name}}»",
+      "edit": "Edit «{{name}}»",
+      "copy": "Copy «{{name}}»",
+      "delete": "Delete «{{name}}»",
+      "up": "Move up: «{{name}}»",
+      "down": "Move down: «{{name}}»",
+      "deleteTitle": "Delete «{{name}}»?",
+      "deleteText": "The automation will stop working. Its run log stays.",
+      "confirmDelete": "Delete",
+      "cancel": "Cancel",
+      "icon": "Icon",
+      "placeholder": "…",
+      "yes": "yes",
+      "no": "no",
+      "deleted": "deleted (#{{id}})",
+      "hiddenColumn": "(hidden)",
+      "errors": {
+        "save": "Could not save the automation",
+        "delete": "Could not delete the automation",
+        "copy": "Could not copy the automation"
+      },
+      "builder": {
+        "editTitle": "Editing «{{name}}»",
+        "when": {
+          "rule": "When",
+          "card_button": "Button",
+          "board_button": "Button",
+          "due": "When",
+          "schedule": "When"
+        },
+        "pickTrigger": "Choose what starts the rule: set up the phrase and press «Select».",
+        "changeTrigger": "Change",
+        "pick": "Select",
+        "add": "Add",
+        "buttonName": "Button name",
+        "buttonNameHint": "The button name and icon are set in the first step.",
+        "if": "If",
+        "ifHint": "Optional: the rule runs only when all conditions hold.",
+        "addCondition": "Condition",
+        "removeCondition": "Remove condition",
+        "then": "Then",
+        "boardActionsHint": "A button without a list runs board actions: create a card, sort a list, notify.",
+        "actionUp": "Move action up",
+        "actionDown": "Move action down",
+        "removeAction": "Remove action",
+        "nameStep": "Name",
+        "name": "Name",
+        "nameHint": "The name is built from the phrase — you can change it.",
+        "enabled": "Enabled",
+        "save": "Save",
+        "needTrigger": "Choose when it should run.",
+        "needAction": "Add at least one action.",
+        "fillFields": "Fill in the highlighted fields."
+      },
+      "group": {
+        "trigger": {
+          "move": "Card move",
+          "changes": "Card changes",
+          "dates": "Dates",
+          "checklists": "Checklists",
+          "content": "Comments",
+          "fields": "Fields"
+        },
+        "action": {
+          "move": "Move",
+          "labels": "Labels",
+          "tasks": "Cards",
+          "dates": "Dates",
+          "checklists": "Checklists",
+          "members": "Members",
+          "content": "Content",
+          "fields": "Fields",
+          "sort": "Sort"
+        }
+      },
+      "slot": {
+        "column": "List",
+        "label": "Label",
+        "person": "Employee",
+        "people": "Employees",
+        "field": "Field",
+        "fieldOp": "Operation",
+        "fieldValue": "Value",
+        "template": "Template",
+        "number": "Number",
+        "text": "Text",
+        "longText": "Text",
+        "time": "Time",
+        "weekdays": "Weekdays",
+        "choice": "Option",
+        "scope": "On what",
+        "dueOffset": "When",
+        "working": "Days"
+      },
+      "pick": {
+        "column": "list…",
+        "label": "label…",
+        "field": "field…",
+        "option": "option…",
+        "person": "employee…",
+        "fieldFirst": "choose a field first"
+      },
+      "people": {
+        "hint": "Start typing a name",
+        "none": "Nobody found",
+        "allPicked": "Everyone found is already selected",
+        "add": "add",
+        "remove": "Remove {{name}}"
+      },
+      "variables": {
+        "insert": "Insert a variable",
+        "cardname": "card title",
+        "username": "name of the person who did it",
+        "date": "today's date",
+        "duedate": "card due date"
+      },
+      "sentence": {
+        "if": "if",
+        "and": "and"
+      },
+      "scope": {
+        "board": "board actions",
+        "all": "all cards of the board",
+        "column": "cards in «{{value}}»"
+      },
+      "due": {
+        "on": "on the due date",
+        "before": "{{count}} {{unit}} before the due date",
+        "after": "{{count}} {{unit}} after the due date",
+        "days": "days",
+        "workdays": "working days",
+        "pick": {
+          "before": "before the due date",
+          "after": "after the due date"
+        }
+      },
+      "weekday": {
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat",
+        "7": "Sun"
+      },
+      "fmt": {
+        "label": "the «{{value}}» label",
+        "checklist": "the «{{value}}» checklist",
+        "in_checklist": "in the «{{value}}» checklist",
+        "to_checklist": "to the «{{value}}» checklist",
+        "item": "the «{{value}}» item",
+        "template": "from the «{{value}}» template",
+        "day_of_month": "on day {{value}}",
+        "time": "at {{value}}",
+        "days": "{{value}} days"
+      },
+      "any": {
+        "column_in": "any list",
+        "column_from": "any list",
+        "column_to": "any list",
+        "label": "any label",
+        "person": "anyone",
+        "checklist": "any checklist",
+        "in_checklist": "in any checklist",
+        "to_checklist": "to any checklist",
+        "first_checklist": "to the first checklist",
+        "item": "any item",
+        "template": "empty"
+      },
+      "phrase": {
+        "trigger": {
+          "card_created": "when a card is [how] in [status]",
+          "moved": "when a card is moved from [from_status] to [to_status]",
+          "completed": "when a card is marked as complete",
+          "uncompleted": "when a card is marked as incomplete",
+          "cancelled": "when a card is cancelled",
+          "column_count": "when the number of cards in [status] becomes [op] [count]",
+          "label_added": "when [label_id] is added to a card",
+          "label_removed": "when [label_id] is removed from a card",
+          "attachment_added": "when a file is attached to a card",
+          "assignee_added": "when [user_id] is added as an assignee",
+          "assignee_removed": "when [user_id] is removed as an assignee",
+          "supervisor_set": "when a supervisor is set on a card",
+          "supervisor_removed": "when the supervisor is removed from a card",
+          "due_set": "when a due date is set on a card",
+          "due_changed": "when the due date of a card is changed",
+          "due_removed": "when the due date is removed from a card",
+          "checklist_added": "when [title] is added to a card",
+          "checklist_completed": "when [title] is completed",
+          "checklist_uncompleted": "when [title] gets an unchecked item",
+          "item_checked": "when [text] is checked [checklist_title]",
+          "item_unchecked": "when [text] is unchecked [checklist_title]",
+          "item_added": "when [text] is added [checklist_title]",
+          "comment_added": "when [match] [text] is posted on a card",
+          "field_changed": "when the [field_id] field [op] [value]",
+          "fields_filled": "when all custom fields of a card are filled in"
+        },
+        "kind": {
+          "card_button": "card button",
+          "board_button": "board button — [cards]",
+          "due": "[offset_days]",
+          "schedule": "[freq] [weekdays] [day_of_month] [time] — [cards]"
+        },
+        "condition": {
+          "in_column": "the card [negate] in [status]",
+          "has_label": "the card [negate] [label_id]",
+          "assigned": "the card is [who] [user_id]",
+          "has_due": "the card [negate]",
+          "due_window": "the due date [negate] [window] [days]",
+          "checklists_complete": "all checklists of the card are complete",
+          "checklists_incomplete": "the card has an unchecked checklist item",
+          "has_checklist": "the card [negate] [title]",
+          "title": "the card has a title [negate] [match] [text]",
+          "description": "the card has a description [negate] [match] [text]",
+          "field": "the [field_id] field is [op] [value]",
+          "fields_filled": "all custom fields of the card are [negate] filled in",
+          "actor": "it was done [op] [user_id]"
+        },
+        "action": {
+          "move": "move the card to [status], [position]",
+          "reposition": "move the card [position] of its list",
+          "cancel": "cancel the card",
+          "complete": "mark the card as complete",
+          "block": "block the move with the message [message]",
+          "add_label": "add the [label_id] label",
+          "remove_label": "remove the [label_id] label",
+          "remove_all_labels": "remove all labels",
+          "create_task": "create a card [summary] in [status]",
+          "copy_task": "copy the card as [summary] to [status]",
+          "set_due": "set the due date [mode] [days] [working] [field_id]",
+          "shift_due": "shift the due date by [days] [working]",
+          "clear_due": "remove the due date",
+          "set_start_today": "set the start date to today",
+          "clear_start": "remove the start date",
+          "add_checklist": "add the checklist [title] [template_id]",
+          "add_item": "add the item [text] [checklist_title]",
+          "check_item": "check the item [text] [checklist_title]",
+          "uncheck_item": "uncheck the item [text] [checklist_title]",
+          "remove_item": "remove the item [text] [checklist_title]",
+          "check_all": "check all checklist items",
+          "reset_all": "uncheck all checklist items",
+          "add_assignee": "add [user_id] as an assignee",
+          "remove_assignee": "remove [user_id] as an assignee",
+          "random_assignee": "assign a random person from [user_ids]",
+          "round_robin_assignee": "assign the next person in turn from [user_ids]",
+          "set_supervisor": "set the supervisor to [who] [user_id]",
+          "join_actor": "add the person who did it as an assignee",
+          "remove_all_assignees": "remove all assignees",
+          "watch_actor": "make the person who did it watch the card",
+          "rename": "rename the card to [summary]",
+          "set_description": "[mode] the description: [text]",
+          "comment": "post the comment [text]",
+          "notify": "notify [user_ids]: [text]",
+          "set_field": "set the [field_id] field [mode] [value] [days] [working]",
+          "clear_field": "clear the [field_id] field",
+          "increment_field": "change the number in the [field_id] field by [by]",
+          "shift_field_date": "shift the date in the [field_id] field by [days] [working]",
+          "sort_column": "sort the [status] list by [by] [field_id], [direction]"
+        }
+      },
+      "choice": {
+        "trigger": {
+          "card_created": {
+            "how": {
+              "created": "created",
+              "arrived": "moved in from another board",
+              "any": "added"
+            }
+          },
+          "column_count": {
+            "op": {
+              "eq": "exactly",
+              "gt": "more than",
+              "lt": "less than"
+            }
+          },
+          "comment_added": {
+            "match": {
+              "any": "a comment",
+              "starts_with": "a comment starting with",
+              "contains": "a comment containing"
+            }
+          },
+          "field_changed": {
+            "op": {
+              "set": "is filled in",
+              "cleared": "is cleared",
+              "equals": "is set to",
+              "checked": "is checked",
+              "unchecked": "is unchecked",
+              "gt": "is set above",
+              "lt": "is set below"
+            }
+          }
+        },
+        "kind": {
+          "schedule": {
+            "freq": {
+              "daily": "every day",
+              "weekdays": "every working day",
+              "weekly": "on",
+              "monthly": "every month"
+            }
+          }
+        },
+        "condition": {
+          "in_column": {
+            "negate": {
+              "false": "is",
+              "true": "is not"
+            }
+          },
+          "has_label": {
+            "negate": {
+              "false": "has",
+              "true": "does not have"
+            }
+          },
+          "assigned": {
+            "who": {
+              "anyone": "assigned to someone",
+              "nobody": "not assigned",
+              "user": "assigned to",
+              "only_user": "assigned only to"
+            }
+          },
+          "has_due": {
+            "negate": {
+              "false": "has a due date",
+              "true": "has no due date"
+            }
+          },
+          "due_window": {
+            "negate": {
+              "false": "is",
+              "true": "is not"
+            },
+            "window": {
+              "today": "today",
+              "overdue": "in the past",
+              "within_days": "within the next",
+              "this_week": "this week",
+              "this_month": "this month"
+            }
+          },
+          "has_checklist": {
+            "negate": {
+              "false": "has the checklist",
+              "true": "has no checklist"
+            }
+          },
+          "title": {
+            "negate": {
+              "false": "",
+              "true": "not"
+            },
+            "match": {
+              "starts_with": "starting with",
+              "contains": "containing"
+            }
+          },
+          "description": {
+            "negate": {
+              "false": "",
+              "true": "not"
+            },
+            "match": {
+              "starts_with": "starting with",
+              "contains": "containing",
+              "empty": "being empty"
+            }
+          },
+          "field": {
+            "op": {
+              "set": "filled in",
+              "empty": "empty",
+              "equals": "equal to",
+              "checked": "checked",
+              "unchecked": "unchecked",
+              "gt": "greater than",
+              "lt": "less than"
+            }
+          },
+          "fields_filled": {
+            "negate": {
+              "false": "",
+              "true": "not"
+            }
+          },
+          "actor": {
+            "op": {
+              "is": "by",
+              "is_not": "not by",
+              "automation": "by an automation",
+              "person": "by a person, not an automation"
+            }
+          }
+        },
+        "action": {
+          "move": {
+            "position": {
+              "bottom": "to the bottom",
+              "top": "to the top"
+            }
+          },
+          "reposition": {
+            "position": {
+              "top": "to the top",
+              "bottom": "to the bottom"
+            }
+          },
+          "set_due": {
+            "mode": {
+              "today": "to today",
+              "in_days": "in",
+              "field": "from the field"
+            },
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "shift_due": {
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "set_supervisor": {
+            "who": {
+              "user": "the employee",
+              "actor": "the person who did it"
+            }
+          },
+          "set_description": {
+            "mode": {
+              "replace": "replace",
+              "append": "append to"
+            }
+          },
+          "set_field": {
+            "mode": {
+              "value": "to",
+              "today": "to today",
+              "in_days": "to the date in"
+            },
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "shift_field_date": {
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "sort_column": {
+            "by": {
+              "due": "due date",
+              "priority": "priority",
+              "title": "title",
+              "created": "creation date",
+              "field": "field"
+            },
+            "direction": {
+              "asc": "ascending",
+              "desc": "descending"
+            }
+          }
+        }
+      },
+      "boardButtons": {
+        "label": "Board buttons",
+        "done": "«{{name}}» — done",
+        "noCards": "«{{name}}»: no matching cards",
+        "result": "«{{name}}»: ran on {{done}} of {{cards}} cards",
+        "skipped": "Skipped cards you do not work on: {{count}}",
+        "failed": "The button did not run"
+      },
+      "cardButtons": {
+        "label": "Automation buttons",
+        "done": "«{{name}}» — done",
+        "failed": "The button did not run",
+        "unavailable": "The button does not apply to this card right now"
+      }
+    },
     "projectStaff": {
       "pageTitle": "Project staff reports",
       "pageSubtitle": "Headcount per work area for the shift",

@@ -2493,6 +2493,532 @@
       "board": "Доска",
       "table": "Таблица"
     },
+    "automation": {
+      "open": "Автоматизация",
+      "title": "Автоматизация",
+      "back": "К доске",
+      "noBoard": "Автоматизация есть только у досок отделов и проектов.",
+      "sectionsLabel": "Разделы автоматизации",
+      "sections": {
+        "rule": "Правила",
+        "card_button": "Кнопки на карточке",
+        "board_button": "Кнопки на доске"
+      },
+      "later": {
+        "due": "По сроку — скоро",
+        "schedule": "По расписанию — скоро",
+        "log": "Журнал — скоро"
+      },
+      "about": {
+        "rule": "Правило срабатывает само, когда с карточкой что-то происходит: её переносят, назначают, отмечают пункт чек-листа.",
+        "card_button": "Кнопка появляется в окне карточки и выполняет действия по нажатию — тому, кто ведёт задачу.",
+        "board_button": "Кнопка появляется в шапке доски: выполняет действия над карточками колонки или действия доски."
+      },
+      "empty": {
+        "rule": "Правил пока нет.",
+        "card_button": "Кнопок на карточке пока нет.",
+        "board_button": "Кнопок на доске пока нет.",
+        "labels": "меток нет — их заводит администратор задач",
+        "fields": "подходящих своих полей нет — заведите их в настройках доски",
+        "templates": "шаблонов нет — заведите их в настройках доски",
+        "options": "у поля нет вариантов"
+      },
+      "create": {
+        "rule": "Создать правило",
+        "card_button": "Создать кнопку на карточке",
+        "board_button": "Создать кнопку на доске"
+      },
+      "readOnly": "Менять автоматизацию может администратор доски.",
+      "preset": "Шаблон HTQ",
+      "disabled": "выключена",
+      "broken": "Сломана: {{reason}}. Поправьте и сохраните — тогда её можно будет включить.",
+      "toggle": "Включить или выключить «{{name}}»",
+      "edit": "Изменить «{{name}}»",
+      "copy": "Копировать «{{name}}»",
+      "delete": "Удалить «{{name}}»",
+      "up": "Выше: «{{name}}»",
+      "down": "Ниже: «{{name}}»",
+      "deleteTitle": "Удалить «{{name}}»?",
+      "deleteText": "Автоматизация перестанет работать. Журнал её запусков останется.",
+      "confirmDelete": "Удалить",
+      "cancel": "Отмена",
+      "icon": "Значок",
+      "placeholder": "…",
+      "yes": "да",
+      "no": "нет",
+      "deleted": "удалено (#{{id}})",
+      "hiddenColumn": "(скрыта)",
+      "errors": {
+        "save": "Не удалось сохранить автоматизацию",
+        "delete": "Не удалось удалить автоматизацию",
+        "copy": "Не удалось скопировать автоматизацию"
+      },
+      "builder": {
+        "editTitle": "Правка «{{name}}»",
+        "when": {
+          "rule": "Когда",
+          "card_button": "Кнопка",
+          "board_button": "Кнопка",
+          "due": "Когда",
+          "schedule": "Когда"
+        },
+        "pickTrigger": "Выберите, что запускает правило: настройте фразу и нажмите «Выбрать».",
+        "changeTrigger": "Сменить",
+        "pick": "Выбрать",
+        "add": "Добавить",
+        "buttonName": "Название кнопки",
+        "buttonNameHint": "Название и значок кнопки — в первом шаге.",
+        "if": "Если",
+        "ifHint": "Необязательно: правило сработает, только если все условия верны.",
+        "addCondition": "Условие",
+        "removeCondition": "Убрать условие",
+        "then": "Сделать",
+        "boardActionsHint": "Кнопка без колонки выполняет действия доски: создать задачу, отсортировать колонку, уведомить.",
+        "actionUp": "Действие выше",
+        "actionDown": "Действие ниже",
+        "removeAction": "Убрать действие",
+        "nameStep": "Название",
+        "name": "Название",
+        "nameHint": "Название собрано из фразы — его можно поправить.",
+        "enabled": "Включена",
+        "save": "Сохранить",
+        "needTrigger": "Выберите, когда срабатывать.",
+        "needAction": "Добавьте хотя бы одно действие.",
+        "fillFields": "Заполните выделенные поля."
+      },
+      "group": {
+        "trigger": {
+          "move": "Перемещение",
+          "changes": "Изменения",
+          "dates": "Даты",
+          "checklists": "Чек-листы",
+          "content": "Комментарии",
+          "fields": "Поля"
+        },
+        "action": {
+          "move": "Перемещение",
+          "labels": "Метки",
+          "tasks": "Задачи",
+          "dates": "Даты",
+          "checklists": "Чек-листы",
+          "members": "Люди",
+          "content": "Содержимое",
+          "fields": "Поля",
+          "sort": "Сортировка"
+        }
+      },
+      "slot": {
+        "column": "Колонка",
+        "label": "Метка",
+        "person": "Сотрудник",
+        "people": "Сотрудники",
+        "field": "Поле",
+        "fieldOp": "Операция",
+        "fieldValue": "Значение",
+        "template": "Шаблон",
+        "number": "Число",
+        "text": "Текст",
+        "longText": "Текст",
+        "time": "Время",
+        "weekdays": "Дни недели",
+        "choice": "Вариант",
+        "scope": "Над чем",
+        "dueOffset": "Когда",
+        "working": "Дни"
+      },
+      "pick": {
+        "column": "колонка…",
+        "label": "метка…",
+        "field": "поле…",
+        "option": "вариант…",
+        "person": "сотрудник…",
+        "fieldFirst": "сначала выберите поле"
+      },
+      "people": {
+        "hint": "Начните вводить имя",
+        "none": "Никого не нашли",
+        "allPicked": "Все найденные уже выбраны",
+        "add": "добавить",
+        "remove": "Убрать {{name}}"
+      },
+      "variables": {
+        "insert": "Вставить переменную",
+        "cardname": "название карточки",
+        "username": "имя того, кто это сделал",
+        "date": "сегодняшняя дата",
+        "duedate": "срок карточки"
+      },
+      "sentence": {
+        "if": "если",
+        "and": "и"
+      },
+      "scope": {
+        "board": "действия доски",
+        "all": "все карточки доски",
+        "column": "карточки колонки «{{value}}»"
+      },
+      "due": {
+        "on": "в день срока",
+        "before": "за {{count}} {{unit}} до срока",
+        "after": "через {{count}} {{unit}} после срока",
+        "days": "дн.",
+        "workdays": "раб. дн.",
+        "pick": {
+          "before": "до срока",
+          "after": "после срока"
+        }
+      },
+      "weekday": {
+        "1": "пн",
+        "2": "вт",
+        "3": "ср",
+        "4": "чт",
+        "5": "пт",
+        "6": "сб",
+        "7": "вс"
+      },
+      "fmt": {
+        "label": "метку «{{value}}»",
+        "checklist": "чек-лист «{{value}}»",
+        "in_checklist": "в чек-листе «{{value}}»",
+        "to_checklist": "в чек-лист «{{value}}»",
+        "item": "пункт «{{value}}»",
+        "template": "по шаблону «{{value}}»",
+        "day_of_month": "{{value}}-го числа",
+        "time": "в {{value}}",
+        "days": "{{value}} дн."
+      },
+      "any": {
+        "column_in": "любой колонке",
+        "column_from": "любой колонки",
+        "column_to": "любую колонку",
+        "label": "любую метку",
+        "person": "кого угодно",
+        "checklist": "любой чек-лист",
+        "in_checklist": "в любом чек-листе",
+        "to_checklist": "в любой чек-лист",
+        "first_checklist": "в первый чек-лист",
+        "item": "любой пункт",
+        "template": "пустым"
+      },
+      "phrase": {
+        "trigger": {
+          "card_created": "когда карточка [how] в [status]",
+          "moved": "когда карточку переносят из [from_status] в [to_status]",
+          "completed": "когда карточку отмечают выполненной",
+          "uncompleted": "когда с карточки снимают отметку «выполнено»",
+          "cancelled": "когда карточку отменяют",
+          "column_count": "когда в колонке [status] карточек становится [op] [count]",
+          "label_added": "когда на карточку добавляют [label_id]",
+          "label_removed": "когда с карточки снимают [label_id]",
+          "attachment_added": "когда к карточке прикрепляют файл",
+          "assignee_added": "когда исполнителем карточки назначают [user_id]",
+          "assignee_removed": "когда [user_id] снимают с исполнителей карточки",
+          "supervisor_set": "когда карточке назначают руководителя",
+          "supervisor_removed": "когда у карточки снимают руководителя",
+          "due_set": "когда карточке ставят срок",
+          "due_changed": "когда срок карточки переносят",
+          "due_removed": "когда у карточки снимают срок",
+          "checklist_added": "когда на карточку добавляют [title]",
+          "checklist_completed": "когда [title] становится выполненным",
+          "checklist_uncompleted": "когда [title] появляется невыполненный пункт",
+          "item_checked": "когда отмечают [text] [checklist_title]",
+          "item_unchecked": "когда [text] [checklist_title] перестаёт быть отмеченным",
+          "item_added": "когда добавляют [text] [checklist_title]",
+          "comment_added": "когда к карточке пишут [match] [text]",
+          "field_changed": "когда поле [field_id] [op] [value]",
+          "fields_filled": "когда у карточки заполнены все свои поля"
+        },
+        "kind": {
+          "card_button": "кнопка на карточке",
+          "board_button": "кнопка доски — [cards]",
+          "due": "[offset_days]",
+          "schedule": "[freq] [weekdays] [day_of_month] [time] — [cards]"
+        },
+        "condition": {
+          "in_column": "карточка [negate] в колонке [status]",
+          "has_label": "карточка [negate] [label_id]",
+          "assigned": "карточка [who] [user_id]",
+          "has_due": "карточка [negate]",
+          "due_window": "срок карточки [negate] [window] [days]",
+          "checklists_complete": "все чек-листы карточки выполнены",
+          "checklists_incomplete": "в чек-листах карточки есть невыполненный пункт",
+          "has_checklist": "карточка [negate] [title]",
+          "title": "название карточки [negate] [match] [text]",
+          "description": "описание карточки [negate] [match] [text]",
+          "field": "поле [field_id] [op] [value]",
+          "fields_filled": "у карточки [negate] заполнены все свои поля",
+          "actor": "это сделано [op] [user_id]"
+        },
+        "action": {
+          "move": "перенести карточку в [status], [position]",
+          "reposition": "поставить карточку [position] колонки",
+          "cancel": "отменить карточку",
+          "complete": "отметить карточку выполненной",
+          "block": "запретить перенос с объяснением [message]",
+          "add_label": "добавить метку [label_id]",
+          "remove_label": "снять метку [label_id]",
+          "remove_all_labels": "снять все метки",
+          "create_task": "создать задачу [summary] в колонке [status]",
+          "copy_task": "скопировать карточку под названием [summary] в колонку [status]",
+          "set_due": "поставить срок [mode] [days] [working] [field_id]",
+          "shift_due": "сдвинуть срок на [days] [working]",
+          "clear_due": "снять срок",
+          "set_start_today": "поставить дату начала — сегодня",
+          "clear_start": "снять дату начала",
+          "add_checklist": "добавить чек-лист [title] [template_id]",
+          "add_item": "добавить пункт [text] [checklist_title]",
+          "check_item": "отметить пункт [text] [checklist_title]",
+          "uncheck_item": "снять отметку с пункта [text] [checklist_title]",
+          "remove_item": "удалить пункт [text] [checklist_title]",
+          "check_all": "отметить все пункты чек-листов",
+          "reset_all": "снять отметки со всех пунктов чек-листов",
+          "add_assignee": "назначить исполнителем [user_id]",
+          "remove_assignee": "снять с исполнителей [user_id]",
+          "random_assignee": "назначить исполнителем случайного из [user_ids]",
+          "round_robin_assignee": "назначить исполнителем следующего по очереди из [user_ids]",
+          "set_supervisor": "назначить руководителем [who] [user_id]",
+          "join_actor": "добавить того, кто это сделал, в исполнители",
+          "remove_all_assignees": "снять всех исполнителей",
+          "watch_actor": "подписать того, кто это сделал, на карточку",
+          "rename": "переименовать карточку в [summary]",
+          "set_description": "[mode] описание: [text]",
+          "comment": "написать комментарий [text]",
+          "notify": "уведомить [user_ids]: [text]",
+          "set_field": "заполнить поле [field_id] [mode] [value] [days] [working]",
+          "clear_field": "очистить поле [field_id]",
+          "increment_field": "изменить число в поле [field_id] на [by]",
+          "shift_field_date": "сдвинуть дату в поле [field_id] на [days] [working]",
+          "sort_column": "отсортировать колонку [status] по [by] [field_id], [direction]"
+        }
+      },
+      "choice": {
+        "trigger": {
+          "card_created": {
+            "how": {
+              "created": "создана",
+              "arrived": "пришла с другой доски",
+              "any": "появилась"
+            }
+          },
+          "column_count": {
+            "op": {
+              "eq": "ровно",
+              "gt": "больше",
+              "lt": "меньше"
+            }
+          },
+          "comment_added": {
+            "match": {
+              "any": "комментарий",
+              "starts_with": "комментарий, начинающийся с",
+              "contains": "комментарий, содержащий"
+            }
+          },
+          "field_changed": {
+            "op": {
+              "set": "заполняют",
+              "cleared": "очищают",
+              "equals": "становится равным",
+              "checked": "получает отметку",
+              "unchecked": "теряет отметку",
+              "gt": "становится больше",
+              "lt": "становится меньше"
+            }
+          }
+        },
+        "kind": {
+          "schedule": {
+            "freq": {
+              "daily": "каждый день",
+              "weekdays": "по рабочим дням",
+              "weekly": "по дням недели:",
+              "monthly": "каждый месяц"
+            }
+          }
+        },
+        "condition": {
+          "in_column": {
+            "negate": {
+              "false": "находится",
+              "true": "не находится"
+            }
+          },
+          "has_label": {
+            "negate": {
+              "false": "с меткой",
+              "true": "без метки"
+            }
+          },
+          "assigned": {
+            "who": {
+              "anyone": "назначена на кого-нибудь",
+              "nobody": "ни на кого не назначена",
+              "user": "назначена на",
+              "only_user": "назначена только на"
+            }
+          },
+          "has_due": {
+            "negate": {
+              "false": "со сроком",
+              "true": "без срока"
+            }
+          },
+          "due_window": {
+            "negate": {
+              "false": "приходится",
+              "true": "не приходится"
+            },
+            "window": {
+              "today": "на сегодня",
+              "overdue": "на прошедший день",
+              "within_days": "на ближайшие",
+              "this_week": "на эту неделю",
+              "this_month": "на этот месяц"
+            }
+          },
+          "has_checklist": {
+            "negate": {
+              "false": "с чек-листом",
+              "true": "без чек-листа"
+            }
+          },
+          "title": {
+            "negate": {
+              "false": "",
+              "true": "не"
+            },
+            "match": {
+              "starts_with": "начинается с",
+              "contains": "содержит"
+            }
+          },
+          "description": {
+            "negate": {
+              "false": "",
+              "true": "не"
+            },
+            "match": {
+              "starts_with": "начинается с",
+              "contains": "содержит",
+              "empty": "пустое"
+            }
+          },
+          "field": {
+            "op": {
+              "set": "заполнено",
+              "empty": "пустое",
+              "equals": "равно",
+              "checked": "отмечено",
+              "unchecked": "не отмечено",
+              "gt": "больше",
+              "lt": "меньше"
+            }
+          },
+          "fields_filled": {
+            "negate": {
+              "false": "",
+              "true": "не"
+            }
+          },
+          "actor": {
+            "op": {
+              "is": "пользователем",
+              "is_not": "не пользователем",
+              "automation": "автоматизацией",
+              "person": "человеком, а не автоматизацией"
+            }
+          }
+        },
+        "action": {
+          "move": {
+            "position": {
+              "bottom": "в конец",
+              "top": "в начало"
+            }
+          },
+          "reposition": {
+            "position": {
+              "top": "в начало",
+              "bottom": "в конец"
+            }
+          },
+          "set_due": {
+            "mode": {
+              "today": "на сегодня",
+              "in_days": "через",
+              "field": "из поля"
+            },
+            "working": {
+              "false": "дн.",
+              "true": "раб. дн."
+            }
+          },
+          "shift_due": {
+            "working": {
+              "false": "дн.",
+              "true": "раб. дн."
+            }
+          },
+          "set_supervisor": {
+            "who": {
+              "user": "сотрудника",
+              "actor": "того, кто это сделал"
+            }
+          },
+          "set_description": {
+            "mode": {
+              "replace": "заменить",
+              "append": "дополнить"
+            }
+          },
+          "set_field": {
+            "mode": {
+              "value": "значением",
+              "today": "сегодняшней датой",
+              "in_days": "датой через"
+            },
+            "working": {
+              "false": "дн.",
+              "true": "раб. дн."
+            }
+          },
+          "shift_field_date": {
+            "working": {
+              "false": "дн.",
+              "true": "раб. дн."
+            }
+          },
+          "sort_column": {
+            "by": {
+              "due": "сроку",
+              "priority": "приоритету",
+              "title": "названию",
+              "created": "дате создания",
+              "field": "полю"
+            },
+            "direction": {
+              "asc": "по возрастанию",
+              "desc": "по убыванию"
+            }
+          }
+        }
+      },
+      "boardButtons": {
+        "label": "Кнопки доски",
+        "done": "«{{name}}» — готово",
+        "noCards": "«{{name}}»: подходящих карточек нет",
+        "result": "«{{name}}»: сработало на {{done}} из {{cards}} карточек",
+        "skipped": "Пропущено карточек, которые вы не ведёте: {{count}}",
+        "failed": "Кнопка не сработала"
+      },
+      "cardButtons": {
+        "label": "Кнопки автоматизации",
+        "done": "«{{name}}» — готово",
+        "failed": "Кнопка не сработала",
+        "unavailable": "Сейчас кнопка не подходит к этой карточке"
+      }
+    },
     "projectStaff": {
       "pageTitle": "Ежедневные отчеты проекта",
       "pageSubtitle": "Численность персонала по участкам за смену",

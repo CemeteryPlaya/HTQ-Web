@@ -11,6 +11,15 @@ export function boardUrl(key: BoardKey): string {
     ? `/tasks/board/department/${key.id}` : `/tasks/board/project/${key.id}`;
 }
 
+/** Разделы страницы автоматизации доски (этап S5, решение U-01). */
+export type AutomationSection = 'rules' | 'card-buttons' | 'board-buttons';
+
+/** Страница автоматизации доски отдела или проекта; у личной её нет. */
+export function automationUrl(key: Exclude<BoardKey, { kind: 'personal' }>,
+  section: AutomationSection = 'rules'): string {
+  return `${boardUrl(key)}/automation/${section}`;
+}
+
 /** Доска из адреса; `null` — адрес не про доску (кривой id). */
 export function boardKeyFromPath(pathname: string, id: string | undefined): BoardKey | null {
   const kind = pathname.startsWith('/tasks/board/department/') ? 'department'

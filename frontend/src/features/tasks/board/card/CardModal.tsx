@@ -39,6 +39,7 @@ import type { BoardColumn } from '../types';
 import { AccessRequestsBlock } from './AccessRequests';
 import { ActivityFeed } from './ActivityFeed';
 import { CardButton } from './CardButton';
+import { CardButtonsBlock } from './CardButtonsBlock';
 import { ChecklistBlock } from './ChecklistBlock';
 import { DatesPopover } from './DatesPopover';
 import type { TemplateRef } from './api';
@@ -237,6 +238,8 @@ function CardBody({ task, columns, onMove }: { task: Task } & Pick<CardModalProp
                 <Users className="mr-1.5 h-4 w-4" />{t('tasks.card.add.members', 'Участники')}</CardButton>} />
           </div>
         )}
+
+        <CardButtonsBlock task={task} />
 
         <div className="flex flex-wrap gap-x-6 gap-y-4">
           <Section title={t('tasks.card.members.title', 'Участники')}>
