@@ -14,9 +14,11 @@ import { describe, expect, it } from 'vitest';
 
 import en from '../../../../../../public/locales/en/translation.json';
 import ru from '../../../../../../public/locales/ru/translation.json';
-import { PHRASES } from '../phrases';
+import { CONDITION_GROUPS, PHRASES, phrasesOf, triggerRole, type Role } from '../phrases';
+import { RECIPES } from '../recipes';
 import type { AutomationRefs } from '../refs';
-import { choiceKey, phraseKey, sentence, stepText, suggestedName } from '../render';
+import { choiceKey, incomplete, phraseKey, sentence, stepText, suggestedName } from '../render';
+import type { Step } from '../types';
 
 type Dict = Record<string, unknown>;
 
@@ -53,6 +55,13 @@ describe.each([['ru', ru], ['en', en]] as const)('словарь %s', (_lng, dic
         for (const choice of slot.choices ?? []) {
           const key = choiceKey(spec, slot, choice);
           if (typeof lookup(dict as Dict, key) !== 'string') missing.push(key);
+        }
+        const source = spec.slots.find((item) => item.name === slot.labelBy);
+        for (const by of source?.choices ?? []) {
+          for (const choice of slot.choices ?? []) {
+            const key = `tasks.automation.choice.${spec.role}.${spec.type}.${slot.name}_by.${String(by)}.${String(choice)}`;
+            if (typeof lookup(dict as Dict, key) !== 'string') missing.push(key);
+          }
         }
         for (const key of [slot.any, slot.fmt, slot.prefix]) {
           if (key && typeof lookup(dict as Dict, `tasks.automation.${key}`) !== 'string') {
@@ -116,6 +125,7 @@ const refs: AutomationRefs = {
   fieldOps: {},
   variables: ['cardname'],
   catalog: undefined,
+  ready: true,
   rememberPerson: () => undefined,
 };
 const t = i18n.t.bind(i18n);
@@ -187,6 +197,14 @@ describe('текст фраз', () => {
       .toBe('когда приоритет карточки меняют на любой');
   });
 
+  it('направление сортировки — словами того, по чему сортируют (S5c)', () => {
+    const sort = { type: 'sort_column', status: 'todo', field_id: null };
+    expect(stepText(t, refs, 'action', { ...sort, by: 'priority', direction: 'asc' }))
+      .toBe('отсортировать колонку «Ожидающие исполнения» по приоритету, сначала важные');
+    expect(stepText(t, refs, 'action', { ...sort, by: 'due', direction: 'desc' }))
+      .toBe('отсортировать колонку «Ожидающие исполнения» по сроку, сначала поздние сроки');
+  });
+
   it('предложение правила и название по умолчанию', () => {
     const rule = {
       kind: 'rule' as const,
@@ -197,5 +215,57 @@ describe('текст фраз', () => {
     expect(sentence(t, refs, rule)).toBe('Когда карточку отмечают выполненной, если карточка с меткой '
       + '«Просрочено» и карточка со сроком: снять метку «Просрочено»; снять срок');
     expect(suggestedName(t, refs, { ...rule, kind: 'card_button' })).toBe('Снять метку «Просрочено»');
+  });
+});
+
+describe('поиск шага и готовые сценарии (S5c)', () => {
+  it('у каждого условия есть группа списка, у группы — подпись в ru и en', () => {
+    const missing: string[] = [];
+    for (const spec of phrasesOf('condition')) {
+      const group = CONDITION_GROUPS[spec.type];
+      if (!group) {
+        missing.push(`нет группы: ${spec.type}`);
+        continue;
+      }
+      for (const [lng, dict] of [['ru', ru], ['en', en]] as const) {
+        const key = `tasks.automation.group.condition.${group}`;
+        if (typeof lookup(dict as Dict, key) !== 'string') missing.push(`${lng}: ${key}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('сценарий собирается из реестра фраз дописанным, его подписи и тексты есть в ru и en', () => {
+    const problems: string[] = [];
+    for (const recipe of RECIPES) {
+      const draft = recipe.build(refs, t);
+      const steps: Array<[Role, Step]> = [
+        [triggerRole(recipe.kind), draft.trigger],
+        ...draft.conditions.map((step): [Role, Step] => ['condition', step]),
+        ...draft.actions.map((step): [Role, Step] => ['action', step]),
+      ];
+      if (draft.actions.length === 0) problems.push(`${recipe.id}: нет действий`);
+      for (const [role, step] of steps) {
+        if (incomplete(role, step)) problems.push(`${recipe.id}: ${role}.${step.type} не дописан`);
+        // Ключ текста без перевода i18next вернул бы самим ключом.
+        if (JSON.stringify(step).includes('tasks.automation')) problems.push(`${recipe.id}: нет текста`);
+      }
+      for (const [lng, dict] of [['ru', ru], ['en', en]] as const) {
+        for (const part of ['name', 'about']) {
+          const key = `tasks.automation.recipes.${recipe.id}.${part}`;
+          if (typeof lookup(dict as Dict, key) !== 'string') problems.push(`${lng}: ${key}`);
+        }
+      }
+    }
+    expect(Object.keys(lookup(en as Dict, 'tasks.automation.recipes.texts') as Dict).sort())
+      .toEqual(Object.keys(lookup(ru as Dict, 'tasks.automation.recipes.texts') as Dict).sort());
+    expect(problems).toEqual([]);
+  });
+
+  it('сценарий без метки на доске оставляет её пустой — конструктор подсветит место', () => {
+    const recipe = RECIPES.find((item) => item.id === 'done_unmark_overdue');
+    const draft = recipe!.build({ ...refs, labels: [] }, t);
+    expect(draft.actions).toEqual([{ type: 'remove_label', label_id: null }]);
+    expect(incomplete('action', draft.actions[0])).toBe(true);
   });
 });

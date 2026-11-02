@@ -1,8 +1,9 @@
 /**
  * Страница автоматизации доски (этап S5, решения U-01, U-03): правила фразой,
  * у администратора — переключатель и конструктор, у остальных — только
- * чтение; конструктор собирает «когда → сделать», название берёт из фразы,
- * ошибку сервера показывает у своего шага, недописанную фразу не отправляет.
+ * чтение; конструктор собирает «когда → сделать» поиском фраз, читает
+ * автоматизацию живой фразой, название берёт из фразы, ошибку сервера
+ * показывает у своего шага, недописанную фразу не отправляет.
  */
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -90,6 +91,13 @@ function renderPage() {
   );
 }
 
+/** Шаг — поиском в списке фраз (этап S5c): кнопка, слово, вариант. */
+async function chooseStep(button: string, search: string, option: string | RegExp) {
+  await userEvent.click(await screen.findByRole('button', { name: button }));
+  await userEvent.type(await screen.findByPlaceholderText('Найти по словам…'), search);
+  await userEvent.click(await screen.findByRole('option', { name: option }));
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -113,19 +121,19 @@ describe('AutomationPage', () => {
     expect(screen.getByText('Менять автоматизацию может администратор доски.')).toBeInTheDocument();
   });
 
-  it('конструктор: «когда» и «сделать» по вкладкам, название — из фразы', async () => {
+  it('конструктор: «когда» и «сделать» поиском, живая фраза, название — из фразы', async () => {
     serve({ admin: true, items: [] });
     api.post.mockResolvedValue({ data: rule() });
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Создать правило' }));
+    const preview = await screen.findByRole('region', { name: 'Как прочитается' });
+    expect(preview).toHaveTextContent('Выберите, когда срабатывать, и добавьте действие');
 
-    const trigger = (await screen.findByText('когда карточку отмечают выполненной')).closest('li') as HTMLElement;
-    await userEvent.click(within(trigger).getByRole('button', { name: /Выбрать/ }));
+    await chooseStep('Выбрать, когда срабатывать', 'выполненной', 'когда карточку отмечают выполненной');
+    expect(preview).toHaveTextContent('Когда карточку отмечают выполненной: добавьте действие');
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Метки' }));
-    const action = (await screen.findByText('снять все метки')).closest('li') as HTMLElement;
-    await userEvent.click(within(action).getByRole('button', { name: /Добавить/ }));
-
+    await chooseStep('Добавить действие', 'снять', 'снять все метки');
+    expect(preview).toHaveTextContent('Когда карточку отмечают выполненной: снять все метки');
     expect(screen.getByLabelText('Название')).toHaveValue('Когда карточку отмечают выполненной: снять все метки');
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('tasks/v1/boards/departments/2/automation', {
@@ -144,11 +152,8 @@ describe('AutomationPage', () => {
     });
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Создать правило' }));
-    const trigger = (await screen.findByText('когда карточку отмечают выполненной')).closest('li') as HTMLElement;
-    await userEvent.click(within(trigger).getByRole('button', { name: /Выбрать/ }));
-    await userEvent.click(screen.getByRole('tab', { name: 'Метки' }));
-    const action = (await screen.findByText('снять все метки')).closest('li') as HTMLElement;
-    await userEvent.click(within(action).getByRole('button', { name: /Добавить/ }));
+    await chooseStep('Выбрать, когда срабатывать', 'выполненной', 'когда карточку отмечают выполненной');
+    await chooseStep('Добавить действие', 'снять', 'снять все метки');
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     const step = (await screen.findByRole('heading', { name: /Сделать/ })).closest('section') as HTMLElement;
@@ -159,14 +164,14 @@ describe('AutomationPage', () => {
     serve({ admin: true, items: [] });
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Создать правило' }));
-    const trigger = (await screen.findByText('когда карточку отмечают выполненной')).closest('li') as HTMLElement;
-    await userEvent.click(within(trigger).getByRole('button', { name: /Выбрать/ }));
-    await userEvent.click(screen.getByRole('tab', { name: 'Метки' }));
-    const action = (await screen.findAllByText('добавить метку'))[0].closest('li') as HTMLElement;
-    await userEvent.click(within(action).getByRole('button', { name: /Добавить/ }));
+    await chooseStep('Выбрать, когда срабатывать', 'выполненной', 'когда карточку отмечают выполненной');
+    await chooseStep('Добавить действие', 'добавить метку', /^добавить метку/);
+    // Пустое место подсвечено сразу — подсказкой, а не ошибкой.
+    expect(screen.getByRole('combobox', { name: 'Метка' })).toHaveClass('border-amber-500');
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(await screen.findByText('Заполните выделенные поля.')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Метка' })).toHaveClass('border-destructive');
     expect(api.post).not.toHaveBeenCalled();
   });
 });

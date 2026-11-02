@@ -2129,15 +2129,13 @@
           "due": "When",
           "schedule": "When"
         },
-        "pickTrigger": "Choose what starts the rule: set up the phrase and press «Select».",
+        "pickTrigger": "Find the event that starts the rule: the phrase is added right away, just fill in what is highlighted.",
         "changeTrigger": "Change",
-        "pick": "Select",
-        "add": "Add",
         "buttonName": "Button name",
         "buttonNameHint": "The button name and icon are set in the first step.",
         "if": "If",
         "ifHint": "Optional: the rule runs only when all conditions hold.",
-        "addCondition": "Condition",
+        "addCondition": "Add condition",
         "removeCondition": "Remove condition",
         "then": "Then",
         "boardActionsHint": "A button without a list runs board actions: create a card, sort a list, notify.",
@@ -2151,7 +2149,12 @@
         "save": "Save",
         "needTrigger": "Choose when it should run.",
         "needAction": "Add at least one action.",
-        "fillFields": "Fill in the highlighted fields."
+        "fillFields": "Fill in the highlighted fields.",
+        "pickTriggerButton": "Choose when it runs",
+        "addAction": "Add action",
+        "preview": "Reads as",
+        "previewEmpty": "Choose when it runs and add an action — the automation's sentence will appear here.",
+        "previewNoActions": "add an action"
       },
       "group": {
         "trigger": {
@@ -2172,6 +2175,16 @@
           "content": "Content",
           "fields": "Fields",
           "sort": "Sort"
+        },
+        "condition": {
+          "column": "List",
+          "labels": "Labels",
+          "people": "People",
+          "dates": "Dates",
+          "checklists": "Checklists",
+          "content": "Text",
+          "fields": "Fields and priority",
+          "tasks": "Subtasks"
         }
       },
       "slot": {
@@ -2645,6 +2658,28 @@
             "direction": {
               "asc": "ascending",
               "desc": "descending"
+            },
+            "direction_by": {
+              "due": {
+                "asc": "earliest due first",
+                "desc": "latest due first"
+              },
+              "priority": {
+                "asc": "most important first",
+                "desc": "least important first"
+              },
+              "title": {
+                "asc": "A to Z",
+                "desc": "Z to A"
+              },
+              "created": {
+                "asc": "oldest first",
+                "desc": "newest first"
+              },
+              "field": {
+                "asc": "ascending",
+                "desc": "descending"
+              }
             }
           },
           "create_task": {
@@ -2753,7 +2788,86 @@
         "dismissFailed": "Could not hide the suggestion",
         "adviceOnly": "Only the board administrator can add the button — let them know."
       },
-      "presetBadge": "HTQ template"
+      "presetBadge": "HTQ template",
+      "picker": {
+        "search": "Search by words…",
+        "none": "Nothing found — try another word."
+      },
+      "recipes": {
+        "title": "Ready-made scenarios",
+        "done_unmark_overdue": {
+          "name": "Done — remove “Overdue”",
+          "about": "When a card is marked done, the “Overdue” label is removed."
+        },
+        "new_task_checklist": {
+          "name": "Checklist for new cards",
+          "about": "Every new card gets a checklist from the board template."
+        },
+        "assigned_to_todo": {
+          "name": "Assigned — to “To do”",
+          "about": "As soon as a card in “Backlog” gets an assignee, it moves to “To do”."
+        },
+        "critical_notify": {
+          "name": "Critical priority — notify",
+          "about": "The card supervisor and board admins learn about a critical card right away."
+        },
+        "done_check": {
+          "name": "Done — please check",
+          "about": "The author and the supervisor are notified that the card is done."
+        },
+        "take": {
+          "name": "Take it",
+          "about": "Card button in “To do”: move to “In progress”, add whoever pressed it as an assignee, start today."
+        },
+        "submit": {
+          "name": "Hand in",
+          "about": "Card button in “In progress”: mark the card done."
+        },
+        "split": {
+          "name": "Subtask",
+          "about": "Card button: a subtask “Part: …” with the same assignees."
+        },
+        "sort_priority": {
+          "name": "Important first",
+          "about": "Board button: sort “To do” by priority, critical on top."
+        },
+        "due_tomorrow": {
+          "name": "Remind a day before due",
+          "about": "One working day before the due date, a comment for the card members appears."
+        },
+        "overdue_label": {
+          "name": "Overdue — label and comment",
+          "about": "The day after the due date: the “Overdue” label and a comment for the members."
+        },
+        "overdue_escalation": {
+          "name": "Overdue escalation",
+          "about": "3 working days after the due date, the supervisor and board admins are notified."
+        },
+        "weekly_report": {
+          "name": "Weekly report",
+          "about": "Every Monday at 09:00 — a “Weekly report” card; no new one while the previous is open."
+        },
+        "stuck_blocked": {
+          "name": "Stuck in “Blocked”",
+          "about": "On working days, the supervisor learns about cards waiting longer than 5 working days."
+        },
+        "daily_sort": {
+          "name": "Morning sort by due date",
+          "about": "Every day at 08:30, “To do” is sorted by due date."
+        },
+        "texts": {
+          "critical": "Card “{cardname}” was set to critical priority.",
+          "done": "Card “{cardname}” is done — please check the result.",
+          "part": "Part: {cardname}",
+          "tomorrow": "@card Card “{cardname}” is due tomorrow — {duedate}.",
+          "overdue": "@card Card “{cardname}” is past due ({duedate}). Move the due date or write the reason.",
+          "escalation": "Card “{cardname}” is 3 working days overdue (due {duedate}). Check what is blocking it.",
+          "report": "Weekly report",
+          "stuck": "Card “{cardname}” has been in “Blocked” for more than 5 working days. Look into the reason.",
+          "checklist": "Checklist"
+        },
+        "present": "Already on the board"
+      }
     },
     "projectStaff": {
       "pageTitle": "Project staff reports",

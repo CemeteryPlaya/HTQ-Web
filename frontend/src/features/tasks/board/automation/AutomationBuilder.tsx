@@ -1,13 +1,16 @@
 /**
  * Конструктор автоматизации, как Butler в Trello: «Когда» (триггер правила
- * по вкладкам групп каталога или кнопка с названием и значком) → «Если»
- * (необязательные условия) → «Сделать» (действия по вкладкам) → название.
- * Фраза выбирается с уже заполненными полями и правится на месте. Проверку
- * при сохранении делает сервер: ошибка 422 показывается у своего шага.
+ * или кнопка с названием и значком) → «Если» (необязательные условия) →
+ * «Сделать» (действия) → название. Этап S5c: шаг находится поиском по фразе
+ * и встаёт сразу со значениями по умолчанию, пустые места подсвечены (U-05);
+ * сверху — живая фраза всей автоматизации (U-06); готовый сценарий открывает
+ * конструктор уже заполненным (U-04). Проверку при сохранении делает сервер:
+ * ошибка 422 показывается у своего шага.
  */
 import { useMemo, useState, type ReactNode } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,7 +18,6 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { errorDetail } from '@/lib/apiError';
 import { cn } from '@/lib/utils';
 
@@ -23,9 +25,11 @@ import type { SharedBoardKey } from '../types';
 import { useSaveAutomation } from './hooks';
 import { AUTOMATION_ICONS, AutomationIcon } from './icons';
 import { Phrase } from './Phrase';
-import { newStep, phraseSpec, phrasesOf, triggerRole, type Role } from './phrases';
-import { useAutomationRefs } from './refs';
-import { incomplete, suggestedName } from './render';
+import { CONDITION_GROUPS, phrasesOf, triggerRole } from './phrases';
+import { recipeById, recipeName } from './recipes';
+import { useAutomationRefs, type AutomationRefs } from './refs';
+import { capitalize, incomplete, sentence, sentenceHead, suggestedName } from './render';
+import { StepPicker } from './StepPicker';
 import type { Automation, AutomationCatalog, AutomationDraft, AutomationKind, Step } from './types';
 
 const K = 'tasks.automation';
@@ -37,10 +41,13 @@ interface Props {
   kind: AutomationKind;
   /** Правка; `null` — новая. */
   automation: Automation | null;
+  /** Готовый сценарий новой автоматизации (`?recipe=`, этап S5c). */
+  recipeId?: string | null;
   onDone: () => void;
 }
 
-function initialDraft(kind: AutomationKind, automation: Automation | null): AutomationDraft {
+function initialDraft(kind: AutomationKind, automation: Automation | null, recipeId: string | null | undefined,
+  refs: AutomationRefs, t: TFunction): AutomationDraft {
   if (automation) {
     return {
       kind, name: automation.name, icon: automation.icon, enabled: automation.enabled,
@@ -56,8 +63,13 @@ function initialDraft(kind: AutomationKind, automation: Automation | null): Auto
           time: '09:00', cards: null }
           : { type: '' };
   const buttonLike = kind === 'card_button' || kind === 'board_button';
-  return {
+  const empty: AutomationDraft = {
     kind, name: '', icon: buttonLike ? 'play' : '', enabled: true, trigger, conditions: [], actions: [],
+  };
+  const recipe = recipeById(recipeId);
+  if (!recipe || recipe.kind !== kind) return empty;
+  return {
+    ...empty, ...recipe.build(refs, t), name: recipeName(t, recipe), icon: buttonLike ? recipe.icon : '',
   };
 }
 
@@ -77,16 +89,13 @@ function allowedActions(draft: AutomationDraft, catalog: AutomationCatalog): str
   });
 }
 
-/** Группы каталога по порядку: вкладки конструктора. */
-function groups(entries: Array<{ type: string; group?: string }>, allowed: string[]): Array<[string, string[]]> {
-  const out = new Map<string, string[]>();
-  for (const entry of entries) {
-    if (!allowed.includes(entry.type)) continue;
-    const group = entry.group ?? 'other';
-    out.set(group, [...(out.get(group) ?? []), entry.type]);
-  }
-  return [...out.entries()];
+/** Группа типа по каталогу — раздел списка выбора. */
+function groupLookup(entries: Array<{ type: string; group?: string }>): (type: string) => string {
+  const groups = new Map(entries.map((entry) => [entry.type, entry.group ?? 'other']));
+  return (type) => groups.get(type) ?? 'other';
 }
+
+const conditionGroup = (type: string) => CONDITION_GROUPS[type] ?? 'other';
 
 interface ServerError {
   message: string;
@@ -100,64 +109,6 @@ function serverError(error: unknown, fallback: string): ServerError {
     message: errorDetail(error) ?? fallback,
     path: typeof details?.path === 'string' ? details.path : null,
   };
-}
-
-/** Варианты шагов одной роли с их черновиками: «+» берёт уже заполненную фразу. */
-function OptionList({ role, types, onPick, pickLabel }: {
-  role: Role;
-  types: string[];
-  onPick: (step: Step) => void;
-  pickLabel: string;
-}) {
-  const [drafts, setDrafts] = useState<Record<string, Step>>({});
-  return (
-    <ul className="space-y-1.5">
-      {types.map((type) => {
-        const spec = phraseSpec(role, type);
-        if (!spec) return null;
-        const step = drafts[type] ?? newStep(spec);
-        return (
-          <li key={type} className="flex items-start gap-2 rounded-md border bg-background px-2 py-1.5">
-            <Phrase role={role} step={step} mode="edit" className="min-w-0 flex-1 text-sm"
-              onChange={(next) => setDrafts((current) => ({ ...current, [type]: next }))} />
-            <Button type="button" size="sm" variant="secondary" className="h-7 shrink-0 gap-1 px-2"
-              onClick={() => {
-                onPick(step);
-                setDrafts((current) => ({ ...current, [type]: newStep(spec) }));
-              }}>
-              <Plus className="h-3.5 w-3.5" />{pickLabel}
-            </Button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function GroupedOptions({ role, entries, allowed, onPick, pickLabel }: {
-  role: Role;
-  entries: Array<{ type: string; group?: string }>;
-  allowed: string[];
-  onPick: (step: Step) => void;
-  pickLabel: string;
-}) {
-  const { t } = useTranslation();
-  const tabs = groups(entries, allowed);
-  if (tabs.length === 0) return null;
-  return (
-    <Tabs defaultValue={tabs[0][0]}>
-      <TabsList className="h-auto flex-wrap justify-start">
-        {tabs.map(([group]) => (
-          <TabsTrigger key={group} value={group}>{t(`${K}.group.${role}.${group}`)}</TabsTrigger>
-        ))}
-      </TabsList>
-      {tabs.map(([group, types]) => (
-        <TabsContent key={group} value={group} className="mt-2">
-          <OptionList role={role} types={types} onPick={onPick} pickLabel={pickLabel} />
-        </TabsContent>
-      ))}
-    </Tabs>
-  );
 }
 
 function StepCard({ index, title, hint, children, error }: {
@@ -204,15 +155,57 @@ function IconChooser({ value, onChange }: { value: string; onChange: (icon: stri
   );
 }
 
-export function AutomationBuilder({ boardKey, kind, automation, onDone }: Props) {
+/** Живая фраза (решение U-06): автоматизация целиком, как её прочитает
+ * список, — меняется с каждым шагом; у кнопки над фразой — сама кнопка. */
+function LivePreview({ draft, name }: { draft: AutomationDraft; name: string }) {
   const { t } = useTranslation();
   const refs = useAutomationRefs();
-  const catalog = refs.catalog;
+  const buttonLike = draft.kind === 'card_button' || draft.kind === 'board_button';
+  let text: ReactNode;
+  if (!draft.trigger.type) {
+    text = <span className="text-muted-foreground">{t(`${K}.builder.previewEmpty`)}</span>;
+  } else if (draft.actions.length === 0) {
+    const head = sentenceHead(t, refs, draft);
+    text = (
+      <>
+        {head && `${capitalize(head)}: `}
+        <span className="text-muted-foreground">{t(`${K}.builder.previewNoActions`)}</span>
+      </>
+    );
+  } else {
+    text = sentence(t, refs, draft);
+  }
+  return (
+    <div className="sticky top-0 z-10 bg-background pb-1">
+      <section aria-label={t(`${K}.builder.preview`)} className="rounded-lg border border-primary/30 bg-primary/5 p-3">
+        <p className="text-xs font-medium uppercase tracking-wide text-primary">{t(`${K}.builder.preview`)}</p>
+        {buttonLike && (
+          <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-0.5 text-sm font-medium">
+            <AutomationIcon name={draft.icon} />{name || t(`${K}.builder.buttonName`)}
+          </span>
+        )}
+        <p className="mt-1.5 text-sm">{text}</p>
+      </section>
+    </div>
+  );
+}
+
+export function AutomationBuilder(props: Props) {
+  const refs = useAutomationRefs();
+  // Черновик сценария собирается по меткам и шаблонам доски — только после
+  // их загрузки, иначе ссылка осталась бы пустой.
+  if (!refs.ready || !refs.catalog) return <Skeleton className="h-64 w-full" />;
+  return <BuilderForm {...props} catalog={refs.catalog} />;
+}
+
+function BuilderForm({ boardKey, kind, automation, recipeId, onDone, catalog }: Props & {
+  catalog: AutomationCatalog;
+}) {
+  const { t } = useTranslation();
+  const refs = useAutomationRefs();
   const save = useSaveAutomation(boardKey);
-  const [draft, setDraft] = useState<AutomationDraft>(() => initialDraft(kind, automation));
-  const [nameTouched, setNameTouched] = useState(Boolean(automation));
-  const [changingTrigger, setChangingTrigger] = useState(false);
-  const [addingCondition, setAddingCondition] = useState(false);
+  const [draft, setDraft] = useState<AutomationDraft>(() => initialDraft(kind, automation, recipeId, refs, t));
+  const [nameTouched, setNameTouched] = useState(() => Boolean(automation) || draft.name !== '');
   const [showMissing, setShowMissing] = useState(false);
   const [error, setError] = useState<ServerError | null>(null);
 
@@ -220,11 +213,13 @@ export function AutomationBuilder({ boardKey, kind, automation, onDone }: Props)
   const hasTrigger = Boolean(draft.trigger.type);
   const suggestion = hasTrigger && draft.actions.length ? suggestedName(t, refs, draft) : '';
   const name = nameTouched ? draft.name : suggestion;
-  const allowed = useMemo(() => (catalog ? allowedActions(draft, catalog) : []), [catalog, draft]);
+  const allowed = useMemo(() => allowedActions(draft, catalog), [catalog, draft]);
+  const triggerTypes = useMemo(() => catalog.triggers.map((entry) => entry.type), [catalog]);
+  const triggerGroup = useMemo(() => groupLookup(catalog.triggers), [catalog]);
+  const actionGroup = useMemo(() => groupLookup(catalog.actions), [catalog]);
   const conditionTypes = useMemo(() => phrasesOf('condition').map((spec) => spec.type)
     .filter((type) => !((type === 'actor' || type === 'actor_role') && (kind === 'due' || kind === 'schedule'))), [kind]);
-
-  if (!catalog) return <Skeleton className="h-64 w-full" />;
+  const highlight = showMissing ? 'error' : 'hint';
 
   const update = (patch: Partial<AutomationDraft>) => {
     setDraft((current) => ({ ...current, ...patch }));
@@ -274,23 +269,22 @@ export function AutomationBuilder({ boardKey, kind, automation, onDone }: Props)
         {automation ? t(`${K}.builder.editTitle`, { name: automation.name }) : t(`${K}.create.${kind}`)}
       </h2>
 
+      <LivePreview draft={draft} name={name} />
+
       <StepCard index={1} title={t(`${K}.builder.when.${kind}`)} error={errorAt('trigger')}
         hint={kind === 'rule' && !hasTrigger ? t(`${K}.builder.pickTrigger`) : undefined}>
-        {kind === 'rule' && hasTrigger && (
+        {kind === 'rule' && (hasTrigger ? (
           <div className="flex items-start gap-2 rounded-md border bg-muted/40 px-2 py-1.5">
-            <Phrase role="trigger" step={draft.trigger} mode="edit" showMissing={showMissing}
+            <Phrase role="trigger" step={draft.trigger} mode="edit" highlight={highlight}
               className="min-w-0 flex-1 text-sm" onChange={(trigger) => update({ trigger })} />
-            <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0"
-              onClick={() => setChangingTrigger((value) => !value)}>
-              {changingTrigger ? t(`${K}.cancel`) : t(`${K}.builder.changeTrigger`)}
-            </Button>
+            <StepPicker role="trigger" types={triggerTypes} groupOf={triggerGroup} variant="ghost" icon={false}
+              className="h-7 shrink-0" label={t(`${K}.builder.changeTrigger`)}
+              onPick={(trigger) => update({ trigger })} />
           </div>
-        )}
-        {kind === 'rule' && (!hasTrigger || changingTrigger) && (
-          <GroupedOptions role="trigger" entries={catalog.triggers} allowed={catalog.triggers.map((e) => e.type)}
-            pickLabel={t(`${K}.builder.pick`)}
-            onPick={(trigger) => { update({ trigger }); setChangingTrigger(false); }} />
-        )}
+        ) : (
+          <StepPicker role="trigger" types={triggerTypes} groupOf={triggerGroup} variant="default"
+            label={t(`${K}.builder.pickTriggerButton`)} onPick={(trigger) => update({ trigger })} />
+        ))}
         {(kind === 'card_button' || kind === 'board_button') && (
           <div className="flex flex-wrap items-center gap-2">
             <IconChooser value={draft.icon} onChange={(icon) => update({ icon })} />
@@ -315,7 +309,7 @@ export function AutomationBuilder({ boardKey, kind, automation, onDone }: Props)
           {draft.conditions.map((step, index) => (
             <div key={index} className={cn('flex items-start gap-2 rounded-md border bg-muted/40 px-2 py-1.5',
               error?.path?.startsWith(`conditions.${index}`) && 'border-destructive')}>
-              <Phrase role="condition" step={step} mode="edit" showMissing={showMissing}
+              <Phrase role="condition" step={step} mode="edit" highlight={highlight}
                 className="min-w-0 flex-1 text-sm" onChange={(next) => setCondition(index, next)} />
               <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0"
                 aria-label={t(`${K}.builder.removeCondition`)} onClick={() => setCondition(index, null)}>
@@ -323,18 +317,10 @@ export function AutomationBuilder({ boardKey, kind, automation, onDone }: Props)
               </Button>
             </div>
           ))}
-          {addingCondition ? (
-            <div className="space-y-2">
-              <OptionList role="condition" types={conditionTypes} pickLabel={t(`${K}.builder.add`)}
-                onPick={(step) => { update({ conditions: [...draft.conditions, step] }); setAddingCondition(false); }} />
-              <Button type="button" variant="ghost" size="sm" onClick={() => setAddingCondition(false)}>
-                {t(`${K}.cancel`)}
-              </Button>
-            </div>
-          ) : draft.conditions.length < catalog.limits.conditions && (
-            <Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => setAddingCondition(true)}>
-              <Plus className="h-4 w-4" />{t(`${K}.builder.addCondition`)}
-            </Button>
+          {draft.conditions.length < catalog.limits.conditions && (
+            <StepPicker role="condition" types={conditionTypes} groupOf={conditionGroup}
+              label={t(`${K}.builder.addCondition`)}
+              onPick={(step) => update({ conditions: [...draft.conditions, step] })} />
           )}
         </StepCard>
       )}
@@ -347,7 +333,7 @@ export function AutomationBuilder({ boardKey, kind, automation, onDone }: Props)
               <li key={index} className={cn('flex items-start gap-2 rounded-md border bg-muted/40 px-2 py-1.5',
                 error?.path?.startsWith(`actions.${index}`) && 'border-destructive')}>
                 <span className="mt-1 w-5 shrink-0 text-right text-xs text-muted-foreground">{index + 1}.</span>
-                <Phrase role="action" step={step} mode="edit" showMissing={showMissing}
+                <Phrase role="action" step={step} mode="edit" highlight={highlight}
                   className="min-w-0 flex-1 text-sm" onChange={(next) => setAction(index, next)} />
                 <div className="flex shrink-0 items-center">
                   <Button type="button" variant="ghost" size="icon" className="h-7 w-7" disabled={index === 0}
@@ -369,9 +355,9 @@ export function AutomationBuilder({ boardKey, kind, automation, onDone }: Props)
           </ol>
         )}
         {draft.actions.length < catalog.limits.actions && (
-          <GroupedOptions role="action" entries={catalog.actions} allowed={allowed}
-            pickLabel={t(`${K}.builder.add`)}
-            onPick={(step) => update({ actions: [...draft.actions, step] })} />
+          <StepPicker role="action" types={allowed} groupOf={actionGroup}
+            variant={hasTrigger && draft.actions.length === 0 ? 'default' : 'outline'}
+            label={t(`${K}.builder.addAction`)} onPick={(step) => update({ actions: [...draft.actions, step] })} />
         )}
       </StepCard>
 

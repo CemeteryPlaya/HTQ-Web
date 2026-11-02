@@ -5,7 +5,8 @@
  * конструктор (`?edit=new|<id>` — перезагрузка его не теряет). Видят все,
  * кто видит доску; правит администратор доски (решение U-03). Этап S5b —
  * команды по сроку и по расписанию, журнал запусков, «Рекомендации» и
- * «Применить шаблон процесса HTQ».
+ * «Применить шаблон процесса HTQ». Этап S5c — «Готовые сценарии» над списком
+ * (`?edit=new&recipe=<id>` — конструктор уже заполнен).
  */
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -30,6 +31,7 @@ import { AutomationLog } from './AutomationLog';
 import { AutomationSuggestions } from './AutomationSuggestions';
 import { useBoardAutomations } from './hooks';
 import { PresetDialog } from './PresetDialog';
+import { RecipeGallery } from './RecipeGallery';
 import { AutomationRefsProvider } from './refs';
 import type { AutomationKind } from './types';
 
@@ -79,11 +81,13 @@ function AutomationScreen({ boardKey }: { boardKey: SharedBoardKey }) {
   const kind = current.kind;
   const items = kind ? automations.filter((item) => item.kind === kind) : [];
   const edit = params.get('edit');
+  const recipe = edit === 'new' ? params.get('recipe') : null;
   const editing = edit === 'new' ? null : automations.find((item) => String(item.id) === edit) ?? undefined;
 
-  const openBuilder = (value: string | null) => {
+  const openBuilder = (value: string | null, recipeId: string | null = null) => {
     const next = new URLSearchParams(params);
     if (value === null) next.delete('edit'); else next.set('edit', value);
+    if (recipeId) next.set('recipe', recipeId); else next.delete('recipe');
     setParams(next, { replace: value === null });
   };
 
@@ -104,13 +108,17 @@ function AutomationScreen({ boardKey }: { boardKey: SharedBoardKey }) {
     content = <AutomationSuggestions boardKey={boardKey} />;
   } else if (kind && edit !== null && canEdit && editing !== undefined) {
     content = (
-      <AutomationBuilder key={edit} boardKey={boardKey} kind={editing?.kind ?? kind} automation={editing}
-        onDone={() => openBuilder(null)} />
+      <AutomationBuilder key={`${edit}:${recipe ?? ''}`} boardKey={boardKey} kind={editing?.kind ?? kind}
+        automation={editing} recipeId={recipe} onDone={() => openBuilder(null)} />
     );
   } else if (kind) {
     content = (
       <>
         <p className="mb-3 text-sm text-muted-foreground">{t(`${K}.about.${kind}`)}</p>
+        {canEdit && (
+          <RecipeGallery key={kind} kind={kind} existing={items} expanded={items.length === 0}
+            onUse={(recipeId) => openBuilder('new', recipeId)} />
+        )}
         <AutomationList boardKey={boardKey} kind={kind} items={items} canEdit={canEdit}
           onCreate={() => openBuilder('new')} onEdit={(itemId) => openBuilder(String(itemId))} />
       </>

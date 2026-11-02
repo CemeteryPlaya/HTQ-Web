@@ -19,9 +19,14 @@ export const choiceKey = (spec: PhraseSpec, slot: Slot, value: unknown) =>
   `${KEY}.choice.${spec.role}.${spec.type}.${slot.name}.${String(value)}`;
 
 /** Подпись варианта `choice`. Пустая подпись в тексте пропадает, а в поле
- * выбора видна как «—». */
-export function choiceLabel(t: TFunction, spec: PhraseSpec, slot: Slot, value: unknown): string {
-  return t(choiceKey(spec, slot, value), { defaultValue: String(value) });
+ * выбора видна как «—». У места с `labelBy` подпись — по значению того места
+ * («по приоритету, сначала важные», а не «по возрастанию»). */
+export function choiceLabel(t: TFunction, spec: PhraseSpec, slot: Slot, value: unknown,
+  params?: Params): string {
+  const plain = t(choiceKey(spec, slot, value), { defaultValue: String(value) });
+  if (!slot.labelBy || !params) return plain;
+  return t(`${KEY}.choice.${spec.role}.${spec.type}.${slot.name}_by.${String(params[slot.labelBy])}.${String(value)}`,
+    { defaultValue: plain });
 }
 
 /** Подпись операции своего поля — у неё свой набор на роль (`fieldOp`). */
@@ -80,10 +85,10 @@ export function slotText(t: TFunction, refs: AutomationRefs, spec: PhraseSpec, s
     || (Array.isArray(value) && value.length === 0);
   switch (slot.kind) {
     case 'choice':
-      return choiceLabel(t, spec, slot, value);
+      return choiceLabel(t, spec, slot, value, params);
     case 'multiChoice':
       return empty ? t(`${KEY}.placeholder`)
-        : (value as unknown[]).map((item) => choiceLabel(t, spec, slot, item)).join(', ');
+        : (value as unknown[]).map((item) => choiceLabel(t, spec, slot, item, params)).join(', ');
     case 'priority':
       return empty ? anyText(t, slot) : t(`${KEY}.priority.${String(value)}`);
     case 'fieldOp':
@@ -197,22 +202,30 @@ export function stepText(t: TFunction, refs: AutomationRefs, role: Role, step: S
   }).join(''));
 }
 
-const capitalize = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text);
+export const capitalize = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text);
 
-/** Предложение автоматизации для списка: «Когда …, если … и …: …; …». */
-export function sentence(t: TFunction, refs: AutomationRefs, automation: {
-  kind: AutomationKind; trigger: Step; conditions: Step[]; actions: Step[];
+/** Начало предложения: «когда …, если … и …» (у кнопки на карточке — только
+ * условия). Пустая строка — нечего сказать до действий. */
+export function sentenceHead(t: TFunction, refs: AutomationRefs, automation: {
+  kind: AutomationKind; trigger: Step; conditions: Step[];
 }): string {
   const parts: string[] = [];
-  if (automation.kind !== 'card_button') {
+  if (automation.kind !== 'card_button' && automation.trigger.type) {
     parts.push(stepText(t, refs, triggerRole(automation.kind), automation.trigger));
   }
   if (automation.conditions.length) {
     parts.push(`${t(`${KEY}.sentence.if`)} ${automation.conditions
       .map((step) => stepText(t, refs, 'condition', step)).join(` ${t(`${KEY}.sentence.and`)} `)}`);
   }
+  return parts.join(', ');
+}
+
+/** Предложение автоматизации для списка: «Когда …, если … и …: …; …». */
+export function sentence(t: TFunction, refs: AutomationRefs, automation: {
+  kind: AutomationKind; trigger: Step; conditions: Step[]; actions: Step[];
+}): string {
+  const head = sentenceHead(t, refs, automation);
   const actions = automation.actions.map((step) => stepText(t, refs, 'action', step)).join('; ');
-  const head = parts.join(', ');
   return capitalize(head ? `${head}: ${actions}` : actions);
 }
 

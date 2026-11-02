@@ -32,13 +32,16 @@ export interface AutomationRefs {
   fieldOps: Record<string, FieldOps>;
   variables: string[];
   catalog: AutomationCatalog | undefined;
+  /** Каталог и справочники доски загружены: готовый сценарий собирает
+   * черновик только по ним (этап S5c). */
+  ready: boolean;
   /** Конструктор запоминает имя выбранного человека. */
   rememberPerson: (id: number, name: string) => void;
 }
 
 const EMPTY_REFS: AutomationRefs = {
   columns: [], labels: [], fields: [], templates: [], people: new Map(), fieldOps: {}, variables: [],
-  catalog: undefined, rememberPerson: () => undefined,
+  catalog: undefined, ready: false, rememberPerson: () => undefined,
 };
 
 const RefsContext = createContext<AutomationRefs>(EMPTY_REFS);
@@ -76,9 +79,9 @@ export function AutomationRefsProvider({ boardKey, automations, children }: {
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { data: settings } = useBoardSettings(boardKey, true);
-  const { data: fields = [] } = useBoardFieldDefs(boardKey);
-  const { data: labels = [] } = useQuery({ queryKey: ['hr-labels'], queryFn: fetchLabels });
+  const { data: settings, isPending: settingsPending } = useBoardSettings(boardKey, true);
+  const { data: fields = [], isPending: fieldsPending } = useBoardFieldDefs(boardKey);
+  const { data: labels = [], isPending: labelsPending } = useQuery({ queryKey: ['hr-labels'], queryFn: fetchLabels });
   const { data: catalog } = useCatalog();
   const ids = useMemo(() => personIds(automations), [automations]);
   const { data: known = [] } = useQuery({
@@ -107,8 +110,10 @@ export function AutomationRefsProvider({ boardKey, automations, children }: {
       templates: settings?.checklist_templates ?? [],
       fieldOps: catalog?.field_ops ?? {},
       variables: catalog?.variables ?? [],
+      ready: Boolean(catalog) && !settingsPending && !fieldsPending && !labelsPending,
     };
-  }, [settings, labels, fields, known, picked, catalog, rememberPerson, t]);
+  }, [settings, labels, fields, known, picked, catalog, rememberPerson, t,
+    settingsPending, fieldsPending, labelsPending]);
 
   return <RefsContext.Provider value={value}>{children}</RefsContext.Provider>;
 }

@@ -35,12 +35,25 @@ const K = 'tasks.automation';
 const PRIORITIES = ['critical', 'high', 'medium', 'low', 'trivial'] as const;
 const TRIGGER = 'h-7 w-auto min-w-[6rem] max-w-[16rem] gap-1 px-2 text-sm';
 
+/** Пустое обязательное место: `hint` — янтарная подсказка сразу после
+ * добавления шага, `error` — красная рамка после попытки сохранить (этап S5c). */
+export type Missing = false | 'hint' | 'error';
+
+function missingBorder(missing: Missing | undefined) {
+  return missing === 'error' ? 'border-destructive' : missing === 'hint' && 'border-amber-500';
+}
+
+function missingRing(missing: Missing | undefined) {
+  return missing === 'error' ? 'rounded ring-1 ring-destructive'
+    : missing === 'hint' && 'rounded ring-1 ring-amber-500';
+}
+
 interface Props {
   spec: PhraseSpec;
   slot: Slot;
   step: Step;
   onChange: (step: Step) => void;
-  invalid?: boolean;
+  invalid?: Missing;
 }
 
 function useDebounced(value: string, delay = 250): string {
@@ -80,7 +93,7 @@ export function SlotEditor({ spec, slot, step, onChange, invalid }: Props) {
   const value = step[slot.name];
   const set = (patch: Params) => onChange({ ...step, ...patch });
   const label = t(`${K}.slot.${slot.kind}`);
-  const triggerClass = cn(TRIGGER, invalid && 'border-destructive');
+  const triggerClass = cn(TRIGGER, missingBorder(invalid));
 
   switch (slot.kind) {
     case 'choice': {
@@ -94,7 +107,7 @@ export function SlotEditor({ spec, slot, step, onChange, invalid }: Props) {
           <SelectContent>
             {choices.map((choice) => (
               <SelectItem key={String(choice)} value={String(choice)}>
-                {choiceLabel(t, spec, slot, choice) || '—'}
+                {choiceLabel(t, spec, slot, choice, step) || '—'}
               </SelectItem>
             ))}
           </SelectContent>
@@ -106,11 +119,11 @@ export function SlotEditor({ spec, slot, step, onChange, invalid }: Props) {
       const choices = slot.choices ?? [];
       return (
         <ToggleGroup type="multiple" size="sm" aria-label={label} value={picked}
-          className={cn('flex-wrap justify-start', invalid && picked.length === 0 && 'rounded ring-1 ring-destructive')}
+          className={cn('flex-wrap justify-start', picked.length === 0 && missingRing(invalid))}
           onValueChange={(next) => set({ [slot.name]: choices.filter((choice) => next.includes(String(choice))) })}>
           {choices.map((choice) => (
             <ToggleGroupItem key={String(choice)} value={String(choice)} className="h-7 px-2 text-xs">
-              {choiceLabel(t, spec, slot, choice)}
+              {choiceLabel(t, spec, slot, choice, step)}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -242,7 +255,7 @@ export function SlotEditor({ spec, slot, step, onChange, invalid }: Props) {
     case 'number':
       return (
         <Input type="number" inputMode="numeric" aria-label={label} min={slot.min} max={slot.max}
-          className={cn('h-7 w-24 px-2 text-sm', invalid && 'border-destructive')}
+          className={cn('h-7 w-24 px-2 text-sm', missingBorder(invalid))}
           value={typeof value === 'number' ? String(value) : ''}
           onChange={(event) => {
             const raw = event.target.value;
@@ -301,7 +314,7 @@ export function SlotEditor({ spec, slot, step, onChange, invalid }: Props) {
     case 'longText':
       return (
         <span className="flex w-full items-start gap-1">
-          <Textarea aria-label={label} rows={2} className={cn('min-h-[2.5rem] flex-1 text-sm', invalid && 'border-destructive')}
+          <Textarea aria-label={label} rows={2} className={cn('min-h-[2.5rem] flex-1 text-sm', missingBorder(invalid))}
             value={String(value ?? '')} onChange={(event) => set({ [slot.name]: event.target.value })} />
           {slot.variables && <VariablesMenu onPick={(name) => set({ [slot.name]: `${String(value ?? '')}{${name}}` })} />}
         </span>
@@ -309,7 +322,7 @@ export function SlotEditor({ spec, slot, step, onChange, invalid }: Props) {
     default:
       return (
         <span className="inline-flex items-center gap-1">
-          <Input aria-label={label} className={cn('h-7 w-48 px-2 text-sm', invalid && 'border-destructive')}
+          <Input aria-label={label} className={cn('h-7 w-48 px-2 text-sm', missingBorder(invalid))}
             placeholder={slot.optional ? t(`${K}.${slot.any}`) : ''}
             value={String(value ?? '')}
             onChange={(event) => {
@@ -375,7 +388,7 @@ function VariablesMenu({ onPick }: { onPick: (name: string) => void }) {
   );
 }
 
-function FieldValueEditor({ step, onChange, invalid }: { step: Step; onChange: (step: Step) => void; invalid?: boolean }) {
+function FieldValueEditor({ step, onChange, invalid }: { step: Step; onChange: (step: Step) => void; invalid?: Missing }) {
   const { t } = useTranslation();
   const refs = useAutomationRefs();
   const field = refs.fields.find((item) => item.id === step.field_id);
@@ -387,7 +400,7 @@ function FieldValueEditor({ step, onChange, invalid }: { step: Step; onChange: (
     if (field.options.length === 0) return <NoOptions text={t(`${K}.empty.options`)} />;
     return (
       <Select value={value ? String(value) : undefined} onValueChange={set}>
-        <SelectTrigger className={cn(TRIGGER, invalid && 'border-destructive')} aria-label={label}>
+        <SelectTrigger className={cn(TRIGGER, missingBorder(invalid))} aria-label={label}>
           <SelectValue placeholder={t(`${K}.pick.option`)} />
         </SelectTrigger>
         <SelectContent>
@@ -408,12 +421,13 @@ function FieldValueEditor({ step, onChange, invalid }: { step: Step; onChange: (
     );
   }
   if (field.type === 'date') {
-    return <DateInput aria-label={label} className="h-7 w-36 text-sm" invalid={invalid}
+    return <DateInput aria-label={label} className={cn('h-7 w-36 text-sm', invalid === 'hint' && 'border-amber-500')}
+      invalid={invalid === 'error'}
       value={typeof value === 'string' ? value : ''} onChange={(iso) => set(iso || null)} />;
   }
   return (
     <Input aria-label={label} inputMode={field.type === 'number' ? 'decimal' : undefined}
-      className={cn('h-7 w-40 px-2 text-sm', invalid && 'border-destructive')}
+      className={cn('h-7 w-40 px-2 text-sm', missingBorder(invalid))}
       value={value === null || value === undefined ? '' : String(value)}
       onChange={(event) => set(event.target.value === '' ? null : event.target.value)} />
   );
@@ -490,7 +504,7 @@ function PersonPicker({ value, onChange, optionalText, invalid }: {
   value: number | null;
   onChange: (id: number | null) => void;
   optionalText: string | null;
-  invalid?: boolean;
+  invalid?: Missing;
 }) {
   const { t } = useTranslation();
   const refs = useAutomationRefs();
@@ -499,7 +513,7 @@ function PersonPicker({ value, onChange, optionalText, invalid }: {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" size="sm" aria-label={t(`${K}.slot.person`)}
-          className={cn('h-7 px-2 text-sm font-normal', invalid && 'border-destructive')}>
+          className={cn('h-7 px-2 text-sm font-normal', missingBorder(invalid))}>
           {value !== null ? personName(refs, value) : optionalText ?? t(`${K}.pick.person`)}
         </Button>
       </PopoverTrigger>
@@ -523,13 +537,13 @@ function PersonPicker({ value, onChange, optionalText, invalid }: {
 function PeoplePicker({ value, onChange, invalid }: {
   value: number[];
   onChange: (ids: number[]) => void;
-  invalid?: boolean;
+  invalid?: Missing;
 }) {
   const { t } = useTranslation();
   const refs = useAutomationRefs();
   const [open, setOpen] = useState(false);
   return (
-    <span className={cn('inline-flex flex-wrap items-center gap-1 rounded', invalid && value.length === 0 && 'ring-1 ring-destructive')}>
+    <span className={cn('inline-flex flex-wrap items-center gap-1 rounded', value.length === 0 && missingRing(invalid))}>
       {value.map((id) => (
         <span key={id} className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-sm">
           {personName(refs, id)}

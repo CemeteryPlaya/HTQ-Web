@@ -35,6 +35,10 @@ export interface Slot {
   fmt?: string;
   /** Варианты `choice`. */
   choices?: ReadonlyArray<string | boolean>;
+  /** Подписи вариантов зависят от другого места (этап S5c: направление
+   * сортировки — от того, по чему сортируют): ключ
+   * `choice.<роль>.<тип>.<место>_by.<значение того места>.<вариант>`. */
+  labelBy?: string;
   /** Только эти колонки (`column`). */
   statuses?: readonly TaskStatus[];
   /** Своё поле: употребление (`_check_field_use` сервера) — какие типы подходят. */
@@ -361,7 +365,7 @@ export const PHRASES: readonly PhraseSpec[] = [
     { name: 'status', kind: 'column' },
     { name: 'by', kind: 'choice', choices: ['due', 'priority', 'title', 'created', 'field'] },
     { name: 'field_id', kind: 'field', fieldUse: 'sort', show: (p) => p.by === 'field' },
-    { name: 'direction', kind: 'choice', choices: ['asc', 'desc'] },
+    { name: 'direction', kind: 'choice', choices: ['asc', 'desc'], labelBy: 'by' },
   ], { status: null, by: 'due', field_id: null, direction: 'asc' }),
 ];
 
@@ -419,3 +423,16 @@ export function missingSlots(spec: PhraseSpec, params: Params): Slot[] {
 export function triggerRole(kind: AutomationKind): Role {
   return kind === 'rule' ? 'trigger' : 'kind';
 }
+
+/** Группы условий для поиска в конструкторе (этап S5c): у каталога сервера
+ * групп условий нет. Новое условие без группы ловит `phrases.test.ts`. */
+export const CONDITION_GROUPS: Record<string, string> = {
+  in_column: 'column', in_column_for: 'column', idle_for: 'column',
+  has_label: 'labels',
+  assigned: 'people', actor: 'people', actor_role: 'people',
+  has_due: 'dates', due_window: 'dates', has_start: 'dates',
+  checklists_complete: 'checklists', checklists_incomplete: 'checklists', has_checklist: 'checklists',
+  title: 'content', description: 'content',
+  field: 'fields', fields_filled: 'fields', priority: 'fields',
+  has_open_subtasks: 'tasks',
+};

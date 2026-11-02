@@ -100,9 +100,9 @@ describe('разделы S5b', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Создать команду по сроку' }));
     await pick(await screen.findByRole('combobox', { name: 'Когда' }), /^до срока$/);
     await pick(screen.getByRole('combobox', { name: 'Дни' }), /^раб\. дн\.$/);
-    await userEvent.click(screen.getByRole('tab', { name: 'Метки' }));
-    const action = (await screen.findByText('снять все метки')).closest('li') as HTMLElement;
-    await userEvent.click(within(action).getByRole('button', { name: /Добавить/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить действие' }));
+    await userEvent.type(await screen.findByPlaceholderText('Найти по словам…'), 'снять');
+    await userEvent.click(await screen.findByRole('option', { name: 'снять все метки' }));
     expect(screen.getByLabelText('Название')).toHaveValue('За 1 раб. дн. до срока: снять все метки');
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BOARD}/automation`, expect.objectContaining({
