@@ -1005,9 +1005,6 @@ export interface TaskDepartmentLink {
   kind: 'member' | 'origin';
 }
 
-/** Вкладка списка задач, которую отбирает сервер (`?scope=`). */
-export type TaskListScope = 'mine' | 'department';
-
 export interface TaskTransferBody {
   department_id: number;
   /** Только у задачи без отдела: от какого из своих отделов отправляет глава. */

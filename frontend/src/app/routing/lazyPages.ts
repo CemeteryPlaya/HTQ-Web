@@ -132,7 +132,8 @@ export const lazyPages = {
     () => import('@/pages/conference/ConferenceSessionDetail'),
   ),
 
-  TaskRouter: React.lazy(() => import('@/components/tasks/TaskRouter').then((module) => ({ default: module.TaskRouter }))),
+  // `/tasks/list` — реестр администратора задач, остальным — доска (этап S6).
+  TasksTable: React.lazy(() => import('@/features/tasks/board/TasksTablePage')),
   TaskDetailRouter: React.lazy(() => import('@/components/tasks/TaskDetailRouter').then((module) => ({ default: module.TaskDetailRouter }))),
   // Канбан-доски (этап S1): личная, отдела, проекта — одна страница.
   TasksBoard: React.lazy(() => import('@/features/tasks/board/BoardsPage')),

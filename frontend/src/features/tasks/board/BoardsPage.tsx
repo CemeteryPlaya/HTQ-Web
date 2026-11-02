@@ -195,6 +195,7 @@ function BoardScreen({ boardKey }: { boardKey: BoardKey }) {
           activeFilters={active}
           hiddenColumns={hiddenColumns}
           canAdmin={Boolean(board?.can.admin)}
+          showViews={elevated}
           onOpenFilter={() => setFilterOpen(true)}
           onResetFilter={reset}
           onOpenSettings={() => setSettingsOpen(true)}

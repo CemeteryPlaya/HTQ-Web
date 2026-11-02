@@ -669,9 +669,6 @@
       "computedFromChildren": "Computed from the nested tasks",
       "effectiveStart": "Eff: {{date}}",
       "effectiveDue": "Eff: {{date}}",
-      "empty": "No tasks",
-      "mine": "My tasks",
-      "department": "Department tasks",
       "filters": "Filters",
       "totalCount": "Total: {{count}}"
     },
@@ -2002,7 +1999,8 @@
       "mirroredHint": "Name, status, dates and manager come from the project and are edited under Projects — read-only here.",
       "addProject": "Add a project to tasks",
       "addProjectShort": "Add project",
-      "projectRequired": "Choose a project"
+      "projectRequired": "Choose a project",
+      "openBoard": "Open board"
     },
     "types": {
       "create": "Create type",
@@ -3574,7 +3572,9 @@
         "complete": "Mark complete",
         "completed": "Complete",
         "new": "New task",
-        "quickEdit": "Quick edit"
+        "quickEdit": "Quick edit",
+        "sentTo": "Sent to “{{name}}”",
+        "sent": "Sent to another department"
       },
       "column": {
         "actions": "List actions",
@@ -3682,7 +3682,8 @@
         "on": "Notifications about your tasks on this board are on",
         "turnOff": "Turn off notifications about my tasks on this board",
         "turnOn": "Turn on notifications about my tasks on this board"
-      }
+      },
+      "openOnBoard": "Open on board"
     },
     "card": {
       "add": {
@@ -3931,6 +3932,18 @@
       "tooLong": "An item is at most {{count}} characters",
       "delete": "Delete the template \"{{name}}\"",
       "failed": "Could not save the checklist templates"
+    },
+    "profile": {
+      "title": "My tasks",
+      "openBoard": "Open my board",
+      "empty": "No tasks",
+      "create": "Create a task",
+      "counters": "Tasks by list",
+      "overdue": "Overdue",
+      "new": "New",
+      "newMark": "New:",
+      "upcoming": "Coming up",
+      "noUpcoming": "Nothing coming up"
     }
   },
   "settingsPage": {

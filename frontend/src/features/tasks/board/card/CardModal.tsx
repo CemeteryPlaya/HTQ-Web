@@ -8,7 +8,8 @@
 import { useEffect, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { enUS, ru } from 'date-fns/locale';
-import { CheckCircle2, Circle, Clock, Eye, EyeOff, Flag, Maximize2, Plus, Tag, Users } from 'lucide-react';
+import { CheckCircle2, Circle, Clock, Eye, EyeOff, Flag, Maximize2, Plus, Send, Tag, Users } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -35,6 +36,7 @@ import type { Task, TaskHomeBoard, TaskStatus } from '@/types/tasks';
 import { swatchStyle } from '../boardColors';
 import { dueTone, useColumnTitle } from '../boardUtils';
 import { useMarkSeen } from '../hooks/useBoard';
+import { TransferDialog } from '../TransferDialog';
 import type { BoardColumn } from '../types';
 import { AccessRequestsBlock } from './AccessRequests';
 import { ActivityFeed } from './ActivityFeed';
@@ -45,7 +47,7 @@ import { DatesPopover } from './DatesPopover';
 import type { TemplateRef } from './api';
 import { EditableText } from './EditableText';
 import { FieldsBlock } from './FieldsBlock';
-import { useCard, useCardPeople, useChecklistActions, useUpdateCard } from './hooks';
+import { invalidateCard, useCard, useCardPeople, useChecklistActions, useUpdateCard } from './hooks';
 import { LabelsPopover } from './LabelsPopover';
 import { MembersPopover } from './MembersPopover';
 import { MovePopover } from './MovePopover';
@@ -166,6 +168,8 @@ function CardBody({ task, columns, onMove }: { task: Task } & Pick<CardModalProp
   const update = useUpdateCard(task.id);
   const people = useCardPeople(task.id);
   const checklists = useChecklistActions(task.id);
+  const queryClient = useQueryClient();
+  const [transferOpen, setTransferOpen] = useState(false);
   const full = Boolean(task.can?.full_edit);
   const soft = Boolean(task.can?.soft_edit);
   const column = columns.find((item) => item.status === task.status)
@@ -202,7 +206,18 @@ function CardBody({ task, columns, onMove }: { task: Task } & Pick<CardModalProp
             {watching ? <EyeOff className="mr-1.5 h-4 w-4" /> : <Eye className="mr-1.5 h-4 w-4" />}
             {watching ? t('tasks.card.unwatch', 'Не наблюдать') : t('tasks.card.watch', 'Наблюдать')}
           </Button>
+          {/* «Отправить в отдел» — в окне, а не только на странице задачи
+              (мастер-план §7.1, «Действия»; этап S6): право — `can.transfer`. */}
+          {task.can?.transfer && (
+            <Button variant="ghost" size="sm" className="h-7" onClick={() => setTransferOpen(true)}>
+              <Send className="mr-1.5 h-4 w-4" />{t('tasks.transfer.action', 'Отправить в отдел')}
+            </Button>
+          )}
         </div>
+        {task.can?.transfer && (
+          <TransferDialog task={task} open={transferOpen} onOpenChange={setTransferOpen}
+            onTransferred={() => invalidateCard(queryClient, task.id)} />
+        )}
 
         <div className="flex items-start gap-2">
           {(done || canComplete) && (

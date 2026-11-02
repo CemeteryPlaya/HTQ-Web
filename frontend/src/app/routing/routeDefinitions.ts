@@ -84,10 +84,10 @@ export const protectedRoutes: RouteConfig[] = [
   // shared register (its writes are admin-only on the backend, so leaving it
   // open here would only mean a page full of 403s).
   // Раздел «Задачи» — доски (этап S6a, решения R-01…R-04): `/tasks` ведёт на
-  // последнюю открытую доску, прежний реестр (TaskRouter — таблица) — вид
-  // «Таблица» на `/tasks/list`.
+  // последнюю открытую доску. Вид «Таблица» на `/tasks/list` — реестр
+  // администратора задач; остальных он ведёт на доску (этап S6, F-01).
   { path: '/tasks', component: lazyPages.TasksHome, requiresAuth: true },
-  { path: '/tasks/list', component: lazyPages.TaskRouter, requiresAuth: true },
+  { path: '/tasks/list', component: lazyPages.TasksTable, requiresAuth: true },
   // Канбан-доски: видимость доски решает сервер (404), поэтому гейта модуля
   // на маршруте нет — как у `/tasks`.
   { path: '/tasks/board', component: lazyPages.TasksBoard, requiresAuth: true },

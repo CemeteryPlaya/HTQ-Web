@@ -11,7 +11,8 @@
  * снимается, пока он руководитель (сервер ответит 422 E-PRJ-02), поэтому
  * кнопки «Убрать» у него нет.
  *
- * «Доска задач» — ссылка на доску задач проекта (`/manage/projects?board=`)
+ * «Доска задач» — ссылка на канбан-доску проекта задач (`/tasks/board/project/`,
+ * решение F-04 от 02.11; видимость та же, что у `/manage/projects`)
  * у держателей узла `project.board` (ТД, ОД, АДМ, ПМ — решение 01.10); доски
  * нет — так и написано. Если БЗО компании ведётся в другой (решение 19.10),
  * строки нет вовсе: «Проект» живёт там, и доска к нему — тоже там, а задачи
@@ -157,7 +158,7 @@ export function ProjectCardPage() {
               {board.isLoading ? (
                 <Skeleton className="h-5 w-40" />
               ) : board.data ? (
-                <Link to={`/manage/projects?board=${board.data.id}`} className="text-primary hover:underline">
+                <Link to={`/tasks/board/project/${board.data.id}`} className="text-primary hover:underline">
                   {board.data.name}
                 </Link>
               ) : board.isError ? (

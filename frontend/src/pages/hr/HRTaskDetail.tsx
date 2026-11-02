@@ -19,6 +19,7 @@ import {
 import { toast } from 'sonner';
 import { errorCode, reportApiError } from '@/lib/apiError';
 import { reportTaskError } from '@/features/tasks/errors';
+import { OpenOnBoardButton } from '@/features/tasks/board/OpenOnBoardButton';
 import { TransferDialog } from '@/features/tasks/board/TransferDialog';
 import { DateInput } from '@/components/ui/date-input';
 import { DATES_OUT_OF_ORDER, datesOutOfOrder } from '@/lib/validation';
@@ -211,10 +212,13 @@ const HRTaskDetail: React.FC = () => {
 
   return (
     <TasksLayout title={task.key} subtitle={task.summary}>
-      {/* Back link */}
-      <Button variant="ghost" size="sm" onClick={() => navigate('/tasks')} className="mb-2">
-        <ArrowLeft className="h-4 w-4 mr-1" /> {t('tasks.pages.detail.backToList')}
-      </Button>
+      {/* Back link и переход на доску (этап S6, F-02) */}
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={() => navigate('/tasks')}>
+          <ArrowLeft className="h-4 w-4 mr-1" /> {t('tasks.pages.detail.backToList')}
+        </Button>
+        <OpenOnBoardButton task={task} />
+      </div>
 
       {/* Split layout */}
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">

@@ -4,7 +4,7 @@
  * Отрисовка без перетаскивания — `Draggable` обёртывает её в колонке.
  */
 import { memo } from 'react';
-import { CheckCircle2, Circle, Pencil } from 'lucide-react';
+import { CheckCircle2, Circle, Pencil, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { UserAvatar } from '@/components/ui/UserAvatar';
@@ -86,6 +86,19 @@ export const BoardCard = memo(function BoardCard({
       </button>
 
       <CardBadges card={card} />
+
+      {/* Отдел-отправитель видит ход задачи, ушедшей в чужой отдел (связь
+          `origin`, мастер-план §5.3): пометка, куда отправлена. */}
+      {card.relation === 'sent' && (
+        <p className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+          <Send className="h-3 w-3 shrink-0" />
+          <span className="truncate">
+            {card.department?.name
+              ? t('tasks.board.card.sentTo', 'Отправлено в «{{name}}»', { name: card.department.name })
+              : t('tasks.board.card.sent', 'Отправлено в другой отдел')}
+          </span>
+        </p>
+      )}
 
       {card.members.length > 0 && (
         <div className="mt-1.5 flex justify-end -space-x-1.5">

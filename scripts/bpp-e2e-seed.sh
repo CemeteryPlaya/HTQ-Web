@@ -57,8 +57,13 @@ echo "== 1b. Короткий адрес пилота =="
 # базе, где компании заводились старой командой, псевдоним уже стоит ('group').
 # Приводим к одному виду: пилот живёт на http://group.localhost:3000 везде.
 docker compose -f "$COMPOSE_FILE" exec -T "$SERVICE" python manage.py shell <<PY
+from django.db.models import Q
 from apps.companies.models import Company
-n = Company.objects.filter(slug="${COMPANY}", subdomain__in=["", None]).update(subdomain="${E2E_HOST_LABEL:-group}")
+# Пустой псевдоним бывает и NULL, и "": `__in=["", None]` NULL не ловит (в SQL
+# `IN (NULL)` не совпадает ни с чем), поэтому — явное `isnull`.
+n = (Company.objects.filter(slug="${COMPANY}")
+     .filter(Q(subdomain__isnull=True) | Q(subdomain=""))
+     .update(subdomain="${E2E_HOST_LABEL:-group}"))
 print("псевдоним выставлен" if n else "псевдоним уже есть")
 PY
 
