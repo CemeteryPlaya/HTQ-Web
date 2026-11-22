@@ -183,8 +183,11 @@ test.describe("портал поставщика", () => {
       await b.getByRole("button", { name: "Подтвердить" }).click();
       await expect(b.getByRole("heading", { name: /Тендер ТН-/ })).toBeVisible();
 
-      // Прежнее устройство больше не пускается.
+      // Прежнее устройство отвязано: промежуточная карточка снова предлагает
+      // открыть предложение (`bound: false`), а привязка — отказ и перенос кодом.
       await a.reload();
+      await a.getByRole("button", { name: "Открыть предложение" }).click();
+      await expect(a.getByRole("heading", { name: "Ссылка открыта на другом устройстве" })).toBeVisible();
       await expect(a.getByRole("button", { name: "Получить код по e-mail" })).toBeVisible();
     } finally {
       await phone.close();
