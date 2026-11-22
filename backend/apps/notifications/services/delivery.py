@@ -8,10 +8,13 @@ Celery повторит с паузой; после ``MAX_ATTEMPTS`` — ``faile
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import httpx
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.notifications.models import Delivery, DeliveryState, TelegramLink
@@ -19,6 +22,22 @@ from apps.users import interface as users
 from htqweb.fallback import fallback
 
 MAX_ATTEMPTS = 5
+
+# Повторная постановка застрявших доставок (``redeliver_pending``). Своего
+# времени у ``Delivery`` нет — возраст считается от уведомления: строка
+# доставки заводится в той же транзакции.
+#: Ни одной попытки дольше этого — в очередь не попала (сбой брокера в хуке
+#: коммита, H-01). Меньше — хук коммита ещё может быть в пути.
+REQUEUE_AFTER = timedelta(minutes=5)
+#: Попытки были, но строка всё ещё ``pending`` — значит, она в цепочке
+#: повторов Celery (паузы 60…300 с, в сумме ~10 мин). Старше этого цепочка
+#: заведомо оборвалась (брокер упал на ``self.retry``) — подбираем.
+RETRY_CHAIN_DEAD_AFTER = timedelta(minutes=30)
+#: Старше — не досылаем: письмо о событии позавчерашнего дня уже шум.
+MAX_AGE = timedelta(days=2)
+#: Строк за один проход (раз в 5 минут) — после долгого простоя брокера
+#: очередь не захлёбывается одним проходом.
+REDELIVER_BATCH = 200
 
 
 class RetryLater(Exception):
@@ -100,3 +119,31 @@ def deliver(delivery_id: int) -> None:
             item.save(update_fields=["attempts", "state", "sent_at"])
     if retry is not None:
         raise RetryLater(str(retry)) from retry
+
+
+def redeliver_pending(*, limit: int = REDELIVER_BATCH) -> int:
+    """Поставить в очередь застрявшие ``pending``-доставки; число поставленных.
+
+    Двойной отправки нет: ``deliver`` берёт строку под блокировкой и выходит,
+    если она уже не ``pending``, — даже если строка всё-таки была в очереди.
+    Брокер снова недоступен — ``fallback`` и выход: строки остаются
+    ``pending``, их подберёт следующий проход.
+    """
+    from apps.notifications.tasks import deliver
+
+    now = timezone.now()
+    ids = list(Delivery.objects.filter(
+        state=DeliveryState.PENDING, notification__created_at__gte=now - MAX_AGE,
+    ).filter(
+        Q(attempts=0, notification__created_at__lt=now - REQUEUE_AFTER)
+        | Q(attempts__gt=0, notification__created_at__lt=now - RETRY_CHAIN_DEAD_AFTER),
+    ).order_by("notification__created_at", "pk").values_list("pk", flat=True)[:limit])
+    for done, delivery_id in enumerate(ids):
+        try:
+            deliver.delay(delivery_id)
+        except Exception as exc:
+            fallback("notifications.delivery.redeliver_failed", None,
+                     reason="застрявшие доставки не поставлены в очередь", exc=exc,
+                     left=len(ids) - done)
+            return done
+    return len(ids)
