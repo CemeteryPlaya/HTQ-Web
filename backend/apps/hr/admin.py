@@ -13,6 +13,7 @@ from htqweb.admin_gate import ServiceGatedAdminMixin
 from .models import (
     ActingAssignment,
     Application,
+    ApplicationEvent,
     AuditLog,
     CalendarDay,
     Department,
@@ -144,21 +145,50 @@ class AuditLogAdmin(ServiceGatedAdminMixin, admin.ModelAdmin):
 
 @admin.register(Vacancy)
 class VacancyAdmin(ServiceGatedAdminMixin, admin.ModelAdmin):
-    list_display = ("id", "title", "department", "position", "status",
-                    "opened_at", "closed_at")
-    list_filter = ("status", "department")
+    list_display = ("id", "title", "department", "position", "headcount", "status",
+                    "close_reason", "task_id", "opened_at", "closed_at")
+    list_filter = ("status", "close_reason", "department")
     search_fields = ("title",)
-    readonly_fields = ("created_at", "updated_at")
+    # Задача заявки и автор — связь с apps.tasks; меняются только через
+    # рекрутинг, иначе вакансия и задача разойдутся.
+    readonly_fields = ("created_at", "updated_at", "task_id", "requested_by")
     autocomplete_fields = ("department", "position", "assigned_recruiter")
+
+
+class ApplicationEventInline(admin.TabularInline):
+    model = ApplicationEvent
+    extra = 0
+    can_delete = False
+    fields = ("created_at", "kind", "from_status", "to_status", "comment", "actor_id")
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Application)
 class ApplicationAdmin(ServiceGatedAdminMixin, admin.ModelAdmin):
-    list_display = ("id", "candidate_name", "candidate_email", "vacancy", "status", "applied_at")
-    list_filter = ("status",)
-    search_fields = ("candidate_name", "candidate_email")
-    readonly_fields = ("created_at", "updated_at")
-    autocomplete_fields = ("vacancy",)
+    list_display = ("id", "candidate_name", "candidate_phone", "candidate_email", "vacancy",
+                    "status", "applied_at")
+    list_filter = ("status", "source")
+    search_fields = ("candidate_name", "candidate_email", "candidate_phone")
+    readonly_fields = ("created_at", "updated_at", "interview_task_id", "onboarding_task_id")
+    autocomplete_fields = ("vacancy", "employee")
+    inlines = (ApplicationEventInline,)
+
+
+@admin.register(ApplicationEvent)
+class ApplicationEventAdmin(ServiceGatedAdminMixin, admin.ModelAdmin):
+    list_display = ("id", "application", "kind", "from_status", "to_status", "created_at")
+    list_filter = ("kind",)
+    readonly_fields = ("application", "kind", "from_status", "to_status", "comment",
+                       "actor_id", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(TimeEntry)

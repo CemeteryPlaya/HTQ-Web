@@ -207,7 +207,10 @@ def test_create_task_notifies_the_crew():
     post_json(Client(), f"{BASE}/tasks/",
               {"summary": "N", "assignee_id": 11}, **auth())
     note = Notification.objects.get(recipient_id=11)
-    assert note.title.startswith("Вам назначена задача ")
+    # Заголовок — готовая фраза для колокольчика, код события — в ссылке
+    # (канбан S2, ``services/task_notify.py``).
+    assert note.title.startswith("Вас назначили основным исполнителем:")
+    assert "event=assignee_added" in note.url
     assert note.target_type == "task"
 
 
@@ -330,26 +333,27 @@ def test_update_writes_activity_log_entries():
 
 
 @pytest.mark.django_db
-def test_status_changes_are_in_the_activity_log():
-    """A status change writes one ``status`` activity row.
+def test_status_changes_are_logged():
+    """Смена статуса пишется в журнал задачи (канбан-доски, мастер-план §6.4).
 
-    Until 27.10 it wrote none: ``update_task`` popped ``status`` for the FSM
-    transition before the tracked-fields loop (a defect inherited from the
-    FastAPI original and pinned here as a product question). Decided with the
-    kanban boards (спека этапа 2, S2-06): ``PATCH status`` and the board
-    ``move`` share ``task_service.change_status``, which logs the transition —
-    the stage 3 activity feed relies on it.
+    Раньше здесь был закреплён унаследованный от FastAPI пропуск:
+    ``update_task`` вынимал ``status`` до цикла ``TRACKED_FIELDS``, и в
+    истории задачи переходов не было. Решение снято вместе с досками: лента
+    карточки показывает перенос между колонками как ключевое событие (в Trello —
+    «переместил карточку из списка в список»), а ``claim`` и перенос в отдел
+    пишут ``status`` и раньше.
     """
     task = _mk_task(status=Status.TODO)
     patch_json(Client(), f"{BASE}/tasks/{task.id}/",
                {"status": "in_progress"}, **auth())
-    assert list(task.activities.values_list("field_name", flat=True)) == ["status"]
+    entry = task.activities.get(field_name="status")
+    assert (entry.old_value, entry.new_value) == ("todo", "in_progress")
+    assert entry.actor_id == USER
 
-    # …while any other tracked field is logged normally.
+    # Прочие отслеживаемые поля — как и раньше.
     patch_json(Client(), f"{BASE}/tasks/{task.id}/",
                {"summary": "renamed"}, **auth())
-    assert sorted(task.activities.values_list("field_name", flat=True)) == [
-        "status", "summary"]
+    assert sorted(task.activities.values_list("field_name", flat=True)) == ["status", "summary"]
 
 
 @pytest.mark.django_db

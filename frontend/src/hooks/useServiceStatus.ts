@@ -49,7 +49,7 @@ interface ServiceStatusResponse {
 }
 
 export function useServiceStatus() {
-  const { data } = useQuery<ServiceStatusResponse>({
+  const { data, isPending } = useQuery<ServiceStatusResponse>({
     queryKey: ['service-status'],
     queryFn: async () => {
       const res = await api.get<ServiceStatusResponse>(apiPath('core', 'services/'));
@@ -69,5 +69,9 @@ export function useServiceStatus() {
 
   const isDisabled = (name: string): boolean => statuses[name] === false;
 
-  return { statuses, isDisabled };
+  // Ответ реестра пришёл (или запрос упал). Блок, которому 503 открыл бы
+  // окно «сервис выключен» не к месту (профиль), ждёт этого до запроса.
+  const loaded = !isPending;
+
+  return { statuses, isDisabled, loaded };
 }

@@ -29,6 +29,8 @@ export interface Employee {
   department?: { id: number; name: string } | number | null;
   department_name?: string;
   phone?: string;
+  /** Табельный номер (личное дело, этап 3); NULL — не задан. */
+  personnel_number?: string | null;
   // EmployeeOut: ``hire_date`` / ``termination_date``. Older endpoints used
   // ``date_hired``/``date_dismissed`` — accept either.
   hire_date?: string | null;

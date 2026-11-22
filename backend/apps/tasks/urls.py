@@ -273,4 +273,15 @@ urlpatterns = [
     # ── holding — сводка по группе (блок H) ──────────────────────────────────
     path("holding/projects", views.holding_projects),
     path("holding/projects/", views.holding_projects),
+
+    # ── канбан-доски (мастер-план §6.1–6.2) ──────────────────────────────────
+    path("", include("apps.tasks.urls_boards")),
+    # ── чек-листы (§6.3) ─────────────────────────────────────────────────────
+    path("", include("apps.tasks.urls_checklists")),
+    # ── запросы доступа (§6.2, K-31, K-32) ───────────────────────────────────
+    path("", include("apps.tasks.urls_access")),
+    # ── свои поля досок (K-35, этап S3) ──────────────────────────────────────
+    path("", include("apps.tasks.urls_fields")),
+    # ── автоматизация досок (K-36…K-40, этап S4) ─────────────────────────────
+    path("", include("apps.tasks.urls_automation")),
 ]

@@ -33,6 +33,9 @@ export const API_ENDPOINTS = {
   bpp: 'bpp/v1',
   // Тендерный модуль закупок (docs/plans/2026-10-06-tender-master-plan.md).
   tender: 'tender/v1',
+  // «Начисления» — кадровые документы с деньгами в бухгалтерию
+  // (docs/plans/2026-11-20-hr-docs-accounting-plan.md, этап B).
+  payroll: 'payroll/v1',
   // Django "core" app (Phase 0) — service on/off registry (Task 0.5/0.7).
   // Not fronted by nginx yet; see hooks/useServiceStatus.ts for the
   // graceful-degradation contract while the Django backend isn't in traffic.

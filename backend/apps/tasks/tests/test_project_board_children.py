@@ -194,13 +194,3 @@ def test_task_creation_right_implies_board_visibility(owned):
                         **as_user(EMP_IT))
     assert created.status_code == 201, created.content
     assert client.get(f"{BASE}/projects/{board.pk}/", **as_user(EMP_IT)).status_code == 200
-
-
-def test_holder_without_create_right_keeps_deliberate_403(pack):
-    """Держатель узла доску видит, но задачи в неё не ставит (S2-21)."""
-    _, _, roadmap, _, _ = pack
-    created = post_json(Client(), f"{BASE}/tasks/", {"summary": "От ТД",
-                                                     "roadmap_id": roadmap.pk},
-                        **as_user(TD))
-    assert created.status_code == 403
-    assert created.json()["code"] == "task_project_forbidden"

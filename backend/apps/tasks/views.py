@@ -58,6 +58,8 @@ from .services import task_response
 from .services import task_scope
 from .services import task_service
 from .services import transfer
+from .services import type_handlers
+from .services.automation.events import records_blocks
 
 
 def _no_content() -> HttpResponse:
@@ -207,7 +209,10 @@ def label_detail(request, label_id: int):
 
 @api_view(methods=("GET",), module="tasks", level="read")
 def _list_task_types(request):
-    return [schemas.TaskTypeResponse.model_validate(row)
+    # ``managed``/``creatable``/``hint`` — от хозяина типа (type_handlers):
+    # окно «Создать задачу» прячет типы, которые ставит только система.
+    return [schemas.TaskTypeResponse.model_validate(row).model_copy(
+                update=type_handlers.describe(row.slug))
             for row in ref_svc.list_task_types()]
 
 
@@ -461,6 +466,10 @@ def _list_tasks(request):
 
 @api_view(methods=("POST",), body=schemas.TaskCreate, status=201, module="tasks", level="write")
 def _create_task(request, data: schemas.TaskCreate):
+    # Быстрое добавление на доске (канбан §6.2): доска проверяется ДО создания
+    # — на невидимую доску задачу не положить (404).
+    board = (board_service.resolve(request, data.board.kind, data.board.id)
+             if data.board is not None else None)
     # ``create_task`` raises ValueError for a site that does not belong to
     # the task's project. Unlike _update_task this view had no except arm at
     # all, so any ValueError from the service reached the client as a 500.
@@ -476,6 +485,8 @@ def _create_task(request, data: schemas.TaskCreate):
                                             scope=task_scope.for_request(request))
     except ValueError as exc:
         return json_error(str(exc), 400)
+    if board is not None and board_service.board_tasks(board).filter(pk=task.id).exists():
+        board_service.place_new(board, task)
     # Re-read through the visibility-aware loader so the response is built
     # from the same fully-prefetched shape every other endpoint returns.
     return task_response.build_detail(
@@ -512,6 +523,7 @@ def _get_task(request, task_id: int):
 
 
 @api_view(methods=("PATCH",), body=schemas.TaskUpdate, module="tasks", level="write")
+@records_blocks
 def _update_task(request, task_id: int, data: schemas.TaskUpdate):
     task = task_service.load_for_action(task_id, request)
     # Status/progress alone need only the soft-edit role; touching anything
@@ -539,7 +551,7 @@ def _update_task(request, task_id: int, data: schemas.TaskUpdate):
 def _delete_task(request, task_id: int):
     task = task_service.load_for_action(task_id, request)
     task_service.require_full_edit(task, request)
-    task_service.delete_task(task_id)
+    task_service.delete_task(task_id, actor_id=request.token.user_id)
     return _no_content()
 
 

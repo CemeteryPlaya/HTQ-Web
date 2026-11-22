@@ -131,6 +131,7 @@ export const Header = () => {
     hasMail: permissions.atLeast('mail', 'read'),
     hasBpp: permissions.atLeast('bpp', 'read'),
     hasTender: permissions.atLeast('tender', 'read'),
+    hasPayroll: permissions.atLeast('payroll', 'read'),
     contractsFrozen,
   });
 

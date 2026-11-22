@@ -193,6 +193,79 @@ Spec: [docs/plans/2026-11-22-cohesion-review-report.md](docs/plans/2026-11-22-co
 | C1.16 | Сиды стенда: держатели `tasks:admin`, `bpp-adm`, `access:admin`, `services-admin`; `bpp_assign_roles` предупреждает без `bpp-adm` (M-42, M-15 часть) | повтор сида идемпотентен | - | cc:完了 [bc45bc3c] |
 | C1.17 | Мелочи: `department_name` у должностей (M-33), русская 404, `task_transition_invalid`, прочее из §7 | по месту | - | cc:完了 [fd8e66c7, bc45bc3c] |
 
+## Phase K2: канбан-доски в стиле Trello с автоматизацией (ветка `ruslan`, с 22.10)
+
+План: [docs/plans/2026-10-22-kanban-trello-automation-plan.md](docs/plans/2026-10-22-kanban-trello-automation-plan.md) (решения K-34…K-40, этапы S1–S6) поверх [мастер-плана канбана](docs/plans/2026-10-21-kanban-boards-master-plan.md) (K-01…K-33); весь оставшийся канбан — Руслан, Санжар его не трогает (решение пользователя 22.10). Этап S1 — [план и итог](docs/plans/2026-10-22-kanban-s1-boards-plan.md) (`08837efd`, живая проверка 23.10). Этап S2 — [план и итог](docs/plans/2026-10-23-kanban-s2-card-plan.md) (`18933e00`, живая проверка 23.10). Разбор автоматизации Trello «Задачи HTQ» (правила, кнопки, команды, каскады; решения пользователя 26.10: цепочки правил как в Trello, «Рекомендации», этапы по очереди с коммитом после каждого) — [docs/plans/2026-10-26-kanban-automation-trello-study.md](docs/plans/2026-10-26-kanban-automation-trello-study.md). Этап S3 — [план и итог](docs/plans/2026-10-26-kanban-s3-fields-plan.md) (`8ebd9fd4`, живая проверка 26.10). Этап S4 — [план и итог](docs/plans/2026-10-26-kanban-s4-automation-plan.md) (`2f8ea1d4`, живая проверка 27–28.10). Этап S4b — [спецификация логики автоматизаций](docs/plans/2026-10-28-kanban-automation-logic.md) (решения L-01…L-10 от 28.10) и доводка движка по ней (`fbdbc388`). Этап S6 разделён (решения пользователя 29.10): S6a — переключение раздела «Задачи» на доски до S5, [план и итог](docs/plans/2026-10-29-kanban-s6a-switch-plan.md); уборка старого — S6. Коммиты и пуш — только по команде пользователя.
+
+| Task | 内容 | DoD | Depends | Status |
+|------|------|-----|---------|--------|
+| S1.1 | `BoardCardRank`, `TaskAssignee.seen_at` (`tasks/0028`, `0029`) | `makemigrations --check` чисто | K1.7 | cc:完了 [08837efd] |
+| S1.2 | Дробные ранги `services/board_rank.py` | `test_board_rank.py` зелёный | - | cc:完了 [08837efd] |
+| S1.3 | Колонки доски K-34: `BoardSettings` (`tasks/0030`), схемы | `test_boards_api.py` зелёный | S1.1 | cc:完了 [08837efd] |
+| S1.4 | Администратор доски K-39, узел `tasks.boards.admin` (`access/0029`) | `test_tasks_boards_admin_node.py`, `test_gate.py` зелёные | - | cc:完了 [08837efd] |
+| S1.5 | Доски, фильтры, колонки, карточки (`board_service`, `views_boards`, `urls_boards`) | `test_boards_api.py` зелёный | S1.3, S1.4 | cc:完了 [08837efd] |
+| S1.6 | Перенос `move`, быстрое добавление, место при переносе в отдел, `seen` | `test_board_move.py`, `test_transfer.py`, `test_claim.py` зелёные | S1.5 | cc:完了 [08837efd] |
+| S1.7 | Смена статуса в журнале задачи, `seen_at` новых исполнителей | `test_tasks_api.py` зелёный | S1.1 | cc:完了 [08837efd] |
+| S1.8 | Фронт доски `features/tasks/board/**`, маршруты `/tasks/board*`, токены `--board-*`, переводы | vitest доски, `uxContract`, `translationKeys` зелёные; `tsc` — 148; eslint чисто | S1.5, S1.6 | cc:完了 [08837efd] |
+| S1.9 | Сторож копии `TRANSITIONS` на фронте | `test_transitions_mirror.py` зелёный | S1.8 | cc:完了 [08837efd] |
+| S1.10 | Хвосты слияния: `HRTaskDetail` (тост мимо `reportApiError`), `TransferDialog` (пустой список) | `uxContract.test.ts` зелёный | - | cc:完了 [08837efd] |
+| S1.11 | `API.md`, `STRUCTURE.md` §4.2, Trello-план, план S1, мастер-план (§1, §3.8) | — | S1.1–S1.10 | cc:完了 [08837efd] |
+| S1.12 | Живая проверка на стенде: `migrate_shared` + `migrate_companies` после дампа, доска отдела и личная в браузере; исправлено найденное (вложенная прокрутка ломала перенос, затемнение колонок, приоритет на карточке, меню цвета) | сценарии плана S1 пройдены, `BoardColumn.test.tsx` зелёный | S1.11, «да» пользователя | cc:完了 [40563f48] |
+| S2.1 | Чек-листы `tasks/0031`: сервис, ручки, журнал, `checklists` в карточке, счётчики на доске | `test_checklists.py` зелёный | S1 | cc:完了 [18933e00] |
+| S2.2 | Лента `GET tasks/<id>/feed` (две таблицы по курсору, имена) | `test_feed.py` зелёный | S1 | cc:完了 [18933e00] |
+| S2.3 | Уведомления участникам `task_notify`, выключатель доски `tasks/0032`, ручки `boards/*/notifications` | `test_task_notify.py` зелёный | S1 | cc:完了 [18933e00] |
+| S2.4 | Запросы доступа `tasks/0033`: запрос, решение, отзыв, входящие, история отдела, флаги карточки; поиск людей компании `GET people` | `test_access_requests.py`, `test_people.py` зелёные | S2.3 | cc:完了 [18933e00] |
+| S2.5 | Фронт: окно карточки `?card`, всплывающие окна, чек-листы, лента, запросы, панель «Запросы», колокольчик доски, быстрая правка с метками/участниками/датами, ссылки колокольчика на окно | vitest `features/tasks` зелёный, `tsc` — 148, eslint чисто | S2.1–S2.4 | cc:完了 [18933e00] |
+| S2.6 | `API.md`, `STRUCTURE.md`, `CLAUDE.md`, план S2 | — | S2.5 | cc:完了 [18933e00] |
+| S2.7 | Живая проверка на стенде: дамп, `migrate_companies` (`tasks/0031`–`0033`), окно карточки в браузере; исправлено найденное (Esc во всплывающем окне закрывал карточку — одна копия слоя Radix, `react-dialog` 1.1.14; серые кнопки окна; «Запросить доступ» при полной правке — 409 `task_access_unneeded`; уведомление администраторам задач, когда решающих нет; имя запросившего в ленте; даты словами; фокус после новой метки) | сценарии плана S2 пройдены; `RadixLayerStack.test.tsx`, `LabelsPopover.test.tsx`, `test_access_requests.py` зелёные | S2.6, «да» пользователя | cc:完了 [c6a63d1b] |
+| S2.8 | Старая страница «Задачи» (`HRTasks`, `EmployeeTasks`) открывает карточку тем же окном (`?card=<id>`): клик по карточке канбана и строке таблицы; ссылка «Открыть страницей» в окне; правка в окне перечитывает старые списки (просьба пользователя 23.10) | `KanbanBoard.test.tsx`, `HRTasks.test.tsx`, `EmployeeTasks.test.tsx`, `CardModal.test.tsx` зелёные; проверено на стенде | S2.7 | cc:完了 [e210008a] |
+| S3.1 | `BoardField`, `TaskFieldValue`, `BoardSettings.checklist_templates` (`tasks/0034`) | `makemigrations --check` чисто | S2 | cc:完了 |
+| S3.2 | Сервис полей `services/board_fields.py`: домашние доски, варианты, значения с проверкой типа, журнал `field:<id>`; порядок по рангам — общий `services/ranked.py` | `test_board_fields.py` зелёный | S3.1 | cc:完了 |
+| S3.3 | Ручки `views_fields`/`urls_fields`; шаблоны в настройках доски (PUT заменяет присланное, `null` не трогает); чек-лист по шаблону | `test_board_fields.py`, `test_checklists.py`, `test_gate.py` зелёные | S3.2 | cc:完了 |
+| S3.4 | Значки полей на карточке доски, `home_boards` в карточке задачи, `board_field` в ленте, контракт карточки | `test_board_fields.py`, `test_feed.py`, `test_contract_parity.py` зелёные; заодно `test_detail_can.py` знает флаги запросов доступа S2 | S3.3 | cc:完了 |
+| S3.5 | Фронт: вкладки «Поля» и «Шаблоны чек-листов» настроек доски, блок «Поля доски» в окне карточки, значки на карточке, «Скопировать пункты из…», строки ленты, переводы | `CardFields.test.tsx`, `FieldsTab.test.tsx`, `BoardCard.test.tsx` зелёные; `tsc` — 148; eslint чисто | S3.4 | cc:完了 |
+| S3.6 | `API.md`, `STRUCTURE.md`, `CLAUDE.md`, план S3; живая проверка на стенде (дамп, `migrate_companies` — `tasks/0034`); исправлено найденное (ошибка формы — после попытки сохранить, фокус в новый вариант, срок и начало в ленте словами) | сценарии плана S3 пройдены | S3.5 | cc:完了 [8ebd9fd4] |
+| S4.1 | `AutomationRule`, `AutomationRun`, `AutomationDueMark`, `TaskActivity.via_rule_id` (`tasks/0035`) | `makemigrations --check` чисто | S3 | cc:完了 |
+| S4.2 | Каталог: схемы триггеров, условий, действий, проверка ссылок этой доски, описание для конструктора | `test_automation_catalog.py` зелёный | S4.1 | cc:完了 |
+| S4.3 | Контекст цепочки, события из сервисов задач, запрет ручного переноса | `test_automation_engine.py` зелёный | S4.2 | cc:完了 |
+| S4.4 | Движок и 38 действий: точки сохранения, пределы, журнал запусков | `test_automation_engine.py`, `test_automation_actions.py` зелёные | S4.3 | cc:完了 |
+| S4.5 | Кнопки; команды по сроку и расписанию, уборка журнала — Celery (`tasks/0036`, реестр периодики) | `test_automation_scheduled.py`, `test_periodic_tasks.py` зелёные | S4.4 | cc:完了 |
+| S4.6 | Ручки автоматизации, кнопки в карточке задачи, подпись «через автоматизацию» в ленте | `test_automation_api.py`, `test_gate.py`, `CardFields.test.tsx` зелёные | S4.5 | cc:完了 |
+| S4.7 | Шаблон «Процесс задач HTQ», команда `tasks_apply_board_preset`, сквозной тест процесса из Trello | `test_automation_preset.py` зелёный | S4.6 | cc:完了 |
+| S4.8 | `API.md`, `STRUCTURE.md`, `CLAUDE.md`, план S4; живая проверка на стенде (дамп, `migrate_companies` — `tasks/0035`, `0036`; шаблон на доске отдела 2); исправлено найденное (окно карточки перечитывает задачу после пункта, поля и комментария; зачинщику цепочки — без уведомлений о правках автоматизации) | сценарии плана S4 пройдены | S4.7 | cc:完了 |
+| S4b.1 | Спецификация логики автоматизаций (L-01…L-10, решения 28.10) | `docs/plans/2026-10-28-kanban-automation-logic.md` | S4 | cc:完了 |
+| S4b.2 | `tasks/0037`: `broken_reason`, `activated_at`, `TaskComment.via_rule_id`, скрытые рекомендации, статус `skipped` | `makemigrations --check` чисто | S4b.1 | cc:完了 |
+| S4b.3 | События и область: домашние задачи для всех видов, `card_arrived`, события перевода, смены отдела, одобрения доступа, руководителя при создании | `test_automation_engine.py` зелёный | S4b.2 | cc:完了 |
+| S4b.4 | Движок: изоляция проверки триггера, предел после условий, `no_match` раз за цепочку, 10 новых задач, место правила сильнее перетаскивания, «Взять в работу» без запретов | `test_automation_engine.py` зелёный | S4b.3 | cc:完了 |
+| S4b.5 | Кнопки (`available`, ошибка запуска, кнопка доски — свои карточки), команды по сроку и расписания (09:00, догон, захват, рабочие дни, `skipped`) | `test_automation_actions.py`, `test_automation_scheduled.py` зелёные | S4b.4 | cc:完了 |
+| S4b.6 | Ссылки на удалённое (`refs.py`), проверка при сохранении, каталог для конструктора, шаблон HTQ с защитой (27 автоматизаций), `dry_run` | `test_automation_refs.py`, `test_automation_catalog.py`, `test_automation_preset.py` зелёные | S4b.5 | cc:完了 |
+| S4b.7 | «Рекомендации» (личные), фронт: окно переноса без скрытых колонок, отмена отдельной строкой, правило у комментария в ленте, старые страницы на 409 | `test_automation_suggestions.py`, `MovePopover.test.tsx` зелёные; `tsc` — 148 | S4b.6 | cc:完了 |
+| S4b.8 | Документы, живая проверка на стенде (дамп, `tasks/0037`, шаблон HTQ заново), коммит | сценарии спецификации пройдены | S4b.7 | cc:完了 |
+| S6a.1 | `/tasks` — последняя открытая доска (`TasksHome`, `boardRoutes.rememberBoard`/`lastBoardUrl`, в первый раз — личная, `?card=` переносится), таблица — `/tasks/list` (R-01, R-03) | `TasksHome.test.tsx` зелёный | S4b | cc:完了 |
+| S6a.2 | Доска внутри раздела: `TasksLayout wide` (меню разделов слева, доска по высоте окна), пункт «Задачи» активен на досках и в таблице, переключатель «Доска \| Таблица» (`TasksViewToggle`) (R-02, R-04) | `BoardsPage.test.tsx`, `TasksHome.test.tsx` зелёные | S6a.1 | cc:完了 |
+| S6a.3 | `HRTasks`/`EmployeeTasks` — только таблица, `KanbanBoard` и `rebuildTaskList` удалены; «Показать задачи объекта» — `/tasks/list?site_id=` с фильтром | `HRTasks.test.tsx`, `EmployeeTasks.test.tsx` зелёные; `tsc` — 148; сборка | S6a.2 | cc:完了 |
+| S6a.4 | Документы, живая проверка на стенде, коммит | сценарии плана S6a пройдены | S6a.3 | cc:完了 |
+| S5a.1 | Страница автоматизации доски (U-01): `/tasks/board/{department\|project}/:id/automation/:section?`, кнопка «Автоматизация» в шапке доски, клиент `automation/api.ts` ([план S5](docs/plans/2026-11-02-kanban-s5-automation-ui-plan.md)) | `AutomationPage.test.tsx` зелёный | S6a | cc:完了 |
+| S5a.2 | Фразы каталога (`automation/phrases.ts`, `Phrase.tsx`, ru/en) — текстом в списке и полями выбора в конструкторе; сторож-зеркало `test_automation_phrases_mirror.py` | сторож и `phrases.test.ts` зелёные | S5a.1 | cc:完了 |
+| S5a.3 | Разделы «Правила», «Кнопки на карточке», «Кнопки на доске»: список (вкл., изменить, копировать, удалить, порядок, «сломана»), только чтение для не-администратора (U-03) | `AutomationList.test.tsx` зелёный | S5a.2 | cc:完了 |
+| S5a.4 | Конструктор «триггер → условия → действия → название» с вкладками групп, как в Trello; ошибки 422 по шагам | `AutomationBuilder.test.tsx` зелёный | S5a.3 | cc:完了 |
+| S5a.5 | Кнопки в окне карточки (`CardButtonsBlock`, `available`/`reason`) и в шапке доски (`BoardButtonsBar`) | тесты блоков зелёные; `tsc` — 148; eslint — 0; сборка | S5a.4 | cc:完了 |
+| S5a.6 | Документы, живая проверка на стенде с дампом, коммит | сценарии плана S5 пройдены | S5a.5 | cc:完了 |
+| S4c.1 | Каталог: «уведомить по роли», «застряла N дней», «кем сделано — роль», приоритет, полное «создать задачу», подзадачи, удаление чек-листов, даты (решения E-01…E-03 от 02.11, [план S4c](docs/plans/2026-11-02-kanban-s4c-catalog-extension-plan.md), спецификация §17) | `test_automation_catalog.py` зелёный | S5a | cc:完了 |
+| S4c.2 | Движок и сервисы: события `priority_changed`, `subtasks_completed`, новые условия и действия, `checklist_service.remove_checklist` | `test_automation_engine.py`, `test_automation_actions.py` зелёные | S4c.1 | cc:完了 |
+| S4c.3 | Шаблон HTQ: напоминание до срока, эскалация просрочки, «сдана — проверьте», зависшие в «В ожидании» — 31 автоматизация | `test_automation_preset.py`, `test_automation_scheduled.py` зелёные | S4c.2 | cc:完了 |
+| S4c.4 | Фронт: фразы новых типов, места `multiChoice`/`labels`/приоритет, `prefix`, словари | `phrases.test.ts`, сторож-зеркало зелёные; `tsc` — 148; eslint — 0; сборка | S4c.3 | cc:完了 |
+| S4c.5 | Документы, регрессия, живая проверка на стенде с дампом, коммит | сценарии плана S4c пройдены | S4c.4 | cc:完了 |
+| S5b | «По сроку», «По расписанию» (конструктор команд), «Журнал» (`AutomationLog`), «Рекомендации» (`AutomationSuggestions`), «Шаблон процесса HTQ» с пробным прогоном (`PresetDialog`), `?automation=1` → страница автоматизации (U-02) | `AutomationSections.test.tsx` зелёный; `tsc` — 148; eslint — 0; сборка; живая проверка по плану S5 | S5a | cc:完了 |
+| S5c | Проще и удобнее (U-04…U-06 от 02.11): «Готовые сценарии» (`recipes.ts`, `RecipeGallery`, `?recipe=`, «Уже есть на доске»), шаг поиском в один клик (`StepPicker`, пустые места подсвечены), живая фраза над конструктором, направление сортировки словами (`labelBy`) | `AutomationRecipes.test.tsx`, `phrases.test.ts` зелёные; `tsc` — 148; eslint — 0; сборка; 15 сценариев сохранены на стенде | S5b | cc:完了 |
+| S6.1 | Блок «Мои задачи» в профиле (`ProfileTasksWidget`, K-27): сводка `boards/personal/summary`, «Новые», «Ближайшие», счётчики, переход `/tasks/board?card=` ([план S6](docs/plans/2026-11-02-kanban-s6-cleanup-plan.md), решения F-01…F-04 от 02.11) | `ProfileTasksWidget.test.tsx` зелёный | S5c | cc:完了 |
+| S6.2 | Уборка (F-01): удалить `EmployeeTasks`, `TaskRouter`; `/tasks/list` — реестр `HRTasks` только администратору задач, остальным — доска; переключатель «Доска \| Таблица» — только администратору | тесты `/tasks/list` и переключателя зелёные | S6.1 | cc:完了 |
+| S6.3 | «Открыть на доске» на `/tasks/:id` (F-02, `taskBoardUrl`), «Открыть доску» в `HRProjects` и ссылка «Доска задач» БЗО на канбан (F-04) | тесты зелёные; `tsc` — 148; eslint — 0; сборка | S6.2 | cc:完了 |
+| S6.4 | e2e `42_tasks_boards.spec.ts` на пилоте `hi-tech-group` (F-03), сценарии §9 мастер-плана | e2e зелёный (`--project=chromium`) | S6.3 | cc:完了 |
+| S6.5 | Документы, живая проверка на стенде с дампом, коммит | сценарии плана S6 пройдены | S6.4 | cc:完了 |
+
+Хвосты S1: длинная колонка прокручивается вместе с холстом (ограничение `@hello-pangea/dnd`); дозагруженные карточки пропадают при перезапросе доски; участники фильтра — из карточек доски; счётчики чек-листа — нули до S2; восемь старых падений vitest в кадровых диалогах (`CardT2SectionDialog`, `EmployeeFormDialog`) — вне канбана.
+
 ## 事前確認
 
 - 事項: external-send — `git push origin new-module-BPP-sanzhar`
@@ -235,6 +308,10 @@ Spec: [docs/plans/2026-11-22-cohesion-review-report.md](docs/plans/2026-11-22-co
   理由: прогоны тестов и проверка миграций `access/0028`, `tasks/0027` на стенде (DoD K1.2, K1.5, K1.8)
   scope: Phase K / Task K1.1–K1.8
 - external-send (Phase K): не требуется — пуш и PR в задачи не входят, только по отдельной команде пользователя.
+- 事項: destructive — тестовые БД `test_htqweb_reg_*` (pytest создаёт и удаляет); на БД стенда `docker-compose.test-local.yml` — `migrate_shared`/`migrate_companies` только после дампа и «да» пользователя
+  理由: прогоны тестов этапов S1–S6 и живая проверка досок
+  scope: Phase K2 / Task S1.1–S6
+- external-send (Phase K2): не требуется — коммит, пуш и PR только по команде пользователя.
 - secret-read (Phase K): не требуется — `.env`, `secrets/**` не читаются.
 - 事項: destructive — тестовые БД `test_htqweb*` (pytest создаёт и удаляет) и `migrate_companies`, `tenancy_status`, скрипты данных (подотделы, доски, задачи) на БД стенда `docker-compose.test-local.yml`
   理由: прогоны тестов и проверка миграций `tasks/0028`, `tasks/0029` и сценариев досок на стенде (DoD K2.1, K2.5, K2.6); прод и `test-env` не затрагиваются

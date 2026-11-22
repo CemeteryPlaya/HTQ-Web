@@ -26,6 +26,22 @@ class HrConfig(AppConfig):
         («No changes detected») — тот же класс отказа, ради которого весь
         этот механизм fallback'ов в проекте настолько нетерпим к тишине.
         """
-        from . import approval_hooks, holding_models  # noqa: F401
+        from django.apps import apps
+
+        from . import approval_hooks, file_owners, holding_models  # noqa: F401
 
         approval_hooks.register()
+        # Файлы личного дела — владелец ``hr.employee`` в apps.files, резюме
+        # кандидатов — ``hr.application``.
+        file_owners.register()
+        # Рекрутинг от задачи: типы задач «Подбор сотрудника», «Собеседование»,
+        # «Выход сотрудника» — предметы кадров (apps/hr/recruitment).
+        from .recruitment import task_bridge
+
+        task_bridge.register()
+        # Раздел ежедневной сводки «Кадры: внести в ЕСУТД» — только там, где
+        # центр уведомлений установлен (как у bpp и signoff).
+        if apps.is_installed("apps.notifications"):
+            from .personnel_file import digest
+
+            digest.register()

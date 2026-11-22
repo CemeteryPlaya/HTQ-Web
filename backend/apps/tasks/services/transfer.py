@@ -17,11 +17,18 @@ from apps.hr import interface as hr
 from htqweb.errors import DomainError
 from htqweb.fallback import fallback
 
-from ..models import (BoardCardRank, BoardKind, DepartmentLinkKind, Status, TERMINAL_STATUSES,
-                      Task, TaskAssignee, TaskDepartmentLink)
+from ..models import (DepartmentLinkKind, Status, TERMINAL_STATUSES, Task, TaskAssignee,
+                      TaskDepartmentLink)
+from . import board_fields
+from . import board_service
 from . import department_rules
+from . import hydration
+from . import task_notify
 from . import task_scope
 from . import task_service
+from . import type_handlers
+from .automation import events as automation
+from .automation.context import Event
 
 
 def can_transfer(task: Task, scope) -> bool:
@@ -47,17 +54,16 @@ def _sender(task: Task, scope, sender_department_id: int | None) -> int | None:
     return min(scope.managed_ids) if scope.managed_ids else None
 
 
-def _notify_target_head(task: Task, department_id: int, actor_id: int) -> None:
+def _notify_transfer(task: Task, department_id: int, actor_id: int) -> None:
     try:
         heads = hr.department_manager_user_ids([department_id])
     except ServiceDisabled as exc:
         heads = fallback("tasks.transfer.manager_lookup", {},
                          reason="hr выключен — глава отдела-получателя не найден",
                          expected=True, exc=exc)
-    head = heads.get(department_id)
-    if head is not None and head != actor_id:
-        task_service._notify(head, actor_id, task,
-                             task_service.notice_title("task_transferred", task))
+    name = hydration.department_name(hydration.department_briefs([department_id]),
+                                     department_id)
+    task_notify.transferred(task, actor_id, name, heads.get(department_id))
 
 
 @transaction.atomic
@@ -71,8 +77,7 @@ def transfer(task_id: int, target_department_id: int, request, *,
     # Блокировка отдельным запросом: выборка видимости — DISTINCT, а с ним
     # FOR UPDATE Postgres не принимает. Право — по ЗАБЛОКИРОВАННОЙ строке
     # (ревью K1.6): параллельный перенос мог сменить отдел между чтениями.
-    # FOR NO KEY UPDATE — как у правки задачи (S2-22).
-    task = Task.objects.select_for_update(no_key=True).get(pk=task_id, is_deleted=False)
+    task = Task.objects.select_for_update().get(pk=task_id, is_deleted=False)
     if not can_transfer(task, scope):
         raise DomainError("task_transfer_forbidden",
                           "Переносит задачу глава её отдела", status=403)
@@ -93,6 +98,8 @@ def transfer(task_id: int, target_department_id: int, request, *,
         defaults={"kind": DepartmentLinkKind.MEMBER})
 
     old_assignee = task.assignee_id
+    old_crew = task_service._crew_ids(task)
+    old_boards = set(board_fields.home_board_keys(task))
     TaskAssignee.objects.filter(task=task).delete()
     task.assignee_id = None
     old_status = task.status
@@ -102,10 +109,6 @@ def transfer(task_id: int, target_department_id: int, request, *,
     task.status = Status.TODO
     task.department_id = target_department_id
     task.save()
-    # Места на досках отделов (S2-16): у получателя задача встаёт в
-    # неранжированную часть «К выполнению», сверху. Ранги личных досок и
-    # досок проектов остаются — задача на них та же.
-    BoardCardRank.objects.filter(task=task, board_kind=BoardKind.DEPARTMENT).delete()
 
     task_service._log(task, actor, "transfer", sender, target_department_id)
     task_service._log(task, actor, "department_id", old_department, target_department_id)
@@ -113,5 +116,19 @@ def transfer(task_id: int, target_department_id: int, request, *,
         task_service._log(task, actor, "assignee_id", old_assignee, None)
     if old_status != Status.TODO:
         task_service._log(task, actor, "status", old_status, Status.TODO)
-    _notify_target_head(task, target_department_id, actor)
+    type_handlers.status_changed(task, old_status, actor)
+    # Места на досках прежних отделов больше не действуют; на доске цели —
+    # в конец «К выполнению» (мастер-план §5.5, шаг 7).
+    board_service.forget_department_ranks(task.id)
+    board_service.place_on_department(target_department_id, task)
+    _notify_transfer(task, target_department_id, actor)
+    # События автоматизации (спецификация логики §3): статус, снятые
+    # исполнители, «пришла на доску» нового отдела — его правила, а не
+    # повтор «создана» на доске проекта.
+    events = []
+    if old_status != task.status:
+        events.append(Event("moved", task.pk, actor, {"from": old_status, "to": task.status}))
+    events += task_service._crew_events(task, actor, old_crew, set())
+    events += task_service.arrived_events(task, actor, old_boards)
+    automation.emit(*events)
     return task

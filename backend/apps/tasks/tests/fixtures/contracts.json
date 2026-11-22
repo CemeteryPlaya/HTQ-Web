@@ -19,7 +19,10 @@
         "icon": "str|null",
         "is_system": "bool",
         "created_at": "str",
-        "updated_at": "str"
+        "updated_at": "str",
+        "managed": "bool",
+        "creatable": "bool",
+        "hint": "str|null"
       }
     },
     "EquipmentResponse": {
@@ -171,7 +174,11 @@
         "created_at": "str",
         "updated_at": "str",
         "can": "dict",
-        "department_links": "list"
+        "department_links": "list",
+        "checklists": "list",
+        "pending_access_requests": "int",
+        "home_boards": "list",
+        "extension": "dict|null"
       }
     },
     "TaskStats": {

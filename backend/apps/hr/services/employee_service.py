@@ -18,6 +18,7 @@ from django.db.models.functions import Concat
 
 from apps.hr.models import AuditLog, Department, Employee, EmployeeStatus, Position
 from apps.hr.services import audit_service
+from htqweb.tenancy.context import current_company_or_none
 
 
 class EmployeeNotFound(Exception):
@@ -34,6 +35,24 @@ class PositionNotFound(Exception):
 
 class EmailAlreadyInUse(Exception):
     """409 {"detail": "Email already in use"}."""
+
+
+class PersonnelNumberTaken(Exception):
+    """409: табельный номер уже у другого сотрудника."""
+
+    def __init__(self, number: str) -> None:
+        self.detail = f"Табельный номер «{number}» уже занят другим сотрудником"
+        super().__init__(self.detail)
+
+
+def _assert_personnel_number_free(number: str | None, *, exclude_id: int | None = None) -> None:
+    if not number:
+        return
+    qs = Employee.objects.filter(personnel_number=number)
+    if exclude_id is not None:
+        qs = qs.exclude(pk=exclude_id)
+    if qs.exists():
+        raise PersonnelNumberTaken(number)
 
 
 def _assert_department_exists(department_id: int) -> None:
@@ -132,12 +151,41 @@ def get_history(id: int) -> list[dict]:
 
 # ── запись ──────────────────────────────────────────────────────────────────
 
+def ensure_company_membership(user_id: int | None) -> None:
+    """Учётка, привязанная к карточке, — участник компании этой карточки.
+
+    Без членства токен на поддомен компании не выдаётся, и учётка оставалась
+    без входа, пока суперпользователь не выдаст членство руками, — хотя форма
+    «Создать нового пользователя» затем показывает пароль именно затем, чтобы
+    человек вошёл. Членство — только в ТЕКУЩЕЙ компании, с базовой ролью
+    ``employee-basic``; уже выданное не трогается (``grant_membership``
+    идемпотентна). Увольнение и удаление карточки членство не отзывают: это
+    отдельное решение, как и снятие ролей при отзыве членства.
+
+    Членство БЕЗ входа (решение 19.10) — если человек входит в компанию, чьё
+    БЗО ведётся здесь: ПМ из Hi-Tech Group LTD «просто есть» в штате головного
+    офиса, работает с его данными через свой поддомен, а войти в головной
+    офис не может.
+    """
+    if user_id is None:
+        return
+    slug = current_company_or_none()
+    if slug is None:  # public: компании ещё не заведены (pytest, dev до bootstrap)
+        return
+    from apps.companies import interface as companies
+
+    login_allowed = not any(companies.user_may_enter_company(user_id, delegator)
+                            for delegator in companies.companies_delegating_bpp_to(slug))
+    companies.grant_membership(slug, user_id, login_allowed=login_allowed)
+
+
 @transaction.atomic
 def create_employee(data, *, changed_by_id: int) -> Employee:
     _assert_department_exists(data.department_id)
     _assert_position_exists(data.position_id)
     if _email_taken(data.email):
         raise EmailAlreadyInUse
+    _assert_personnel_number_free(data.personnel_number)
     if data.user_id is not None:
         # ``user_id`` приходит прямо из тела запроса и до сих пор писался в
         # модель как есть: несуществующая учётка проходила молча, а занятая
@@ -151,6 +199,7 @@ def create_employee(data, *, changed_by_id: int) -> Employee:
         link_svc.assert_user_available(data.user_id)
 
     employee = Employee.objects.create(**data.model_dump())
+    ensure_company_membership(employee.user_id)
     audit_service.log(
         entity_type="employee",
         entity_id=employee.id,
@@ -193,6 +242,10 @@ def update_employee(id: int, data, *, changed_by_id: int,
         _assert_position_exists(patch["position_id"])
     if "email" in patch and patch["email"] != employee.email and _email_taken(patch["email"]):
         raise EmailAlreadyInUse
+    if "personnel_number" in patch:
+        # Пустая строка — «снять номер»: в базе незаданный номер — NULL.
+        patch["personnel_number"] = patch["personnel_number"] or None
+        _assert_personnel_number_free(patch["personnel_number"], exclude_id=employee.pk)
 
     old_values = {field: getattr(employee, field) for field in patch}
     for field, value in patch.items():

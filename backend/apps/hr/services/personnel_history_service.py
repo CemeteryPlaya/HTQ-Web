@@ -81,6 +81,12 @@ def list_history() -> list[PersonnelHistory]:
     return list(PersonnelHistory.objects.order_by("-event_date", "-id"))
 
 
+def list_for_employee(employee_id: int) -> list[PersonnelHistory]:
+    """Кадровая история одного сотрудника — для его личного дела."""
+    return list(PersonnelHistory.objects.filter(employee_id=employee_id)
+                .order_by("-event_date", "-id"))
+
+
 def get_history(id: int) -> PersonnelHistory:
     ph = PersonnelHistory.objects.filter(id=id).first()
     if ph is None:

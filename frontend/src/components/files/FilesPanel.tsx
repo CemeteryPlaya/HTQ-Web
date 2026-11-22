@@ -125,7 +125,10 @@ export function FileUploadControls({
   const reasonAll = disabledReason
     ?? (types.length > 0 && addable.length === 0 ? types[0].reason ?? null : null);
   const off = disabled || busy || Boolean(reasonAll);
-  const selected = types.find((type) => type.code === code) ?? null;
+  // Единственный тип (резюме кандидата, авансовый отчёт) выбран сразу: спутать
+  // его не с чем, а лишний шаг «сначала выберите тип» только мешает.
+  const only = types.length === 1 && addable.length === 1 ? addable[0] : null;
+  const selected = types.find((type) => type.code === code) ?? only;
 
   const onFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -144,7 +147,7 @@ export function FileUploadControls({
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={code} onValueChange={setCode} disabled={off}>
+        <Select value={code || only?.code || ''} onValueChange={setCode} disabled={off}>
           <SelectTrigger className="w-full sm:w-56" aria-label={t('attachments.typeLabel')}>
             <SelectValue placeholder={t('attachments.typeLabel')} />
           </SelectTrigger>

@@ -623,6 +623,9 @@
     "navigation": "Navigation",
     "nav": {
       "employees": "Employees",
+      "personnelFiles": "Personnel files",
+      "esutd": "ESUTD",
+      "hrDocs": "HR documents",
       "departments": "Departments",
       "structure": "Structure",
       "positions": "Positions",
@@ -738,13 +741,8 @@
       "computedFromChildren": "Computed from the nested tasks",
       "effectiveStart": "Eff: {{date}}",
       "effectiveDue": "Eff: {{date}}",
-      "empty": "No tasks",
-      "mine": "My tasks",
-      "department": "Department tasks",
       "filters": "Filters",
-      "totalCount": "Total: {{count}}",
-      "kanban": "Kanban",
-      "table": "Table"
+      "totalCount": "Total: {{count}}"
     },
     "pages": {
       "recruitment": {
@@ -775,6 +773,7 @@
           "phone": "Phone",
           "dateHired": "Date hired",
           "dateDismissed": "Date dismissed",
+          "personnelNumber": "Personnel number",
           "notes": "Notes",
           "salary": "Salary",
           "bonus": "Bonus",
@@ -788,12 +787,42 @@
           "birthDate": "Date of birth",
           "birthPlace": "Place of birth",
           "citizenship": "Citizenship",
+          "gender": "Gender",
+          "maritalStatus": "Marital status",
+          "registrationAddress": "Registered address",
+          "residenceAddress": "Residential address",
+          "idDocKind": "Identity document",
+          "idDocNumber": "Document number",
+          "idDocIssuedBy": "Issued by",
+          "idDocIssuedAt": "Date of issue",
+          "idDocValidTo": "Valid until",
+          "citizenshipKind": "Citizenship type",
           "password": "Password"
         },
         "sections": {
           "sro": "SRO & Occupational Safety",
           "financial": "Financial data (confidential)",
           "personal": "Personal data"
+        },
+        "options": {
+          "none": "— not specified —",
+          "male": "Male",
+          "female": "Female",
+          "single": "Single",
+          "married": "Married",
+          "divorced": "Divorced",
+          "widowed": "Widowed",
+          "id_card": "Kazakhstan ID card",
+          "passport": "Kazakhstan passport",
+          "residence_permit": "Residence permit",
+          "stateless": "Stateless person certificate",
+          "kandas": "Kandas certificate",
+          "foreign_passport": "Foreign passport",
+          "refugee": "Refugee certificate",
+          "citizenship_kz": "Citizen of Kazakhstan",
+          "citizenship_foreign": "Foreign citizen",
+          "citizenship_stateless": "Stateless person",
+          "citizenship_kandas": "Kandas"
         },
         "placeholders": {
           "selectUser": "Select user",
@@ -1233,7 +1262,12 @@
         },
         "fileHint": "PDF only, up to 25 MB",
         "noEmployees": "There are no employees in the directory — a document is filed against an employee card,",
-        "addEmployee": "add an employee"
+        "addEmployee": "add an employee",
+        "readonlyTitle": "Employee documents now live in the personnel file",
+        "readonlyText": "This register is read-only: it keeps the documents uploaded before personnel files existed. Moved into the files: {{moved}} of {{total}}. Upload new documents in the “Personnel file” tab of the employee card.",
+        "toPersonnelFiles": "Personnel files",
+        "inPersonnelFile": "In the personnel file",
+        "readonlyShort": "read-only — documents live in the personnel file"
       },
       "logs": {
         "title": "Action Logs",
@@ -1405,7 +1439,15 @@
       "col": {
         "date": "Date",
         "status": "Status",
-        "vacancy": "Vacancy"
+        "vacancy": "Vacancy",
+        "hired": "Hired",
+        "candidates": "Candidates",
+        "people": "Requester / recruiter",
+        "start": "Start by",
+        "candidate": "Candidate",
+        "stage": "Stage",
+        "phone": "Phone",
+        "source": "Source"
       },
       "addHint": "New Vacancy",
       "description": "Manage recruitment process",
@@ -1418,7 +1460,189 @@
       "titleRequired": "Title is required",
       "apps": "Applications",
       "openVacancies": "Open Vacancies",
-      "editVacancy": "Edit vacancy"
+      "editVacancy": "Edit vacancy",
+      "candidate": {
+        "lastName": "Last name",
+        "firstName": "First name",
+        "middleName": "Middle name",
+        "phone": "Phone",
+        "email": "Email",
+        "source": "Source",
+        "noSource": "Not specified",
+        "coverLetter": "About the candidate",
+        "coverLetterPlaceholder": "Experience, expectations, when they can start",
+        "notes": "Recruiter notes",
+        "consent": "The candidate consented to processing of personal data (CV, contacts) for recruitment",
+        "created": "Candidate added — attach the CV",
+        "saveError": "Could not save the candidate profile",
+        "deleted": "Profile deleted together with the CV",
+        "deleteError": "Could not delete the profile",
+        "new": "New candidate",
+        "title": "Candidate",
+        "changeStage": "Change stage",
+        "interview": "Interview",
+        "task": "task",
+        "startDate": "Start date",
+        "employee": "Employee record",
+        "rejection": "Rejection reason",
+        "resume": "CV",
+        "history": "History",
+        "deleteConfirm": "Delete the candidate profile together with the CV? This cannot be undone.",
+        "delete": "Delete profile"
+      },
+      "stage": {
+        "new": "New",
+        "reviewed": "Reviewed",
+        "interview": "Interview",
+        "offer": "Offer",
+        "hired": "Hired",
+        "rejected": "Rejected"
+      },
+      "status": {
+        "new": "New",
+        "reviewed": "Reviewed",
+        "interview": "Interview",
+        "offer": "Offer",
+        "hired": "Hired",
+        "rejected": "Rejected"
+      },
+      "source": {
+        "referral": "Referral",
+        "site": "Company website",
+        "social": "Social media",
+        "agency": "Recruitment agency",
+        "other": "Other"
+      },
+      "vacancyStatus": {
+        "open": "Open",
+        "onHold": "On hold",
+        "filled": "Filled",
+        "cancelled": "Cancelled",
+        "closed": "Closed"
+      },
+      "filter": {
+        "label": "Vacancies",
+        "active": "In progress",
+        "closed": "Closed",
+        "inPipeline": "In the pipeline",
+        "all": "All"
+      },
+      "searchVacancies": "Search by vacancy or position",
+      "loadError": "Could not load vacancies",
+      "emptyActive": "No open vacancies. A vacancy appears when a manager creates a «Hiring request» task.",
+      "empty": "No vacancies.",
+      "noRecruiter": "no recruiter yet",
+      "truncated": "Showing the first 500 — narrow the search.",
+      "stageFilter": "Stage",
+      "searchCandidates": "Search by name, phone or email",
+      "noCandidates": "No candidates in this selection.",
+      "subtitle": "Hiring requests come from managers as «Hiring request» tasks. Interviews and onboarding are set as tasks automatically.",
+      "tabs": "Recruitment sections",
+      "tab": {
+        "vacancies": "Vacancies",
+        "candidates": "Candidates"
+      },
+      "settings": {
+        "button": "Settings",
+        "saved": "Recruitment settings saved",
+        "error": "Could not save the settings",
+        "title": "Recruitment settings",
+        "department": "Recruitment department",
+        "notSet": "Not set",
+        "departmentHint": "«Hiring request» tasks go here: this department's recruiters see and take them. Without it a request cannot be created.",
+        "onboarding": "Who handles onboarding of new hires",
+        "recruiter": "The request's recruiter",
+        "onboardingHint": "They get an «Onboarding» task with a checklist when a candidate is hired."
+      },
+      "newRequest": "Hiring request",
+      "request": {
+        "needDepartment": "Choose a department",
+        "needPosition": "Choose a position",
+        "badHeadcount": "How many people: from 1 to 100",
+        "title": "Hiring request",
+        "department": "Department that needs the hire",
+        "pickDepartment": "Choose a department",
+        "position": "Position",
+        "noPositions": "The department has no positions",
+        "pickPosition": "Choose a position",
+        "headcount": "How many people",
+        "desiredStart": "Desired start date",
+        "requirements": "Requirements",
+        "requirementsPlaceholder": "Experience, permits, schedule, work location…",
+        "summary": "Hiring: {{position}} — {{count}} people"
+      },
+      "stageDialog": {
+        "interviewSaved": "Interview scheduled — the interviewer got a task",
+        "hiredSaved": "Candidate hired — an «Onboarding» task was created",
+        "saved": "Stage changed",
+        "error": "Could not change the stage",
+        "title": "Candidate stage",
+        "stage": "Stage",
+        "interviewAt": "Date and time",
+        "interviewer": "Interviewer",
+        "pickInterviewer": "Choose an employee",
+        "place": "Where",
+        "placePlaceholder": "Office, meeting room, call link",
+        "interviewHint": "The interviewer gets an «Interview» task due that day, with the candidate's CV.",
+        "startDate": "Start date",
+        "hiredHint": "HR gets an «Onboarding» task with a checklist: employee record, contract and order, personnel file, ESUTD.",
+        "reason": "Rejection reason",
+        "comment": "Comment"
+      },
+      "vacancy": {
+        "saveError": "Could not save the vacancy",
+        "edit": "Edit vacancy",
+        "editHint": "The start date becomes the due date of the request task.",
+        "title": "Title",
+        "headcount": "How many people",
+        "desiredStart": "Start by",
+        "requirements": "Requirements",
+        "startsOn": "Starts {{date}}",
+        "moveTo": "→ {{stage}}",
+        "actionError": "Could not complete the action",
+        "claimed": "You are the recruiter of this request",
+        "notFound": "Vacancy not found or outside your recruitment scope.",
+        "back": "All vacancies",
+        "task": "Task {{key}}",
+        "claim": "Take it",
+        "hold": "Put on hold",
+        "resume": "Resume",
+        "closeConfirm": "Close the hiring? The request task moves to «Done».",
+        "close": "Close",
+        "cancelConfirm": "Cancel the request? The task moves to «Cancelled» and scheduled interviews are cancelled.",
+        "cancel": "Cancel",
+        "reopen": "Reopen",
+        "position": "Position",
+        "progress": "Hired",
+        "hiredOf": "{{hired}} of {{headcount}}",
+        "people": "Requester · recruiter",
+        "pipeline": "Candidates",
+        "addCandidate": "Candidate"
+      },
+      "card": {
+        "request": "Hiring request",
+        "position": "Position",
+        "department": "Department",
+        "desiredStart": "Start by",
+        "recruiter": "Recruiter",
+        "noRecruiter": "not assigned yet",
+        "hired": "Hired {{hired}} of {{headcount}}",
+        "startsOn": "starts {{date}}",
+        "openInRecruitment": "Open in «Recruitment»",
+        "candidate": "Candidate",
+        "when": "When",
+        "interviewer": "Interviewer",
+        "place": "Where",
+        "phone": "Phone",
+        "resume": "CV",
+        "openCandidate": "Profile in «Recruitment»",
+        "employeeLinked": "Employee record created and linked to the candidate",
+        "linkError": "The record was created, but linking it to the candidate failed",
+        "onboarding": "Onboarding",
+        "startDate": "Start date",
+        "employeeCard": "Employee record: {{name}}",
+        "createEmployee": "Create employee record"
+      }
     },
     "vacancyStatus": {
       "closed": "Closed",
@@ -1599,6 +1823,8 @@
       "weight": "Weight",
       "extraPermissions": "Additional permissions",
       "extraPermissionsHint": "Permissions of the contracts module until it moves to access roles (roadmap §6). HR access is granted by position roles — the “Position roles” button.",
+      "personnelFileCategories": "Personnel file: documents required by the position",
+      "personnelFileCategoriesHint": "Checked items are added to the personnel file of everyone in this position. Check only what the law requires for the position (Labour Code art. 32 para 6).",
       "permissionsUnavailable": "The permission catalogue is unavailable.",
       "levelNotInCatalogue": "The level is not in the reference list",
       "normaliseWithinLevel": "Normalise the order within the level",
@@ -1892,6 +2118,645 @@
       "positionsCount": "{{count}} positions",
       "noPositions": "no positions"
     },
+    "docs": {
+      "title": "HR documents",
+      "subtitle": "Orders, bonuses and awards, reprimands, leave and business trips. Documents that go through approval can be edited while they are drafts or returned for rework.",
+      "tabsLabel": "Document types",
+      "tabs": {
+        "orders": "Orders",
+        "bonuses": "Bonuses",
+        "awards": "Awards",
+        "reprimands": "Reprimands",
+        "leaveRequests": "Leave",
+        "businessTrips": "Business trips",
+        "vacationSchedules": "Vacation schedule"
+      },
+      "new": {
+        "orders": "New order",
+        "bonuses": "New bonus",
+        "awards": "New award",
+        "reprimands": "New reprimand",
+        "leaveRequests": "New leave request",
+        "businessTrips": "New business trip",
+        "vacationSchedules": "New vacation schedule"
+      },
+      "fields": {
+        "employee": "Employee",
+        "employeeOrder": "Employee (if already on staff)",
+        "candidate": "Candidate's full name",
+        "orderKind": "Order type",
+        "position": "Position",
+        "department": "Department",
+        "effectiveDate": "Effective date",
+        "salary": "Salary, ₸",
+        "basis": "Grounds (order, application)",
+        "comment": "Comment",
+        "bonusKind": "Bonus type",
+        "amount": "Amount, ₸",
+        "period": "Period (e.g. 2026-Q3)",
+        "awardKind": "Award type",
+        "awardTitle": "Title",
+        "awardedAt": "Date",
+        "note": "Note",
+        "severity": "Reprimand type",
+        "eventDate": "Date of the offence",
+        "reason": "Offence — what for",
+        "leaveKind": "Leave type",
+        "dateFrom": "From",
+        "dateTo": "To (inclusive)",
+        "destination": "Destination",
+        "country": "Country (code, empty — Kazakhstan)",
+        "purpose": "Purpose",
+        "estimatedCost": "Estimate, ₸",
+        "year": "Year"
+      },
+      "options": {
+        "orderKind": {
+          "hire": "Hire",
+          "transfer": "Transfer",
+          "dismiss": "Dismissal"
+        },
+        "bonusKind": {
+          "one_time": "One-time",
+          "kpi": "KPI",
+          "annual": "Annual"
+        },
+        "awardKind": {
+          "gratitude": "Letter of thanks",
+          "certificate": "Certificate of honour",
+          "gift": "Valuable gift",
+          "state_award": "State award",
+          "honorary_title": "Honorary title",
+          "academic_degree": "Academic degree"
+        },
+        "severity": {
+          "remark": "Remark",
+          "reprimand": "Reprimand",
+          "severe": "Severe reprimand"
+        },
+        "leaveKind": {
+          "annual": "Annual paid",
+          "unpaid": "Unpaid",
+          "sick": "Sick leave",
+          "study": "Study leave",
+          "parental": "Parental leave"
+        }
+      },
+      "filterLabel": "Approval state",
+      "filterAll": "All",
+      "filterDraft": "Drafts",
+      "filterPending": "In approval",
+      "filterApproved": "Approved",
+      "search": "Search by employee and content",
+      "content": "Content",
+      "date": "Date",
+      "state": "Approval",
+      "empty": "No documents yet.",
+      "emptyFilter": "No documents in this filter.",
+      "loadError": "Failed to load documents",
+      "noAccess": "No access to HR documents.",
+      "choose": "— choose —",
+      "saved": "Saved",
+      "deleted": "Document deleted",
+      "deleteConfirm": "Delete the document?",
+      "fillRequired": "Fill in: {{fields}}",
+      "lockedHint": "The document is in approval or already decided — editing is closed. It can be returned for rework from the approval card.",
+      "scheduleLines": "Schedule lines",
+      "noLines": "No lines yet — add employees' vacations.",
+      "addLine": "Add",
+      "removeLine": "Remove line",
+      "daysShort": "d.",
+      "create": "Create",
+      "noneForEmployee": "None",
+      "filtersLabel": "Document filter",
+      "filterFrom": "Date from",
+      "filterTo": "to",
+      "filterKind": "Type",
+      "filterAnyKind": "All",
+      "filterRegistered": "Registration",
+      "filterAnyRegistration": "All",
+      "filterRegisteredYes": "With number",
+      "filterRegisteredNo": "No number",
+      "filterDepartment": "Department",
+      "filterAnyDepartment": "All",
+      "filterPayroll": "Accounting",
+      "filterAnyPayroll": "All",
+      "filterPayrollNone": "Not handed over",
+      "filterPayrollHanded": "Handed over",
+      "filterPayrollAccrued": "Accrued",
+      "payrollLabel": "Accounting",
+      "payrollAccrued": "Accrued",
+      "payrollWaiting": "Awaiting accrual",
+      "payrollMonth": "accrual month: {{month}}",
+      "payrollActual": "per expense report: {{amount}}",
+      "payrollWithdraw": "Withdraw",
+      "payrollAccruedHint": "Accounting has already accrued it — the document is locked. If the accrual is wrong, the accountant reverses it.",
+      "payrollAfterApproval": "A document can be handed over to accounting once it is approved.",
+      "payrollNeedsRegistration": "Register the document first — accounting accepts documents with a number.",
+      "payrollMonthLabel": "Accrual month",
+      "payrollHandOver": "Hand over to accounting",
+      "payrollHanded": "Handed over to accounting: {{month}}",
+      "payrollWithdrawn": "Withdrawn from accounting",
+      "payrollRowAccrued": "accounting: accrued · {{month}}",
+      "payrollRowHanded": "accounting: awaiting accrual · {{month}}",
+      "trainingsRefund": "Under training agreements the employee reimburses {{amount}}. Hand the deduction over to accounting in the «Training» section of the personnel file.",
+      "filterReset": "Reset",
+      "searchServer": "Search by employee, basis, registration number",
+      "journalLink": "Registration journal",
+      "export": "Export to Excel",
+      "regNumber": "Reg. No.",
+      "regShort": "No. {{n}}",
+      "totalCount": "Total: {{n}}",
+      "totalDays": "{{n}} d.",
+      "truncated": "Showing {{shown}} of {{total}} — narrow the filter. Totals cover all {{total}}.",
+      "registrationLabel": "Registration",
+      "register": "Register",
+      "registered": "Registered: {{label}}",
+      "registerManual": "Set number or date manually",
+      "registerManualHint": "For carrying over a paper journal: empty — the next number and today's date.",
+      "registerAfterApproval": "The number is assigned once the document is approved.",
+      "regDate": "Registration date",
+      "regSeq": "Number in the journal",
+      "registeredHint": "The document is registered ({{label}}) — editing is closed. To change it, annul the registration.",
+      "annul": "Annul registration",
+      "annulReason": "Reason — stays in the journal",
+      "annulConfirm": "Annul",
+      "annulled": "Registration annulled"
+    },
+    "trainings": {
+      "title": "Professional development and training",
+      "hint": "Section 5 of the T-2 personal card. Cost and payment are visible to holders of the «Salary and bonus» right.",
+      "hintMoney": "Section 5 of the T-2 personal card. On dismissal the employee reimburses pro rata to the unworked term of the training agreement (Labour Code art. 118); salary deductions are capped at 50 % a month (art. 115).",
+      "add": "Add",
+      "new": "New training",
+      "edit": "Edit",
+      "empty": "No training records",
+      "loadError": "Failed to load training",
+      "saved": "Saved",
+      "dialogHint": "The record goes to section 5 of the T-2 personal card.",
+      "course": "Course, programme *",
+      "organization": "Training provider",
+      "document": "Document (certificate)",
+      "dateFrom": "Training from",
+      "dateTo": "to",
+      "agreement": "Training agreement",
+      "agreementNumber": "Agreement number",
+      "agreementDate": "Agreement date",
+      "workoffFrom": "Work-off from",
+      "workoffTo": "Work-off to",
+      "refundRule": "Cost reimbursement on dismissal",
+      "refundProRata": "Pro rata to the unworked term",
+      "refundNone": "Not reimbursed",
+      "money": "Cost and payment",
+      "cost": "Cost, ₸",
+      "payer": "Paid by",
+      "payerCompany": "Company",
+      "payerEmployee": "Employee",
+      "payerShared": "Company and employee",
+      "companyShare": "Company share, %",
+      "payment": "Payment method",
+      "paymentNone": "No payment",
+      "paymentInvoice": "Training provider invoice",
+      "paymentAccountable": "Accountable funds",
+      "paymentReimbursement": "Reimbursement to the employee",
+      "invoice": "Invoice in «Procurement and payments»",
+      "note": "Note",
+      "agreementLine": "Training agreement No. {{n}}",
+      "from": "of",
+      "workoffLine": "work-off {{from}} – {{to}}",
+      "costLine": "Cost {{cost}} · paid by: {{payer}}",
+      "companyPart": "company {{share}} %",
+      "invoiceLine": "Invoice {{n}}",
+      "paid": "paid",
+      "invoiceUnchecked": "status not checked",
+      "refreshInvoice": "Refresh status",
+      "refundDismissed": "To reimburse on dismissal {{on}}: {{amount}}",
+      "refundToday": "If dismissed today, reimburses {{amount}}",
+      "reimbursement": "Reimbursement to the employee",
+      "deduction": "Deduction",
+      "handOverReimbursement": "Hand the reimbursement over to accounting",
+      "handOverRefund": "Hand the deduction over to accounting",
+      "handed": "Handed over to accounting"
+    },
+    "journal": {
+      "title": "Registration journal",
+      "subtitle": "HR document numbers by journal: personnel orders, leave, business trips, rewards, penalties.",
+      "choose": "Journals",
+      "year": "Year",
+      "storage": "Journal retention: {{storage}}",
+      "gaps": "Missing numbers: {{list}}{{more}}. Gaps come from numbers set manually.",
+      "loadError": "Failed to load the journal",
+      "number": "Number",
+      "regDate": "Date",
+      "document": "Document",
+      "personnelNumber": "Pers. No.",
+      "mark": "Note",
+      "empty": "No numbers in this journal for {{year}} yet.",
+      "annulledShort": "annulled",
+      "annulled": "annulled {{date}}: {{reason}}",
+      "manual": "number set manually",
+      "base": "Numbers up to {{n}} were issued on paper before the system went live.",
+      "settingsTitle": "Journal settings",
+      "settingsHint": "The index changes only new numbers: numbers already issued stay as they were.",
+      "index": "Index",
+      "name": "Title",
+      "paperLast": "Last paper number, {{year}}",
+      "paperHint": "If the journal was kept on paper before the system, enter the last issued number — the system continues from the next one.",
+      "settingsSaved": "Journal settings saved",
+      "companyOnly": "Registration journals are kept company-wide — they are visible to HR officers with the whole-company scope.",
+      "noAccess": "No access to registration journals."
+    },
+    "esutd": {
+      "title": "ESUTD: to register",
+      "subtitle": "Conclusion — 5 working days from signing, changes and extension — 15 calendar days, termination — 3 working days (Order of the Ministry of Labour No. 353).",
+      "section": "ESUTD records",
+      "conclusion": "Contract conclusion",
+      "termination": "Contract termination",
+      "registered": "Registered {{date}}",
+      "registeredLate": "Registered {{date}} — after the deadline ({{deadline}})",
+      "overdue": "Overdue by {{days}} d. — the deadline was {{deadline}}",
+      "dueToday": "Register today — last day of the deadline",
+      "due": "Register by {{deadline}} · {{days}} d. left",
+      "mark": "Registered in ESUTD",
+      "markDate": "ESUTD registration date",
+      "marked": "Marked as registered in ESUTD",
+      "pendingTitle": "Not registered in ESUTD: {{n}}",
+      "filterLabel": "Which events to show",
+      "filterAll": "All",
+      "filterOverdue": "Overdue",
+      "filterSoon": "Due soon",
+      "loadError": "Failed to load the ESUTD register",
+      "employee": "Employee",
+      "event": "To register",
+      "deadline": "Deadline",
+      "action": "Mark",
+      "empty": "Everything is registered: nothing pending for contracts in your scope.",
+      "emptyFilter": "No events in this filter.",
+      "events": {
+        "conclusion": "Contract conclusion",
+        "amendment": "Supplementary agreement",
+        "termination": "Contract termination"
+      }
+    },
+    "contracts": {
+      "add": "Add contract",
+      "edit": "Edit",
+      "addAmendment": "Supplementary agreement",
+      "terminate": "Terminate contract",
+      "saved": "Changes saved",
+      "loadError": "Failed to load employment contracts",
+      "empty": "No employment contract yet. Add it and the system will calculate the ESUTD deadline.",
+      "rulesHint": "ESUTD deadlines (Order of the Ministry of Labour No. 353): conclusion — 5 working days from signing, changes and extension — 15 calendar days, termination — 3 working days. Working days follow the production calendar of Kazakhstan.",
+      "titleOf": "Employment contract{{no}} of {{date}}",
+      "amendmentOf": "Supplementary agreement{{no}} of {{date}}",
+      "state": {
+        "active": "In force",
+        "terminating": "In force · ends {{date}}",
+        "upcoming": "Starts {{date}}",
+        "expired": "Expired {{date}} — extend or terminate it",
+        "terminated": "Terminated {{date}}"
+      },
+      "term": "Term",
+      "until": "until {{date}}",
+      "noEnd": "indefinite",
+      "extended": "(extended)",
+      "none": "none",
+      "months": "{{n}} mo.",
+      "dismissedNotTerminated": "The employee was dismissed on {{date}} but the contract is not terminated: marking the registration will close the contract with this date.",
+      "deleteTitle": "Delete the employment contract?",
+      "deleteAmendmentTitle": "Delete the supplementary agreement?",
+      "deleteAmendment": "Delete supplementary agreement",
+      "deleteHint": "Only what is not yet registered in ESUTD can be deleted — e.g. something added by mistake.",
+      "noPersonnelNumber": "No personnel number",
+      "personnelNumberHint": "Set it in the employee form (“Edit”).",
+      "createTitle": "New employment contract",
+      "editTitle": "Employment contract",
+      "formHint": "The contract scan is uploaded in “Documents”. Here — its details and terms: they drive the ESUTD deadlines and the documents required in the file.",
+      "number": "Contract number",
+      "signedAt": "Signed by both parties on",
+      "signedAtShort": "Signed on",
+      "startDate": "Start of work",
+      "probation": "Probation",
+      "probationHint": "Up to 3 months, up to 6 for managers (Labour Code art. 36)",
+      "noProbation": "No probation",
+      "kind": "Contract term (Labour Code art. 30)",
+      "kinds": {
+        "indefinite": "Indefinite",
+        "fixed_term": "Fixed term",
+        "specific_work": "For a specific job",
+        "replacement": "Replacing an absent employee",
+        "seasonal": "Seasonal work"
+      },
+      "endDate": "End date",
+      "endDateOptional": "End date (if known)",
+      "employmentType": "Employment",
+      "employmentTypeHint": "An external part-timer needs a certificate from the main employer in the file",
+      "employmentTypes": {
+        "main": "Main job",
+        "internal_part_time": "Internal part-time",
+        "external_part_time": "External part-time"
+      },
+      "workMode": "Work format",
+      "workModes": {
+        "on_site": "At the employer's premises",
+        "remote": "Remote work",
+        "combined": "Combined format"
+      },
+      "alreadyRegistered": "Already registered in ESUTD",
+      "alreadyRegisteredHint": "For old contracts — the registration date from ESUTD. Empty — the contract goes to “ESUTD: to register”.",
+      "errDates": "Enter the signing date and the start of work",
+      "errEnd": "A fixed-term contract needs an end date",
+      "terminateTitle": "Contract termination",
+      "terminateHint": "Termination is registered in ESUTD within 3 working days of the termination date.",
+      "terminatedAt": "Termination date",
+      "terminationBasis": "Grounds (Labour Code article)",
+      "terminationBasisHint": "E.g. “subpara … art. … of the Labour Code — by mutual agreement”. Take the article from the termination order.",
+      "amendmentTitle": "Supplementary agreement",
+      "amendmentHint": "Changes and extensions are registered in ESUTD within 15 calendar days of signing, reinstatement — within 10 working days.",
+      "amendmentNumber": "Number",
+      "amendmentKind": "What changes",
+      "amendmentKinds": {
+        "change": "Change of terms",
+        "extension": "Extension",
+        "reinstatement": "Reinstatement"
+      },
+      "newEndDate": "New end date",
+      "effectiveDate": "Effective from",
+      "subject": "What changes",
+      "errAmendmentDate": "Enter the signing date of the agreement",
+      "errNewEnd": "Enter the new contract end date"
+    },
+    "personnelFile": {
+      "title": "Personnel file",
+      "cardTab": "Card",
+      "subtitle": "Documents in filing order: upload a file with the \"Upload\" button in the right item below. Optional items are set by the company; special documents follow the employee's categories.",
+      "upload": "Upload",
+      "uploadTo": "Upload: {{title}}",
+      "number": "File number",
+      "openedAt": "Opened: {{date}}",
+      "settingsLink": "Company file composition",
+      "missingN": "Missing: {{n}}",
+      "presentN": "In place: {{n}}",
+      "filesTitle": "All file documents: versions, download, removal",
+      "separateTitle": "Kept separately — not filed in the personnel file",
+      "historyTitle": "Personnel history",
+      "historyEmpty": "No records",
+      "loadError": "Could not load the personnel file (no \"Personnel file\" right or the employee is outside your scope).",
+      "entrySaved": "Document details saved",
+      "sheetsN": "{{n}} sh.",
+      "docDate": "Document date",
+      "docNumber": "Document no.",
+      "sheets": "Sheets",
+      "storage": "Retention: {{v}}",
+      "markedOn": "Marked {{date}}",
+      "unmark": "Remove mark",
+      "markToday": "Mark today",
+      "status": {
+        "present": "In place",
+        "done": "Marked",
+        "filled": "Filled in",
+        "missing": "Missing",
+        "none": "If any",
+        "not_required": "Not required",
+        "generated": "Generated",
+        "restricted": "Hidden"
+      },
+      "settingsTitle": "Personnel file composition",
+      "settingsSubtitle": "Items the company includes in personnel files by its internal policy",
+      "optionalTitle": "Company's choice",
+      "optionalHint": "Documents required by law and documents for specific employee categories (financially liable, part-timers, foreigners, etc.) need no setup — they are included automatically.",
+      "settingsLoadError": "Could not load the file composition settings",
+      "settingsSaved": "File composition saved",
+      "requisitesTitle": "Details for the cover and the inventory",
+      "requisitesHint": "Printed on the file cover and in the internal inventory (Records Management Rules No. 236, paras 186–187).",
+      "nomenclatureIndex": "File index in the records schedule",
+      "nomenclatureIndexHint": "Index of the “Personnel files” heading in the company's records schedule.",
+      "keeperUnit": "Department",
+      "keeperUnitHint": "Who keeps the personnel files. Empty — “HR department”.",
+      "requisitesSaved": "Details saved",
+      "t2Download": "Personnel card T-2",
+      "print": {
+        "label": "Print",
+        "hint": "Excel forms to print and sign",
+        "t2": "Personnel card T-2",
+        "cover": "File cover",
+        "inventory": "Internal inventory",
+        "certification": "Certification sheet",
+        "needsPassport": "Exported by an HR officer with access to passport data: the form lists every document of the file"
+      },
+      "archive": {
+        "label": "Closing and archiving",
+        "toClose": "The employee was dismissed on {{date}}. Once the dismissal documents are in the file, close it — the closing date becomes the end date on the cover.",
+        "closed": "File closed on {{date}}.",
+        "due": "Time to hand it over to the company archive: a year has passed since closing ({{rule}}).",
+        "dueFrom": "To the company archive from {{date}}: for a year after closing the file stays with HR ({{rule}}).",
+        "toExtract": "Temporary-retention documents in the file: {{n}} — they are taken out before handing over to the archive.",
+        "archived": "Handed over to the company archive on {{date}}. The file is read-only: documents are neither added nor deleted.",
+        "close": "Close the file",
+        "reopen": "Reopen",
+        "extract": "Take out temporary documents",
+        "handOver": "Hand over to archive",
+        "takeBack": "Undo hand-over",
+        "date": "Date",
+        "closeTitle": "Close the personnel file",
+        "closeHint": "The closing date is the file's end date, usually the dismissal date. Until the file is archived it can be reopened.",
+        "extractTitle": "Take out temporary-retention documents",
+        "extractHint": "These documents are kept for less than 75 years and do not go to the archive with the file. They stay in the employee's folder but drop out of the inventory and the sheet count.",
+        "handOverTitle": "Hand the file over to the company archive",
+        "handOverHint": "After hand-over the file is read-only: documents are neither added nor deleted. To fix a mistake, undo the hand-over.",
+        "takeBackTitle": "Undo the hand-over to archive",
+        "takeBackHint": "The file becomes editable again: documents can be added and deleted, details changed.",
+        "warnMissing": "Required documents missing from the file: {{n}}.",
+        "warnSheets": "Sheet count not set for documents: {{n}} — sheet numbers in the inventory and the certification sheet will stay blank.",
+        "warnExtract": "Temporary-retention documents not taken out: {{n}} — they will go to the archive with the file.",
+        "warnEarly": "Less than a year since closing: a file usually stays with HR for a year ({{rule}}). Handing it over earlier is allowed.",
+        "done": {
+          "close": "File closed",
+          "reopen": "File reopened",
+          "extract": "Temporary documents taken out",
+          "archive": "File handed over to archive",
+          "unarchive": "Hand-over undone"
+        }
+      },
+      "cover": {
+        "label": "Personnel file cover",
+        "hrDept": "HR department",
+        "fileNo": "File no.",
+        "noNumber": "no number",
+        "assignNumber": "Assign number",
+        "personnelNumber": "pers. no. {{n}}",
+        "dates": "Date range",
+        "open": "open",
+        "storage": "Retention",
+        "years75": "75 years",
+        "permanent": "Permanent",
+        "permanentReason": "holds a state award, honorary title or academic degree ({{basis}})",
+        "completeness": "File completeness",
+        "missing": "{{n}} missing",
+        "doneOf": "{{done}} of {{total}}",
+        "block1": "Hiring",
+        "block2": "Special",
+        "block3": "Employment",
+        "block4": "Dismissal",
+        "block5": "Medical"
+      },
+      "sections": {
+        "documents": "Documents",
+        "contract": "Employment contract",
+        "hrDocs": "Orders and awards",
+        "questionnaire": "T-2 questionnaire",
+        "trainings": "Training",
+        "military": "Military registration",
+        "history": "Personnel history",
+        "files": "All files"
+      },
+      "filter": {
+        "label": "Which items to show",
+        "todo": "Missing",
+        "file": "Whole file",
+        "all": "Full list"
+      },
+      "entryEmpty": "inventory details not filled in",
+      "entryEdit": "Details",
+      "entryTitle": "Title in the inventory (defaults to the item name)",
+      "entryTitleLabel": "Document title in the inventory",
+      "extractedOn": "taken out {{date}}",
+      "returnToFile": "Return to file",
+      "returnedToFile": "Document returned to the file",
+      "downloadForm": "Download",
+      "hintToggle": "What qualifies",
+      "neededBecause": "Required: {{reason}}",
+      "openMilitary": "Open “Military registration”",
+      "militaryByOthers": "“Military registration” is filled in by an HR officer with access to it.",
+      "categoryTitles": {
+        "mol": "Materially responsible person",
+        "secret": "Access to trade secrets",
+        "minors": "Works with minors",
+        "medical": "Mandatory pre-employment medical",
+        "dispensary": "Dispensary certificates"
+      },
+      "profile": {
+        "title": "Questionnaire for selecting documents",
+        "nothingPicked": "no special categories — only the general documents are required",
+        "details": "Details",
+        "personalTitle": "Personal data (from the employee card)",
+        "gender": "Sex",
+        "male": "Male",
+        "female": "Female",
+        "birthDate": "Date of birth",
+        "ages": "age {{now}}, at hire {{atHire}}",
+        "citizenship": "Citizenship",
+        "notChosen": "not selected",
+        "citizenshipKinds": {
+          "kz": "Citizen of Kazakhstan",
+          "foreign": "Foreign citizen",
+          "stateless": "Stateless person",
+          "kandas": "Kandas"
+        },
+        "recognized": "Card says “{{text}}” — recognized as a citizen of Kazakhstan.",
+        "unrecognized": "Card says “{{text}}” — choose the citizenship type to select the documents.",
+        "save": "Save and select documents",
+        "saved": "Card data saved — the file composition was recalculated",
+        "readOnly": "These fields can be changed by an HR officer with the “Passport, IIN, date of birth” permission.",
+        "hiddenValues": "Sex, date of birth and citizenship are visible to HR officers with the “Passport, IIN, date of birth” permission. Documents are still selected by them.",
+        "pickedBy": "selected {{reason}}",
+        "notNeededBy": "not required {{reason}}",
+        "noData": "no data — mark manually",
+        "byData": "From personal data",
+        "workTitle": "Position and working conditions",
+        "positionHint": "Materially responsible, medical and dispensary certificates can be set on the position — then they are selected for everyone in it."
+      },
+      "editCategories": "Edit",
+      "categoriesHint": "A category adds its own documents to the file. Mark only what applies to the position: requesting extra documents is prohibited (Labour Code art. 32 para 6).",
+      "allInPlace": "All required documents are in place.",
+      "nothingToShow": "No items.",
+      "registry": {
+        "filterComplete": "Complete",
+        "filterLabel": "Which files to show",
+        "lacks": "{{n}} missing",
+        "emptyMissing": "All current employees have every required document.",
+        "title": "Personnel files",
+        "subtitle": "Employee files: number, document completeness, status. Click a row to open the file.",
+        "search": "Search by name, file number, personnel number, position",
+        "filterActive": "Current employees",
+        "filterMissing": "Missing documents",
+        "filterDismissed": "Dismissed",
+        "filterToClose": "To close",
+        "filterArchiveDue": "Due for archive",
+        "filterArchived": "Archived",
+        "filterAll": "All",
+        "numberShort": "No. {{n}}",
+        "counts": "Shown: {{shown}} of {{total}} · current employees missing documents: {{missing}}",
+        "loadError": "Could not load the personnel file register",
+        "employee": "Employee",
+        "opened": "Opened",
+        "documents": "Documents",
+        "status": "Status",
+        "empty": "No files found",
+        "complete": "Complete",
+        "dismissed": "Dismissed {{date}}",
+        "active": "Employed",
+        "notClosed": "file not closed",
+        "closedOn": "closed {{date}}",
+        "closedDue": "closed {{date}} — due for archive",
+        "archivedOn": "archived since {{date}}",
+        "journal": "Register log",
+        "journalFile": "Personnel files register log",
+        "emptyArchiveDue": "No files are due for the archive: a closed file stays with HR for a year."
+      },
+      "military": {
+        "title": "Military registration",
+        "status": "Military duty status",
+        "notLiable": "Not registered",
+        "liable": "Reservist",
+        "conscript": "Conscript",
+        "reserveCategory": "Reserve category",
+        "rank": "Military rank",
+        "composition": "Personnel category",
+        "specialtyCode": "Military specialty code",
+        "fitness": "Fitness category",
+        "commissariat": "Local military authority",
+        "specialRegistration": "Special registration",
+        "document": "Military ID",
+        "removedAt": "Removed from registration",
+        "removalReason": "Reason for removal",
+        "saved": "Military registration saved",
+        "loadError": "Could not load military registration"
+      },
+      "groups": {
+        "title": "T-2 questionnaire: education, experience, family",
+        "hint": "Goes into the T-2 personnel card. Attach copies of diplomas and certificates as files in the file items.",
+        "education": "Education",
+        "experience": "Previous employment",
+        "trainings": "Professional development and training",
+        "relatives": "Family",
+        "addRow": "Add",
+        "removeRow": "Remove row",
+        "empty": "No records",
+        "save": "Save questionnaire",
+        "saved": "Questionnaire saved",
+        "loadError": "Could not load the questionnaire",
+        "columns": {
+          "kind": "Level",
+          "institution": "Institution",
+          "field": "Field of study",
+          "qualification": "Qualification",
+          "year_from": "From (year)",
+          "year_to": "To (year)",
+          "document": "Document",
+          "org": "Organization",
+          "position": "Position",
+          "date_from": "From",
+          "date_to": "To",
+          "note": "Note",
+          "course": "Course, programme",
+          "organization": "Organization",
+          "relation": "Relation",
+          "full_name": "Full name",
+          "birth_date": "Date of birth"
+        }
+      }
+    },
     "employeeCard": {
       "noRights": "Not enough rights for the HR section",
       "backToList": "Back to the list",
@@ -1985,7 +2850,8 @@
       "senderAuto": "My department (automatic)",
       "submit": "Send",
       "success": "Task sent to the department",
-      "error": "Could not send the task"
+      "error": "Could not send the task",
+      "noTargets": "There is nowhere to send it: the company has no other active departments."
     },
     "errors": {
       "task_department_forbidden": "You can only pick your own department or its sub-departments",
@@ -2073,7 +2939,8 @@
       "mirroredHint": "Name, status, dates and manager come from the project and are edited under Projects — read-only here.",
       "addProject": "Add a project to tasks",
       "addProjectShort": "Add project",
-      "projectRequired": "Choose a project"
+      "projectRequired": "Choose a project",
+      "openBoard": "Open board"
     },
     "types": {
       "create": "Create type",
@@ -2103,6 +2970,841 @@
         "planning": "Planning",
         "resources": "Resources and sites",
         "analytics": "Analytics and reports"
+      }
+    },
+    "views": {
+      "label": "Tasks view",
+      "board": "Board",
+      "table": "Table"
+    },
+    "automation": {
+      "open": "Automation",
+      "title": "Automation",
+      "back": "Back to board",
+      "noBoard": "Only department and project boards have automation.",
+      "sectionsLabel": "Automation sections",
+      "sections": {
+        "rule": "Rules",
+        "card_button": "Card buttons",
+        "board_button": "Board buttons",
+        "due": "Due date",
+        "schedule": "Calendar",
+        "log": "Log",
+        "suggestions": "Recommendations"
+      },
+      "about": {
+        "rule": "A rule runs by itself when something happens to a card: it is moved, assigned, a checklist item is checked.",
+        "card_button": "The button appears in the card window and runs its actions when pressed by someone who works on the task.",
+        "board_button": "The button appears in the board header: it runs actions on the cards of a list or board-level actions.",
+        "due": "A due date command runs on, before or after the due date — once per card and due date, from 09:00 platform time.",
+        "schedule": "A calendar command runs at the set time: every day, on working days, on chosen weekdays or once a month — on the cards of a list or as board actions."
+      },
+      "empty": {
+        "rule": "No rules yet.",
+        "card_button": "No card buttons yet.",
+        "board_button": "No board buttons yet.",
+        "labels": "no labels — the task administrator creates them",
+        "fields": "no suitable custom fields — add them in the board settings",
+        "templates": "no templates — add them in the board settings",
+        "options": "the field has no options",
+        "due": "No due date commands yet.",
+        "schedule": "No calendar commands yet."
+      },
+      "create": {
+        "rule": "Create a rule",
+        "card_button": "Create a card button",
+        "board_button": "Create a board button",
+        "due": "Create a due date command",
+        "schedule": "Create a calendar command"
+      },
+      "readOnly": "Only the board administrator can change automation.",
+      "preset": {
+        "open": "HTQ process template",
+        "title": "Apply the «HTQ task process» template",
+        "about": "Process lists, the «Причина ожидания» and «Взята в работу» fields, the «Протокольные поручения» and «Просрочено» labels, the «Чек-лист» template and 31 automations. Below is what will change on this board.",
+        "created": "Will be created",
+        "updated": "Will be restored to the template",
+        "fields": "New fields",
+        "labels": "New labels",
+        "templates": "New checklist templates",
+        "unchanged": "Template automations without changes: {{count}}",
+        "nothing": "The template is already applied — nothing to change.",
+        "warning": "Changes to template automations and the names, colors and hiding of lists will be restored to the template. Your own automations stay as they are.",
+        "apply": "Apply",
+        "applied": "Template applied: created {{created}}, restored {{updated}}",
+        "failed": "Could not apply the template",
+        "previewFailed": "Could not work out what will change"
+      },
+      "disabled": "disabled",
+      "broken": "Broken: {{reason}}. Fix it and save — then it can be enabled again.",
+      "toggle": "Enable or disable «{{name}}»",
+      "edit": "Edit «{{name}}»",
+      "copy": "Copy «{{name}}»",
+      "delete": "Delete «{{name}}»",
+      "up": "Move up: «{{name}}»",
+      "down": "Move down: «{{name}}»",
+      "deleteTitle": "Delete «{{name}}»?",
+      "deleteText": "The automation will stop working. Its run log stays.",
+      "confirmDelete": "Delete",
+      "cancel": "Cancel",
+      "icon": "Icon",
+      "placeholder": "…",
+      "yes": "yes",
+      "no": "no",
+      "deleted": "deleted (#{{id}})",
+      "hiddenColumn": "(hidden)",
+      "errors": {
+        "save": "Could not save the automation",
+        "delete": "Could not delete the automation",
+        "copy": "Could not copy the automation"
+      },
+      "builder": {
+        "editTitle": "Editing «{{name}}»",
+        "when": {
+          "rule": "When",
+          "card_button": "Button",
+          "board_button": "Button",
+          "due": "When",
+          "schedule": "When"
+        },
+        "pickTrigger": "Find the event that starts the rule: the phrase is added right away, just fill in what is highlighted.",
+        "changeTrigger": "Change",
+        "buttonName": "Button name",
+        "buttonNameHint": "The button name and icon are set in the first step.",
+        "if": "If",
+        "ifHint": "Optional: the rule runs only when all conditions hold.",
+        "addCondition": "Add condition",
+        "removeCondition": "Remove condition",
+        "then": "Then",
+        "boardActionsHint": "A button without a list runs board actions: create a card, sort a list, notify.",
+        "actionUp": "Move action up",
+        "actionDown": "Move action down",
+        "removeAction": "Remove action",
+        "nameStep": "Name",
+        "name": "Name",
+        "nameHint": "The name is built from the phrase — you can change it.",
+        "enabled": "Enabled",
+        "save": "Save",
+        "needTrigger": "Choose when it should run.",
+        "needAction": "Add at least one action.",
+        "fillFields": "Fill in the highlighted fields.",
+        "pickTriggerButton": "Choose when it runs",
+        "addAction": "Add action",
+        "preview": "Reads as",
+        "previewEmpty": "Choose when it runs and add an action — the automation's sentence will appear here.",
+        "previewNoActions": "add an action"
+      },
+      "group": {
+        "trigger": {
+          "move": "Card move",
+          "changes": "Card changes",
+          "dates": "Dates",
+          "checklists": "Checklists",
+          "content": "Comments",
+          "fields": "Fields"
+        },
+        "action": {
+          "move": "Move",
+          "labels": "Labels",
+          "tasks": "Cards",
+          "dates": "Dates",
+          "checklists": "Checklists",
+          "members": "Members",
+          "content": "Content",
+          "fields": "Fields",
+          "sort": "Sort"
+        },
+        "condition": {
+          "column": "List",
+          "labels": "Labels",
+          "people": "People",
+          "dates": "Dates",
+          "checklists": "Checklists",
+          "content": "Text",
+          "fields": "Fields and priority",
+          "tasks": "Subtasks"
+        }
+      },
+      "slot": {
+        "column": "List",
+        "label": "Label",
+        "person": "Employee",
+        "people": "Employees",
+        "field": "Field",
+        "fieldOp": "Operation",
+        "fieldValue": "Value",
+        "template": "Template",
+        "number": "Number",
+        "text": "Text",
+        "longText": "Text",
+        "time": "Time",
+        "weekdays": "Weekdays",
+        "choice": "Option",
+        "scope": "On what",
+        "dueOffset": "When",
+        "working": "Days",
+        "labels": "Labels",
+        "multiChoice": "Roles",
+        "priority": "Priority"
+      },
+      "pick": {
+        "column": "list…",
+        "label": "label…",
+        "field": "field…",
+        "option": "option…",
+        "person": "employee…",
+        "fieldFirst": "choose a field first",
+        "labels": "labels…",
+        "priority": "priority…"
+      },
+      "people": {
+        "hint": "Start typing a name",
+        "none": "Nobody found",
+        "allPicked": "Everyone found is already selected",
+        "add": "add",
+        "remove": "Remove {{name}}"
+      },
+      "variables": {
+        "insert": "Insert a variable",
+        "cardname": "card title",
+        "username": "name of the person who did it",
+        "date": "today's date",
+        "duedate": "card due date"
+      },
+      "sentence": {
+        "if": "if",
+        "and": "and"
+      },
+      "scope": {
+        "board": "board actions",
+        "all": "all cards of the board",
+        "column": "cards in «{{value}}»"
+      },
+      "due": {
+        "on": "on the due date",
+        "before": "{{count}} {{unit}} before the due date",
+        "after": "{{count}} {{unit}} after the due date",
+        "days": "days",
+        "workdays": "working days",
+        "pick": {
+          "before": "before the due date",
+          "after": "after the due date"
+        }
+      },
+      "weekday": {
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat",
+        "7": "Sun"
+      },
+      "fmt": {
+        "label": "the «{{value}}» label",
+        "checklist": "the «{{value}}» checklist",
+        "in_checklist": "in the «{{value}}» checklist",
+        "to_checklist": "to the «{{value}}» checklist",
+        "item": "the «{{value}}» item",
+        "template": "from the «{{value}}» template",
+        "day_of_month": "on day {{value}}",
+        "time": "at {{value}}",
+        "days": "{{value}} days"
+      },
+      "any": {
+        "column_in": "any list",
+        "column_from": "any list",
+        "column_to": "any list",
+        "label": "any label",
+        "person": "anyone",
+        "checklist": "any checklist",
+        "in_checklist": "in any checklist",
+        "to_checklist": "to any checklist",
+        "first_checklist": "to the first checklist",
+        "item": "any item",
+        "template": "empty",
+        "priority": "any",
+        "priority_default": "default (medium)",
+        "no_checklist": "no checklist",
+        "all_checklists": "all checklists",
+        "all_checklists_in": "in all checklists"
+      },
+      "phrase": {
+        "trigger": {
+          "card_created": "when a card is [how] in [status]",
+          "moved": "when a card is moved from [from_status] to [to_status]",
+          "completed": "when a card is marked as complete",
+          "uncompleted": "when a card is marked as incomplete",
+          "cancelled": "when a card is cancelled",
+          "column_count": "when the number of cards in [status] becomes [op] [count]",
+          "label_added": "when [label_id] is added to a card",
+          "label_removed": "when [label_id] is removed from a card",
+          "attachment_added": "when a file is attached to a card",
+          "assignee_added": "when [user_id] is added as an assignee",
+          "assignee_removed": "when [user_id] is removed as an assignee",
+          "supervisor_set": "when a supervisor is set on a card",
+          "supervisor_removed": "when the supervisor is removed from a card",
+          "due_set": "when a due date is set on a card",
+          "due_changed": "when the due date of a card is changed",
+          "due_removed": "when the due date is removed from a card",
+          "checklist_added": "when [title] is added to a card",
+          "checklist_completed": "when [title] is completed",
+          "checklist_uncompleted": "when [title] gets an unchecked item",
+          "item_checked": "when [text] is checked [checklist_title]",
+          "item_unchecked": "when [text] is unchecked [checklist_title]",
+          "item_added": "when [text] is added [checklist_title]",
+          "comment_added": "when [match] [text] is posted on a card",
+          "field_changed": "when the [field_id] field [op] [value]",
+          "fields_filled": "when all custom fields of a card are filled in",
+          "priority_changed": "when the card priority is changed to [to]",
+          "subtasks_completed": "when all subtasks of the card are finished"
+        },
+        "kind": {
+          "card_button": "card button",
+          "board_button": "board button — [cards]",
+          "due": "[offset_days]",
+          "schedule": "[freq] [weekdays] [day_of_month] [time] — [cards]"
+        },
+        "condition": {
+          "in_column": "the card [negate] in [status]",
+          "has_label": "the card [negate] [label_id]",
+          "assigned": "the card is [who] [user_id]",
+          "has_due": "the card [negate]",
+          "due_window": "the due date [negate] [window] [days]",
+          "checklists_complete": "all checklists of the card are complete",
+          "checklists_incomplete": "the card has an unchecked checklist item",
+          "has_checklist": "the card [negate] [title]",
+          "title": "the card has a title [negate] [match] [text]",
+          "description": "the card has a description [negate] [match] [text]",
+          "field": "the [field_id] field is [op] [value]",
+          "fields_filled": "all custom fields of the card are [negate] filled in",
+          "actor": "it was done [op] [user_id]",
+          "in_column_for": "the card [negate] in its list for more than [days] [working]",
+          "idle_for": "the card [negate] without manual changes for more than [days] [working]",
+          "actor_role": "it was done [negate] [role]",
+          "priority": "the card priority is [op] [value]",
+          "has_start": "the card [negate]",
+          "has_open_subtasks": "the card [negate] unfinished subtasks"
+        },
+        "action": {
+          "move": "move the card to [status], [position]",
+          "reposition": "move the card [position] of its list",
+          "cancel": "cancel the card",
+          "complete": "mark the card as complete",
+          "block": "block the move with the message [message]",
+          "add_label": "add the [label_id] label",
+          "remove_label": "remove the [label_id] label",
+          "remove_all_labels": "remove all labels",
+          "create_task": "create a card [summary] in [status] [assignee_ids] [due_in_days] [due_working] [label_ids] [priority] [template_id] [description] [unique]",
+          "copy_task": "copy the card as [summary] to [status]",
+          "set_due": "set the due date [mode] [days] [working] [field_id]",
+          "shift_due": "shift the due date by [days] [working]",
+          "clear_due": "remove the due date",
+          "set_start_today": "set the start date to today",
+          "clear_start": "remove the start date",
+          "add_checklist": "add the checklist [title] [template_id]",
+          "add_item": "add the item [text] [checklist_title]",
+          "check_item": "check the item [text] [checklist_title]",
+          "uncheck_item": "uncheck the item [text] [checklist_title]",
+          "remove_item": "remove the item [text] [checklist_title]",
+          "check_all": "check all checklist items",
+          "reset_all": "uncheck all checklist items",
+          "add_assignee": "add [user_id] as an assignee",
+          "remove_assignee": "remove [user_id] as an assignee",
+          "random_assignee": "assign a random person from [user_ids]",
+          "round_robin_assignee": "assign the next person in turn from [user_ids]",
+          "set_supervisor": "set the supervisor to [who] [user_id]",
+          "join_actor": "add the person who did it as an assignee",
+          "remove_all_assignees": "remove all assignees",
+          "watch_actor": "make the person who did it watch the card",
+          "rename": "rename the card to [summary]",
+          "set_description": "[mode] the description: [text]",
+          "comment": "post the comment [text]",
+          "notify": "notify [user_ids]: [text]",
+          "set_field": "set the [field_id] field [mode] [value] [days] [working]",
+          "clear_field": "clear the [field_id] field",
+          "increment_field": "change the number in the [field_id] field by [by]",
+          "shift_field_date": "shift the date in the [field_id] field by [days] [working]",
+          "sort_column": "sort the [status] list by [by] [field_id], [direction]",
+          "notify_roles": "notify [roles]: [text]",
+          "set_priority": "set the priority to [value]",
+          "create_subtask": "create the subtask [summary] in [status] [assign] [due_in_days] [due_working] [template_id]",
+          "remove_checklist": "remove [title]",
+          "remove_checked_items": "remove checked items [checklist_title]"
+        }
+      },
+      "choice": {
+        "trigger": {
+          "card_created": {
+            "how": {
+              "created": "created",
+              "arrived": "moved in from another board",
+              "any": "added"
+            }
+          },
+          "column_count": {
+            "op": {
+              "eq": "exactly",
+              "gt": "more than",
+              "lt": "less than"
+            }
+          },
+          "comment_added": {
+            "match": {
+              "any": "a comment",
+              "starts_with": "a comment starting with",
+              "contains": "a comment containing"
+            }
+          },
+          "field_changed": {
+            "op": {
+              "set": "is filled in",
+              "cleared": "is cleared",
+              "equals": "is set to",
+              "checked": "is checked",
+              "unchecked": "is unchecked",
+              "gt": "is set above",
+              "lt": "is set below"
+            }
+          }
+        },
+        "kind": {
+          "schedule": {
+            "freq": {
+              "daily": "every day",
+              "weekdays": "every working day",
+              "weekly": "on",
+              "monthly": "every month"
+            }
+          }
+        },
+        "condition": {
+          "in_column": {
+            "negate": {
+              "false": "is",
+              "true": "is not"
+            }
+          },
+          "has_label": {
+            "negate": {
+              "false": "has",
+              "true": "does not have"
+            }
+          },
+          "assigned": {
+            "who": {
+              "anyone": "assigned to someone",
+              "nobody": "not assigned",
+              "user": "assigned to",
+              "only_user": "assigned only to"
+            }
+          },
+          "has_due": {
+            "negate": {
+              "false": "has a due date",
+              "true": "has no due date"
+            }
+          },
+          "due_window": {
+            "negate": {
+              "false": "is",
+              "true": "is not"
+            },
+            "window": {
+              "today": "today",
+              "overdue": "in the past",
+              "within_days": "within the next",
+              "this_week": "this week",
+              "this_month": "this month"
+            }
+          },
+          "has_checklist": {
+            "negate": {
+              "false": "has the checklist",
+              "true": "has no checklist"
+            }
+          },
+          "title": {
+            "negate": {
+              "false": "",
+              "true": "not"
+            },
+            "match": {
+              "starts_with": "starting with",
+              "contains": "containing"
+            }
+          },
+          "description": {
+            "negate": {
+              "false": "",
+              "true": "not"
+            },
+            "match": {
+              "starts_with": "starting with",
+              "contains": "containing",
+              "empty": "being empty"
+            }
+          },
+          "field": {
+            "op": {
+              "set": "filled in",
+              "empty": "empty",
+              "equals": "equal to",
+              "checked": "checked",
+              "unchecked": "unchecked",
+              "gt": "greater than",
+              "lt": "less than"
+            }
+          },
+          "fields_filled": {
+            "negate": {
+              "false": "",
+              "true": "not"
+            }
+          },
+          "actor": {
+            "op": {
+              "is": "by",
+              "is_not": "not by",
+              "automation": "by an automation",
+              "person": "by a person, not an automation"
+            }
+          },
+          "in_column_for": {
+            "negate": {
+              "false": "has been",
+              "true": "has not been"
+            },
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "idle_for": {
+            "negate": {
+              "false": "has been",
+              "true": "has not been"
+            },
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "actor_role": {
+            "negate": {
+              "false": "by",
+              "true": "not by"
+            },
+            "role": {
+              "assignee": "an assignee",
+              "supervisor": "the supervisor",
+              "author": "the author",
+              "board_admin": "the department head (project owner)"
+            }
+          },
+          "priority": {
+            "op": {
+              "is": "",
+              "is_not": "not",
+              "at_least": "at least",
+              "at_most": "at most"
+            }
+          },
+          "has_start": {
+            "negate": {
+              "false": "has a start date",
+              "true": "has no start date"
+            }
+          },
+          "has_open_subtasks": {
+            "negate": {
+              "false": "has",
+              "true": "has no"
+            }
+          }
+        },
+        "action": {
+          "move": {
+            "position": {
+              "bottom": "to the bottom",
+              "top": "to the top"
+            }
+          },
+          "reposition": {
+            "position": {
+              "top": "to the top",
+              "bottom": "to the bottom"
+            }
+          },
+          "set_due": {
+            "mode": {
+              "today": "to today",
+              "in_days": "in",
+              "field": "from the field",
+              "next_workday": "to the next working day",
+              "end_of_week": "to the end of the week",
+              "end_of_month": "to the end of the month"
+            },
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "shift_due": {
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "set_supervisor": {
+            "who": {
+              "user": "the employee",
+              "actor": "the person who did it"
+            }
+          },
+          "set_description": {
+            "mode": {
+              "replace": "replace",
+              "append": "append to"
+            }
+          },
+          "set_field": {
+            "mode": {
+              "value": "to",
+              "today": "to today",
+              "in_days": "to the date in"
+            },
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "shift_field_date": {
+            "working": {
+              "false": "days",
+              "true": "working days"
+            }
+          },
+          "sort_column": {
+            "by": {
+              "due": "due date",
+              "priority": "priority",
+              "title": "title",
+              "created": "creation date",
+              "field": "field"
+            },
+            "direction": {
+              "asc": "ascending",
+              "desc": "descending"
+            },
+            "direction_by": {
+              "due": {
+                "asc": "earliest due first",
+                "desc": "latest due first"
+              },
+              "priority": {
+                "asc": "most important first",
+                "desc": "least important first"
+              },
+              "title": {
+                "asc": "A to Z",
+                "desc": "Z to A"
+              },
+              "created": {
+                "asc": "oldest first",
+                "desc": "newest first"
+              },
+              "field": {
+                "asc": "ascending",
+                "desc": "descending"
+              }
+            }
+          },
+          "create_task": {
+            "due_working": {
+              "false": "days",
+              "true": "working days"
+            },
+            "unique": {
+              "false": "always create",
+              "true": "only if no such card exists yet"
+            }
+          },
+          "notify_roles": {
+            "roles": {
+              "assignees": "the assignees",
+              "supervisor": "the supervisor",
+              "author": "the author",
+              "watchers": "the watchers",
+              "board_admins": "the department head (project owner)"
+            }
+          },
+          "create_subtask": {
+            "assign": {
+              "none": "none",
+              "same": "same as the card",
+              "actor": "the person who did it"
+            },
+            "due_working": {
+              "false": "days",
+              "true": "working days"
+            }
+          }
+        }
+      },
+      "boardButtons": {
+        "label": "Board buttons",
+        "done": "«{{name}}» — done",
+        "noCards": "«{{name}}»: no matching cards",
+        "result": "«{{name}}»: ran on {{done}} of {{cards}} cards",
+        "skipped": "Skipped cards you do not work on: {{count}}",
+        "failed": "The button did not run"
+      },
+      "cardButtons": {
+        "label": "Automation buttons",
+        "done": "«{{name}}» — done",
+        "failed": "The button did not run",
+        "unavailable": "The button does not apply to this card right now"
+      },
+      "priority": {
+        "critical": "critical",
+        "high": "high",
+        "medium": "medium",
+        "low": "low",
+        "trivial": "trivial"
+      },
+      "prefix": {
+        "assignees": ", assignees:",
+        "due_in": ", due in",
+        "labels": ", labels:",
+        "priority": ", priority",
+        "checklist": ", checklist",
+        "description": ", description:",
+        "unique": ",",
+        "assign": ", assignees:"
+      },
+      "nextRun": "Next run: {{when}}",
+      "log": {
+        "title": "Run log",
+        "about": "What the board automation did: runs, unmet conditions, failures and setting changes. Kept for 90 days, setting changes — forever.",
+        "adminOnly": "Only the board administrator can see the run log.",
+        "problems": "Problems only",
+        "rule": "Automation",
+        "allRules": "All automations",
+        "empty": "No runs yet.",
+        "emptyProblems": "No problems.",
+        "deletedRule": "Automation deleted",
+        "more": "Show more",
+        "status": {
+          "ok": "Done",
+          "no_match": "Conditions not met",
+          "failed": "Failed",
+          "blocked": "Blocked",
+          "limited": "Hit a limit",
+          "skipped": "Skipped",
+          "changed": "Settings"
+        },
+        "details": {
+          "actions": "Actions run: {{count}}",
+          "blocked": "Move from «{{from}}» to «{{to}}» blocked: {{message}}",
+          "skipped": "Run at {{planned}} skipped — the platform was down",
+          "broken": "Broken: {{reason}}",
+          "created": "Created",
+          "updated": "Changed",
+          "deleted": "Deleted"
+        }
+      },
+      "suggestions": {
+        "title": "Recommendations",
+        "about": "Suggestions come from your own manual actions on this board over 30 days: what you repeated 10 times or more can become a card button. Everyone has their own.",
+        "empty": "No suggestions yet: they appear once you repeat the same action on this board 10 times within 30 days.",
+        "stats": "Repeated: {{count}}, last — {{date}}",
+        "add": "Add button",
+        "dismiss": "Hide",
+        "added": "The «{{name}}» button was added to the board cards",
+        "addFailed": "Could not add the button",
+        "dismissFailed": "Could not hide the suggestion",
+        "adviceOnly": "Only the board administrator can add the button — let them know."
+      },
+      "presetBadge": "HTQ template",
+      "picker": {
+        "search": "Search by words…",
+        "none": "Nothing found — try another word."
+      },
+      "recipes": {
+        "title": "Ready-made scenarios",
+        "done_unmark_overdue": {
+          "name": "Done — remove “Overdue”",
+          "about": "When a card is marked done, the “Overdue” label is removed."
+        },
+        "new_task_checklist": {
+          "name": "Checklist for new cards",
+          "about": "Every new card gets a checklist from the board template."
+        },
+        "assigned_to_todo": {
+          "name": "Assigned — to “To do”",
+          "about": "As soon as a card in “Backlog” gets an assignee, it moves to “To do”."
+        },
+        "critical_notify": {
+          "name": "Critical priority — notify",
+          "about": "The card supervisor and board admins learn about a critical card right away."
+        },
+        "done_check": {
+          "name": "Done — please check",
+          "about": "The author and the supervisor are notified that the card is done."
+        },
+        "take": {
+          "name": "Take it",
+          "about": "Card button in “To do”: move to “In progress”, add whoever pressed it as an assignee, start today."
+        },
+        "submit": {
+          "name": "Hand in",
+          "about": "Card button in “In progress”: mark the card done."
+        },
+        "split": {
+          "name": "Subtask",
+          "about": "Card button: a subtask “Part: …” with the same assignees."
+        },
+        "sort_priority": {
+          "name": "Important first",
+          "about": "Board button: sort “To do” by priority, critical on top."
+        },
+        "due_tomorrow": {
+          "name": "Remind a day before due",
+          "about": "One working day before the due date, a comment for the card members appears."
+        },
+        "overdue_label": {
+          "name": "Overdue — label and comment",
+          "about": "The day after the due date: the “Overdue” label and a comment for the members."
+        },
+        "overdue_escalation": {
+          "name": "Overdue escalation",
+          "about": "3 working days after the due date, the supervisor and board admins are notified."
+        },
+        "weekly_report": {
+          "name": "Weekly report",
+          "about": "Every Monday at 09:00 — a “Weekly report” card; no new one while the previous is open."
+        },
+        "stuck_blocked": {
+          "name": "Stuck in “Blocked”",
+          "about": "On working days, the supervisor learns about cards waiting longer than 5 working days."
+        },
+        "daily_sort": {
+          "name": "Morning sort by due date",
+          "about": "Every day at 08:30, “To do” is sorted by due date."
+        },
+        "texts": {
+          "critical": "Card “{cardname}” was set to critical priority.",
+          "done": "Card “{cardname}” is done — please check the result.",
+          "part": "Part: {cardname}",
+          "tomorrow": "@card Card “{cardname}” is due tomorrow — {duedate}.",
+          "overdue": "@card Card “{cardname}” is past due ({duedate}). Move the due date or write the reason.",
+          "escalation": "Card “{cardname}” is 3 working days overdue (due {duedate}). Check what is blocking it.",
+          "report": "Weekly report",
+          "stuck": "Card “{cardname}” has been in “Blocked” for more than 5 working days. Look into the reason.",
+          "checklist": "Checklist"
+        },
+        "present": "Already on the board"
       }
     },
     "projectStaff": {
@@ -2791,6 +4493,397 @@
       "meter": "m",
       "sqMeter": "m²",
       "ton": "t"
+    },
+    "board": {
+      "addCard": "Add a card",
+      "addCardPlaceholder": "Enter a task title",
+      "addFailed": "Could not add the card",
+      "badge": {
+        "attachments": "Attachments",
+        "checklist": "Checklist",
+        "comments": "Comments",
+        "description": "Has a description",
+        "due": "Due date",
+        "priority": "Priority",
+        "field": "{{name}}: {{value}}"
+      },
+      "cancel": "Cancel",
+      "card": {
+        "complete": "Mark complete",
+        "completed": "Complete",
+        "new": "New task",
+        "quickEdit": "Quick edit",
+        "sentTo": "Sent to “{{name}}”",
+        "sent": "Sent to another department"
+      },
+      "column": {
+        "actions": "List actions",
+        "collapse": "Collapse list",
+        "color": "List colour",
+        "empty": "No cards",
+        "expand": "Expand list “{{title}}”",
+        "hide": "Hide list",
+        "menu": "List actions",
+        "more": "Show more",
+        "noColor": "No colour"
+      },
+      "filter": {
+        "activity": "Activity",
+        "activity1w": "Active in the last week",
+        "activity2w": "Active in the last two weeks",
+        "activity4w": "Active in the last four weeks",
+        "activityStale": "Without activity in the last four weeks",
+        "assignedToMe": "Assigned to me",
+        "complete": "Marked as complete",
+        "completion": "Card status",
+        "due": "Due date",
+        "dueDay": "Due in the next day",
+        "dueMonth": "Due in the next month",
+        "dueNone": "No dates",
+        "dueOverdue": "Overdue",
+        "dueWeek": "Due in the next week",
+        "hideEmpty": "Hide lists without matching cards",
+        "hint": "Within a group any ticked condition matches; across groups all of them must.",
+        "incomplete": "Not marked as complete",
+        "keyword": "Keyword",
+        "keywordPlaceholder": "Task title or key",
+        "labels": "Labels",
+        "labelsEmpty": "The company has no labels yet — they are created in a task card.",
+        "members": "Members",
+        "newOnly": "Only tasks I have not opened yet",
+        "newSection": "New",
+        "noLabels": "No labels",
+        "noMembers": "No assignees",
+        "nothing": "No card matches the filter.",
+        "reset": "Clear filter",
+        "title": "Filter"
+      },
+      "kind": {
+        "department": "Department board",
+        "personal": "Personal board",
+        "project": "Project board"
+      },
+      "labels": {
+        "collapse": "Hide label names",
+        "expand": "Show label names"
+      },
+      "loadFailed": "The board could not be loaded",
+      "loadMoreFailed": "Could not load the cards",
+      "moveFailed": "Could not move the card",
+      "notFound": "The board does not exist or is not visible to you",
+      "personalTitle": "My tasks",
+      "quick": {
+        "close": "Close",
+        "copyLink": "Copy link",
+        "linkCopied": "Link copied",
+        "move": "Move",
+        "noTargets": "There is nowhere to move the task from this list: the other lists are hidden or not allowed by the status flow.",
+        "open": "Open card",
+        "save": "Save"
+      },
+      "renameFailed": "Could not rename the task",
+      "settings": {
+        "allHidden": "At least one list has to stay on the board.",
+        "columnTitle": "Title of the “{{status}}” list",
+        "hidden": "Hidden",
+        "hiddenCount": "hidden: {{count}}",
+        "hint": "A list is a task status. The board may rename, colour and hide it; the transitions between statuses stay the same.",
+        "open": "Settings",
+        "save": "Save",
+        "title": "Board lists",
+        "boardTitle": "Board settings",
+        "description": "Only the board admin changes these settings."
+      },
+      "settingsFailed": "Could not save the board settings",
+      "switcher": {
+        "departments": "Department boards",
+        "noDepartments": "No department boards: HR records do not list you in any department.",
+        "notFound": "No board found",
+        "open": "Other boards",
+        "projects": "Project boards",
+        "search": "Find a board"
+      },
+      "toPersonal": "To my board",
+      "colors": {
+        "green": "Green",
+        "yellow": "Yellow",
+        "orange": "Orange",
+        "red": "Red",
+        "purple": "Purple",
+        "blue": "Blue",
+        "sky": "Sky",
+        "lime": "Lime",
+        "pink": "Pink",
+        "gray": "Grey"
+      },
+      "notifications": {
+        "failed": "Could not change the board notifications",
+        "off": "Notifications about your tasks on this board are off",
+        "on": "Notifications about your tasks on this board are on",
+        "turnOff": "Turn off notifications about my tasks on this board",
+        "turnOn": "Turn on notifications about my tasks on this board"
+      },
+      "openOnBoard": "Open on board"
+    },
+    "card": {
+      "add": {
+        "checklist": "Checklist",
+        "dates": "Dates",
+        "labels": "Labels",
+        "members": "Members"
+      },
+      "dates": {
+        "clear": "Remove dates",
+        "due": "Due date",
+        "none": "No dates",
+        "order": "The due date cannot be earlier than the start.",
+        "start": "Start",
+        "title": "Dates"
+      },
+      "description": "Description",
+      "descriptionPlaceholder": "Add a more detailed description…",
+      "dialogHint": "Task card window",
+      "labels": {
+        "create": "Create label",
+        "createFailed": "Could not create the label",
+        "edit": "Edit labels",
+        "empty": "There are no labels yet — the task administrator creates them.",
+        "emptyAdmin": "There are no labels yet — create the first one below.",
+        "newName": "New label name",
+        "notFound": "No such labels",
+        "search": "Search labels",
+        "title": "Labels"
+      },
+      "loadFailed": "The card could not be loaded",
+      "loading": "Card",
+      "members": {
+        "add": "Add a member",
+        "allAdded": "Everyone found is already on the card.",
+        "hint": "Type at least two letters of a name, login or email.",
+        "none": "No assignees",
+        "notFound": "Nobody found — check the spelling.",
+        "onCard": "Card assignees",
+        "primary": "Primary assignee",
+        "remove": "Remove from assignees",
+        "search": "Find an employee",
+        "title": "Members"
+      },
+      "move": {
+        "cancel": "Cancel task",
+        "none": "The status flow allows no move from this list.",
+        "title": "Move to list"
+      },
+      "noDescription": "No description",
+      "openPage": "Open as a page",
+      "peopleFailed": "Could not change the members",
+      "priority": "Priority",
+      "save": "Save",
+      "saveFailed": "Could not save the task",
+      "supervisor": "Supervisor",
+      "title": "Task title",
+      "unavailable": "The card is unavailable: the task does not exist or is not visible to you",
+      "unwatch": "Stop watching",
+      "watch": "Watch"
+    },
+    "checklist": {
+      "add": "Add",
+      "addItem": "Add an item",
+      "allDone": "All items are checked.",
+      "defaultTitle": "Checklist",
+      "delete": "Delete",
+      "deleteItem": "Delete item",
+      "failed": "Could not change the checklist",
+      "hideDone": "Hide checked items",
+      "itemPlaceholder": "Add an item",
+      "new": "Add checklist",
+      "rename": "Checklist title",
+      "renameItem": "Item text",
+      "showDone": "Show checked items ({{count}})",
+      "copyFrom": "Copy items from…",
+      "noTemplate": "(no template)",
+      "titleLabel": "Title"
+    },
+    "feed": {
+      "accessApproved": "access request {{kind}} approved",
+      "accessApprovedFor": "access request {{kind}} from {{name}} approved",
+      "accessCancelled": "access request {{kind}} withdrawn",
+      "accessRejected": "access request {{kind}} rejected",
+      "accessRejectedFor": "access request {{kind}} from {{name}} rejected",
+      "accessRequested": "access request {{kind}}",
+      "assignee": "primary assignee — {{name}}",
+      "assigneeRemoved": "primary assignee removed",
+      "automation": "Automation",
+      "changed": "{{field}}: {{from}} → {{to}}",
+      "checklistAdded": "checklist “{{name}}” added",
+      "checklistDeleted": "checklist “{{name}}” deleted",
+      "checklistRenamed": "checklist “{{from}}” renamed to “{{to}}”",
+      "claim": "task taken into work",
+      "commentFailed": "Could not post the comment",
+      "commentPlaceholder": "Write a comment…",
+      "delegateAdded": "delegate — {{name}}",
+      "delegateRemoved": "delegation removed: {{name}}",
+      "department": "department — {{name}}",
+      "description": "description changed",
+      "due": "due date — {{date}}",
+      "dueRemoved": "due date removed",
+      "empty": "No comments or events yet.",
+      "hideDetails": "Hide details",
+      "itemAdded": "item “{{name}}” added",
+      "itemChecked": "item “{{name}}” completed",
+      "itemDeleted": "item “{{name}}” deleted",
+      "itemRenamed": "item “{{from}}” → “{{to}}”",
+      "itemUnchecked": "item “{{name}}” marked incomplete",
+      "loadFailed": "The activity could not be loaded",
+      "loading": "Loading…",
+      "more": "Show more",
+      "priority": "priority: {{to}}",
+      "progress": "progress {{value}}%",
+      "reporter": "reporter — {{name}}",
+      "send": "Save",
+      "showDetails": "Show details",
+      "start": "start — {{date}}",
+      "startRemoved": "start date removed",
+      "status": "status: {{from}} → {{to}}",
+      "summary": "title: “{{name}}”",
+      "supervisor": "supervisor — {{name}}",
+      "supervisorRemoved": "supervisor removed",
+      "title": "Comments and activity",
+      "transfer": "moved from department “{{from}}” to “{{to}}”",
+      "fieldDeleted": "deleted field",
+      "fieldChecked": "checkbox \"{{name}}\" checked",
+      "fieldUnchecked": "checkbox \"{{name}}\" unchecked",
+      "fieldCleared": "field \"{{name}}\" cleared (was: {{from}})",
+      "fieldSet": "field \"{{name}}\": {{from}} → {{to}}",
+      "automationNamed": "Automation \"{{name}}\"",
+      "viaRule": "via automation \"{{name}}\"",
+      "viaAutomation": "via automation"
+    },
+    "access": {
+      "banner": "Access requests: {{count}}",
+      "cancel": "Withdraw",
+      "comment": "Comment for the deciders",
+      "failed": "Could not complete the request action",
+      "hint": {
+        "execute": "You will become the primary assignee; the current primary assignee will be removed.",
+        "own": "You will become the task supervisor — or a delegate with full edit rights, if the owner decides so."
+      },
+      "kind": {
+        "execute": "to execute",
+        "own": "to own"
+      },
+      "makeDelegate": "Make a delegate",
+      "makeExecutor": "Make the assignee",
+      "pendingMine": "Access request {{kind}} sent and awaiting a decision",
+      "reject": "Reject",
+      "rejectReason": "Reason (the requester will see it)",
+      "replaceExecutor": "Replace the assignee ({{name}} will be removed)",
+      "request": "Request access",
+      "requestKind": "Access {{kind}}",
+      "requestTitle": "Request access to the task",
+      "send": "Send request",
+      "status": {
+        "approved": "approved",
+        "cancelled": "withdrawn",
+        "pending": "awaiting a decision",
+        "rejected": "rejected"
+      },
+      "transferOwnership": "Transfer ownership"
+    },
+    "requests": {
+      "button": "Requests",
+      "hint": "Requests to execute or own tasks.",
+      "history": {
+        "all": "All",
+        "delegate": "as a delegate",
+        "empty": "No requests or ownership transfers yet.",
+        "failed": "The history could not be loaded.",
+        "forbidden": "The history is visible to the head of this department.",
+        "ownerChange": "Supervisor: {{from}} → {{to}}",
+        "replaced": "removed: {{name}}",
+        "title": "Department history",
+        "transfers": "ownership transfers"
+      },
+      "mine": "Mine",
+      "noneMine": "You have sent no requests in the last 90 days.",
+      "noneToDecide": "No requests await your decision.",
+      "title": "Access requests",
+      "toDecide": "To decide"
+    },
+    "fields": {
+      "tab": "Fields",
+      "hint": "Fields appear in every task card of this board. Tasks of sub-departments use the fields of their own boards.",
+      "empty": "No fields yet — for example, \"Waiting reason\" or \"Stage\".",
+      "new": "New field",
+      "name": "Field name",
+      "namePlaceholder": "For example, \"Waiting reason\"",
+      "nameRequired": "Name the field",
+      "typeFixed": "type cannot change",
+      "type": {
+        "label": "Field type",
+        "text": "Text",
+        "number": "Number",
+        "date": "Date",
+        "checkbox": "Checkbox",
+        "list": "Dropdown"
+      },
+      "options": "Options",
+      "optionsEmpty": "Add the options people will pick from in the card.",
+      "optionName": "Option {{number}}",
+      "optionRemove": "Remove option {{number}}",
+      "optionAdd": "Option",
+      "optionColor": "Option colour",
+      "optionRequired": "Every option needs a name",
+      "optionDuplicate": "Options must not repeat",
+      "optionRemovedHint": "Tasks with a removed option will have the value cleared.",
+      "showOnCard": "Show on card",
+      "showOnCardOf": "Show \"{{name}}\" on the card",
+      "onCard": "On card",
+      "save": "Save",
+      "create": "Create",
+      "up": "Move up",
+      "down": "Move down",
+      "edit": "Edit \"{{name}}\"",
+      "delete": "Delete \"{{name}}\"",
+      "deleteConfirm": "Delete the field \"{{name}}\"? Its values on every task of the board are deleted too.",
+      "deleteYes": "Delete",
+      "failed": "Could not change the board field",
+      "block": "Board fields",
+      "blockOf": "Fields of \"{{name}}\"",
+      "placeholder": "Add a value…",
+      "notNumber": "Enter a number, for example 1250.5",
+      "clear": "Clear \"{{name}}\"",
+      "clearValue": "Clear",
+      "choose": "Choose…",
+      "noOptions": "The dropdown has no options — the board admin adds them in the board settings.",
+      "valueFailed": "Could not save the field value"
+    },
+    "templates": {
+      "tab": "Checklist templates",
+      "hint": "The Checklist button in a task card offers to copy a template's items.",
+      "empty": "No templates yet.",
+      "new": "New template",
+      "title": "Template name",
+      "titlePlaceholder": "For example, \"Checklist\"",
+      "titleRequired": "Name the template",
+      "items": "Items of \"{{name}}\"",
+      "itemsPlaceholder": "One item per line",
+      "count": "Items: {{count}}",
+      "tooMany": "A template holds at most {{count}} items",
+      "tooLong": "An item is at most {{count}} characters",
+      "delete": "Delete the template \"{{name}}\"",
+      "failed": "Could not save the checklist templates"
+    },
+    "profile": {
+      "title": "My tasks",
+      "openBoard": "Open my board",
+      "empty": "No tasks",
+      "create": "Create a task",
+      "counters": "Tasks by list",
+      "overdue": "Overdue",
+      "new": "New",
+      "newMark": "New:",
+      "upcoming": "Coming up",
+      "noUpcoming": "Nothing coming up"
     }
   },
   "settingsPage": {
@@ -5303,6 +7396,73 @@
       "registryClosed": "The full company tree is shown when you have access to the company registry; what is listed here is only what your permissions let you see.",
       "externalEmpty": "There are no subordinate companies: your position is not marked as managerial with participation in the external hierarchy. This is not a loading error — the flag is set on the position's card."
     }
+  },
+  "payroll": {
+    "nav": {
+      "title": "Accruals"
+    },
+    "eyebrow": "Accounting",
+    "title": "Accruals",
+    "subtitle": "Bonuses, business trips and training handed over by HR to accounting. Mark them accrued once the amount is in the payroll; for a business trip, enter the expense report. Salary deductions are capped at 50 % a month (Labour Code art. 115).",
+    "monthsLabel": "Accrual months",
+    "monthHanded": "waiting: {{n}}",
+    "monthAccrued": "accrued: {{n}}",
+    "statusLabel": "Status",
+    "status": {
+      "handed": "Awaiting accrual",
+      "accrued": "Accrued"
+    },
+    "filterHanded": "Awaiting accrual",
+    "filterAccrued": "Accrued",
+    "filterAll": "All",
+    "filtersLabel": "Item filter",
+    "month": "Accrual month",
+    "anyMonth": "All",
+    "purposeLabel": "Document",
+    "anyPurpose": "All",
+    "purpose": {
+      "bonus": "Bonuses",
+      "trip": "Business trips",
+      "trainingReimbursement": "Training: reimbursement to the employee",
+      "trainingRefund": "Training: deduction on dismissal"
+    },
+    "search": "Search",
+    "searchPlaceholder": "Employee, document, number",
+    "loadError": "Failed to load accruals",
+    "selectAll": "Select everything awaiting accrual",
+    "select": "Select: {{title}}",
+    "employee": "Employee",
+    "document": "Document",
+    "department": "Department",
+    "amount": "Amount",
+    "regNumber": "Registration number",
+    "noNumber": "no number",
+    "noAmount": "calculated by accounting",
+    "noAmountShort": "calculated by accounting",
+    "actualShort": "actual {{amount}}",
+    "emptyHanded": "Nothing is awaiting accrual.",
+    "empty": "No items in this selection.",
+    "totalCount": "Total: {{n}}",
+    "withoutAmount": "without amount: {{n}}",
+    "truncated": "Showing {{shown}} of {{total}} — narrow the selection. Totals cover all {{total}}.",
+    "deductionsTotal": "deductions −{{amount}}",
+    "accrueSelected": "Mark accrued ({{n}})",
+    "accruedMany": "Marked accrued: {{n}}",
+    "accruedOne": "Marked accrued",
+    "accrue": "Mark accrued",
+    "unaccrue": "Remove the mark",
+    "unaccrued": "The accrued mark was removed",
+    "unaccrueReason": "Why are you removing the mark",
+    "item": "Accrual item",
+    "snapshotHint": "Document data as of the day it was handed over to accounting.",
+    "handedOver": "Handed over by",
+    "accruedBy": "Accrued by",
+    "report": "Expense report",
+    "noReport": "not entered yet",
+    "actualAmount": "Actually spent, ₸",
+    "reportDate": "Report date",
+    "settled": "Expense report entered",
+    "events": "Log"
   },
   "tender": {
     "nav": {

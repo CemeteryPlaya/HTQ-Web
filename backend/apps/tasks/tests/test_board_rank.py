@@ -1,9 +1,4 @@
-"""Дробная индексация рангов карточек (канбан K2.1, спека §K2.1, §5).
-
-Чистые функции ``board_rank.between``/``spread`` — без БД. Порядок рангов —
-порядок байтов (коллация ``"C"`` столбца), поэтому сравнение строк Python
-здесь и есть проверка.
-"""
+"""Дробная индексация порядка карточек (мастер-план §3.2): чистые функции."""
 
 from __future__ import annotations
 
@@ -11,132 +6,66 @@ import random
 
 import pytest
 
-from apps.tasks.services.board_rank import ALPHABET, MAX_LEN, between, spread
-
-MIN_CHAR = ALPHABET[0]
+from apps.tasks.services import board_rank
 
 
-def _valid(rank: str) -> bool:
-    return bool(rank) and all(c in ALPHABET for c in rank) and not rank.endswith(MIN_CHAR)
+def test_first_card_of_an_empty_column():
+    rank = board_rank.between(None, None)
+    assert rank and not rank.endswith("0")
 
 
-def test_alphabet_is_in_byte_order():
-    assert list(ALPHABET) == sorted(ALPHABET)
-    assert len(ALPHABET) == 62
-    assert MAX_LEN == 48
+@pytest.mark.parametrize("before,after", [("A", "B"), ("A", "A1"), ("1", "2"),
+                                           ("zz", None), (None, "1"), (None, "01"),
+                                           ("Vz", None), ("V", "W")])
+def test_between_is_strictly_between(before, after):
+    rank = board_rank.between(before, after)
+    assert before is None or before < rank
+    assert after is None or rank < after
+    assert not rank.endswith("0")
 
 
-def test_between_open_ends():
-    rank = between(None, None)
-    assert _valid(rank)
-
-
-@pytest.mark.parametrize("a, b", [
-    (None, "V"), ("V", None), ("1", "2"), ("1", "1V"), ("A", "B"),
-    ("y", "z"), ("zz", None), (None, "01"), ("0V", "1"), ("1", "10V"),
-    ("abc", "abd"), ("V", "V1"),
-])
-def test_between_is_strictly_between(a, b):
-    rank = between(a, b)
-    assert _valid(rank), rank
-    if a is not None:
-        assert a < rank
-    if b is not None:
-        assert rank < b
-
-
-def test_between_adjacent_characters_extends_length():
-    rank = between("1", "2")
-    assert "1" < rank < "2"
-    assert len(rank) == 2
-
-
-@pytest.mark.parametrize("a, b", [("V", "V"), ("W", "V"), ("1V", "1")])
-def test_between_rejects_unordered(a, b):
+@pytest.mark.parametrize("before,after", [("B", "A"), ("A", "A"), ("A0", None), (None, "x!")])
+def test_bad_neighbours_are_rejected(before, after):
     with pytest.raises(ValueError):
-        between(a, b)
+        board_rank.between(before, after)
 
 
-@pytest.mark.parametrize("bad", ["", "V0", "a-b", "Ж"])
-def test_between_rejects_malformed_ranks(bad):
-    with pytest.raises(ValueError):
-        between(bad, None)
-    with pytest.raises(ValueError):
-        between(None, bad)
+def test_random_inserts_keep_order_and_uniqueness():
+    rng = random.Random(42)
+    keys: list[str] = []
+    for _ in range(1500):
+        position = rng.randint(0, len(keys))
+        before = keys[position - 1] if position else None
+        after = keys[position] if position < len(keys) else None
+        keys.insert(position, board_rank.between(before, after))
+    assert keys == sorted(keys)
+    assert len(set(keys)) == len(keys)
 
 
-def test_repeated_insert_at_one_place_grows_and_keeps_order():
-    left = between(None, None)
-    right = between(left, None)
-    ranks = [left, right]
-    for _ in range(100):
-        new = between(ranks[0], ranks[1])
-        assert ranks[0] < new < ranks[1]
-        ranks.insert(1, new)
-    assert ranks == sorted(ranks)
-    assert len(set(ranks)) == len(ranks)
-    assert max(len(r) for r in ranks) > len(left)
-
-
-def test_repeated_insert_at_head():
-    ranks = [between(None, None)]
-    for _ in range(100):
-        new = between(None, ranks[0])
-        assert _valid(new) and new < ranks[0]
-        ranks.insert(0, new)
-    assert ranks == sorted(ranks)
-
-
-def test_spread_without_after():
-    ranks = spread(10)
-    assert len(ranks) == 10
-    assert ranks == sorted(ranks)
-    assert len(set(ranks)) == 10
-    assert len({len(r) for r in ranks}) == 1
-    assert all(_valid(r) for r in ranks)
-
-
-@pytest.mark.parametrize("after", ["V", "z", "zzz", "0V", "1", "Az9"])
-@pytest.mark.parametrize("n", [1, 2, 61, 62, 63, 500])
-def test_spread_after(after, n):
-    ranks = spread(n, after=after)
-    assert len(ranks) == n
-    assert all(after < r for r in ranks)
-    assert all(a < b for a, b in zip(ranks, ranks[1:]))
-    assert len({len(r) for r in ranks}) == 1
-    assert all(_valid(r) for r in ranks)
-
-
-def test_spread_leaves_room_between_neighbours():
-    """Равномерные ранги — чтобы вставка между ними не удлиняла строку сразу."""
-    ranks = spread(50)
-    for a, b in zip(ranks, ranks[1:]):
-        assert len(between(a, b)) <= len(a)
-
-
-def test_spread_zero_is_empty():
-    assert spread(0) == []
-    assert spread(0, after="V") == []
-
-
-def test_spread_rejects_malformed_after():
-    with pytest.raises(ValueError):
-        spread(3, after="V0")
-
-
-def test_property_random_inserts():
-    """500 вставок в случайные места: порядок строгий, все ранги корректны."""
-    rnd = random.Random(20261027)
-    ranks: list[str] = []
+@pytest.mark.parametrize("prepend", [False, True])
+def test_appending_and_prepending_grow_slowly(prepend):
+    """Быстрое добавление кладёт карточку в конец колонки: 500 добавлений
+    подряд не должны раздувать ранг (раньше середина давала символ на 5)."""
+    keys = [board_rank.between(None, None)]
     for _ in range(500):
-        i = rnd.randint(0, len(ranks))
-        a = ranks[i - 1] if i > 0 else None
-        b = ranks[i] if i < len(ranks) else None
-        new = between(a, b)
-        assert _valid(new)
-        assert (a is None or a < new) and (b is None or new < b)
-        ranks.insert(i, new)
+        if prepend:
+            keys.insert(0, board_rank.between(None, keys[0]))
+        else:
+            keys.append(board_rank.between(keys[-1], None))
+    assert keys == sorted(keys)
+    assert max(map(len, keys)) <= 12
+
+
+@pytest.mark.parametrize("count", [0, 1, 5, 61, 200, 1000])
+def test_spread_gives_ordered_short_ranks(count):
+    ranks = board_rank.spread(count)
+    assert len(ranks) == count
     assert ranks == sorted(ranks)
-    assert len(set(ranks)) == len(ranks)
-    # случайные места не дают линейного роста длины
-    assert max(len(r) for r in ranks) <= 12
+    assert len(set(ranks)) == count
+    assert all(rank and not rank.endswith("0") for rank in ranks)
+    assert all(len(rank) <= 3 for rank in ranks)
+
+
+def test_needs_rebalance_threshold():
+    assert not board_rank.needs_rebalance("V" * board_rank.MAX_LENGTH)
+    assert board_rank.needs_rebalance("V" * (board_rank.MAX_LENGTH + 1))

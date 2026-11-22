@@ -674,3 +674,23 @@ def mark_serving_subsidiaries(position_ids: list[int], *, dry_run: bool = False)
         Position.objects.filter(id__in=to_set).update(
             serves_subsidiaries=True, updated_at=timezone.now())
     return {pk: pk in set(to_set) for pk in rows}
+
+
+def payroll_source_state(source_doc: str, source_id: int) -> str | None:
+    """Состояние источника позиции «Начислений» (``apps.payroll``):
+    ``"approved"`` и т. п.; ``None`` — источника нет (удалён).
+
+    Бухгалтер отмечает «начислено» только по документу, который всё ещё
+    утверждён: движок может вернуть утверждённое на доработку. Обучение
+    (``trainings``) не согласуется — существующая запись считается
+    действующей (``"approved"``)."""
+    require_service("hr")
+    # Импорт здесь, а не наверху: сервисы кадров сами зовут
+    # ``payroll.interface``, а тот — эту функцию.
+    if source_doc == "trainings":
+        from apps.hr.services import training_service
+
+        return "approved" if training_service.source_exists(source_id) else None
+    from apps.hr.services import hr_documents_service
+
+    return hr_documents_service.payroll_source_state(source_doc, source_id)

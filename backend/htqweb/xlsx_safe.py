@@ -26,3 +26,13 @@ def safe_cell(sheet, value) -> WriteOnlyCell:
     if is_dangerous(value):
         cell.data_type = "s"
     return cell
+
+
+def safe_set(cell, value):
+    """То же для ячейки обычного листа — там, где нужны объединения и рамки
+    (бланки описи, обложки дела): openpyxl сам помечает строку с «=»
+    формулой, поэтому тип возвращается к тексту после записи."""
+    cell.value = value
+    if is_dangerous(value):
+        cell.data_type = "s"
+    return cell

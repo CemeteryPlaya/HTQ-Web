@@ -7,6 +7,7 @@ import {
     MessageSquare,
     Video,
     Mail,
+    Calculator,
     Calendar,
     FolderClosed,
     CheckSquare,
@@ -277,6 +278,8 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
     const hasBpp = permissions.atLeast('bpp', 'read');
     // Раздел «Тендеры» — гейт маршрута `/tender/*` (`tender:read`).
     const hasTender = permissions.atLeast('tender', 'read');
+    // «Начисления» — гейт маршрута `/payroll` (`payroll:read`): бухгалтер, ФД.
+    const hasPayroll = permissions.atLeast('payroll', 'read');
     // «Договоры» заморожены после переноса в БЗО (A6.2) — тогда это архив,
     // и подпись та же, что в шапке (`navItems.labelled`).
     const { frozen: contractsFrozen } = useContractsFreeze();
@@ -375,6 +378,11 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
                 });
             }
         }
+        // «Начисления» — тоже про деньги: премии и командировки, переданные
+        // кадрами в бухгалтерию.
+        if (hasPayroll) {
+            items.push({ id: 'payroll', to: '/payroll', icon: Calculator, label: t('payroll.nav.title', 'Начисления') });
+        }
         // До заморозки рядом с «Договорами» модуля стоял бы второй пункт
         // «Договоры» — старый раздел называется «Прежние договоры».
         items.push(contractsFrozen
@@ -383,7 +391,7 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
                 ? { id: 'contracts', to: '/contracts', icon: FileSignature, label: t('contracts.nav.legacy', 'Прежние договоры') }
                 : { id: 'contracts', to: '/contracts', icon: FileSignature, label: t('contracts.nav.title', 'Договоры') });
         return items;
-    }, [t, hasBpp, permissions, contractsFrozen]);
+    }, [t, hasBpp, hasPayroll, permissions, contractsFrozen]);
 
     /**
      * Блок «Тендерные закупки» (`/tender/*`) — отдельный от «Подтверждений»:

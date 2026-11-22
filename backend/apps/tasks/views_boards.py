@@ -1,14 +1,9 @@
-"""HTTP-ручки досок задач — ``/api/tasks/v1/boards/*``, ``tasks/<id>/move`` и
-``tasks/<id>/seen`` (канбан, этап 2).
+"""Ручки канбан-досок: доски, перенос карточки, «просмотрено», настройки
+колонок (мастер-план §6.1–6.2, этап S1), лента карточки и выключатель
+уведомлений доски (§6.4, K-30, этап S2). Логика — ``services/board_service``
+и ``services/feed_service``.
 
-Спека этапа 2 §K2.2, S2-25: все ручки этапа — в паре ``urls_boards.py`` /
-``views_boards.py`` (сторож гейта ``apps/access/tests/test_gate.py``
-сопоставляет маршруты с вьюхами по имени файла). Вьюхи тонкие: разбор
-фильтров, ``TaskScope`` запроса, сервис ``board_service``.
-
-Владелец личной доски — только ``token.user_id``: параметров пути у неё нет,
-лишние параметры запроса (``user_id``, ``board_id``…) не читаются (мастер-план
-§5.4).
+Личная доска — без параметров пути (§5.4): владелец всегда из токена.
 """
 
 from __future__ import annotations
@@ -18,89 +13,158 @@ from django.http import HttpResponse
 from htqweb.http import api_view, json_error
 
 from . import schemas
-from .models import BoardKind
-from .services import board_move
 from .services import board_service
-from .services import task_scope
-from .services import task_service
-from .views import _ParamError, _int_param, _str_param
+from .services import feed_service
+from .services import people
+from .services.automation.events import records_blocks
 
 
-def _enum_param(request, name: str, allowed: tuple[str, ...]):
-    value = _str_param(request, name)
-    if value is not None and value not in allowed:
-        raise _ParamError(json_error(f"{name} must be one of: {', '.join(allowed)}", 422))
-    return value
+def _method_not_allowed(request):
+    return json_error("Method Not Allowed", 405)
 
 
-def _filters(request, *, personal: bool) -> board_service.Filters:
-    """Фильтры доски (§K2.2); плохое значение — 422, как у списка задач.
-    ``role`` и ``new`` — только у личной доски, у остальных не читаются."""
-    values = {
-        "q": _str_param(request, "q"),
-        "label": _int_param(request, "label"),
-        "member": _int_param(request, "member"),
-        "due": _enum_param(request, "due", board_service.DUE_VALUES),
-        "done_days": _int_param(request, "done_days", board_service.DEFAULT_DONE_DAYS,
-                                minimum=0, maximum=board_service.MAX_DONE_DAYS),
-    }
-    if personal:
-        values["role"] = _enum_param(request, "role", board_service.ROLES)
-        values["new"] = _enum_param(request, "new", ("0", "1")) == "1"
-    return board_service.Filters(**values)
+# ── список досок ────────────────────────────────────────────────────────
 
-
-def _board(request, kind: str, board_id: int | None):
-    # Доска — до фильтров: выключенный ``hr`` даёт 503 раньше любых 404/422
-    # (спека §1), а невидимая доска — 404 и при кривых фильтрах.
-    scope = task_scope.for_request(request)
-    board = board_service.resolve_board(kind, board_id, scope)
-    try:
-        filters = _filters(request, personal=kind == BoardKind.PERSONAL)
-    except _ParamError as exc:
-        return exc.response
-    return schemas.BoardOut.model_validate(board_service.build_board(board, scope, filters))
+@api_view(methods=("GET",), module="tasks", level="read")
+def boards_collection(request):
+    return board_service.list_boards(request)
 
 
 @api_view(methods=("GET",), module="tasks", level="read")
-def boards_list(request):
-    return schemas.BoardsListOut.model_validate(
-        board_service.list_boards(task_scope.for_request(request)))
+def boards_notifications(request):
+    """Доски, по которым у меня выключены уведомления (K-30)."""
+    return board_service.muted_boards(request)
 
+
+# ── личная доска ────────────────────────────────────────────────────────
 
 @api_view(methods=("GET",), module="tasks", level="read")
 def personal_board(request):
-    return _board(request, BoardKind.PERSONAL, None)
-
-
-@api_view(methods=("GET",), module="tasks", level="read")
-def department_board(request, department_id: int):
-    return _board(request, BoardKind.DEPARTMENT, department_id)
-
-
-@api_view(methods=("GET",), module="tasks", level="read")
-def project_board(request, project_id: int):
-    return _board(request, BoardKind.PROJECT, project_id)
+    return board_service.build_board(request, board_service.personal(request),
+                                     board_service.Filters.from_query(request.GET))
 
 
 @api_view(methods=("GET",), module="tasks", level="read")
 def personal_summary(request):
-    """Сводка личной доски для профиля (спека §K2.5): владелец — только
-    токен, параметры запроса не читаются."""
-    return schemas.PersonalSummaryOut.model_validate(
-        board_service.personal_summary(task_scope.for_request(request)))
+    return board_service.personal_summary(request)
 
 
-@api_view(methods=("POST",), status=204, module="tasks", level="read")
+@api_view(methods=("GET",), module="tasks", level="read")
+def _personal_settings_get(request):
+    return board_service.settings_payload(board_service.personal(request))
+
+
+@api_view(methods=("PUT",), body=schemas.BoardSettingsIn, module="tasks", level="write")
+def _personal_settings_put(request, data: schemas.BoardSettingsIn):
+    return board_service.save_settings(request, board_service.personal(request), data)
+
+
+def personal_settings(request):
+    if request.method == "GET":
+        return _personal_settings_get(request)
+    if request.method == "PUT":
+        return _personal_settings_put(request)
+    return _method_not_allowed(request)
+
+
+# ── доска отдела ────────────────────────────────────────────────────────
+
+@api_view(methods=("GET",), module="tasks", level="read")
+def department_board(request, department_id: int):
+    return board_service.build_board(request, board_service.department(request, department_id),
+                                     board_service.Filters.from_query(request.GET))
+
+
+@api_view(methods=("GET",), module="tasks", level="read")
+def _department_settings_get(request, department_id: int):
+    return board_service.settings_payload(board_service.department(request, department_id))
+
+
+@api_view(methods=("PUT",), body=schemas.BoardSettingsIn, module="tasks", level="write")
+def _department_settings_put(request, department_id: int, data: schemas.BoardSettingsIn):
+    board = board_service.department(request, department_id)
+    return board_service.save_settings(request, board, data)
+
+
+@api_view(methods=("PUT",), body=schemas.BoardNotificationsIn, module="tasks", level="write")
+def department_notifications(request, department_id: int, data: schemas.BoardNotificationsIn):
+    board = board_service.department(request, department_id)
+    return board_service.set_notifications(request, board, data.enabled)
+
+
+def department_settings(request, department_id: int):
+    if request.method == "GET":
+        return _department_settings_get(request, department_id=department_id)
+    if request.method == "PUT":
+        return _department_settings_put(request, department_id=department_id)
+    return _method_not_allowed(request)
+
+
+# ── доска проекта ───────────────────────────────────────────────────────
+
+@api_view(methods=("GET",), module="tasks", level="read")
+def project_board(request, project_id: int):
+    return board_service.build_board(request, board_service.project(request, project_id),
+                                     board_service.Filters.from_query(request.GET))
+
+
+@api_view(methods=("GET",), module="tasks", level="read")
+def _project_settings_get(request, project_id: int):
+    return board_service.settings_payload(board_service.project(request, project_id))
+
+
+@api_view(methods=("PUT",), body=schemas.BoardSettingsIn, module="tasks", level="write")
+def _project_settings_put(request, project_id: int, data: schemas.BoardSettingsIn):
+    board = board_service.project(request, project_id)
+    return board_service.save_settings(request, board, data)
+
+
+@api_view(methods=("PUT",), body=schemas.BoardNotificationsIn, module="tasks", level="write")
+def project_notifications(request, project_id: int, data: schemas.BoardNotificationsIn):
+    board = board_service.project(request, project_id)
+    return board_service.set_notifications(request, board, data.enabled)
+
+
+def project_settings(request, project_id: int):
+    if request.method == "GET":
+        return _project_settings_get(request, project_id=project_id)
+    if request.method == "PUT":
+        return _project_settings_put(request, project_id=project_id)
+    return _method_not_allowed(request)
+
+
+# ── карточка на доске ───────────────────────────────────────────────────
+
+@api_view(methods=("POST",), body=schemas.CardMove, module="tasks", level="write")
+@records_blocks
+def task_move(request, task_id: int, data: schemas.CardMove):
+    return board_service.move(request, task_id, data)
+
+
+@api_view(methods=("POST",), module="tasks", level="write")
 def task_seen(request, task_id: int):
-    """Отметка «просмотрено» своей строки исполнителя (§K2.5, S2-17): гейт
-    ``read`` — это не правка задачи. Ответ — 204 всегда, когда задача видна."""
-    task_service.mark_seen(task_id, request)
+    board_service.mark_seen(request, task_id)
     return HttpResponse(status=204)
 
 
-@api_view(methods=("POST",), body=schemas.MoveIn, module="tasks", level="write")
-def task_move(request, task_id: int, data: schemas.MoveIn):
-    """Перестановка карточки и перенос между колонками (спека §K2.3): доска,
-    задача и права — в ``board_move``; ответ — карточка доски."""
-    return schemas.BoardCardOut.model_validate(board_move.move(task_id, request, data))
+@api_view(methods=("GET",), module="tasks", level="read")
+def task_feed(request, task_id: int):
+    """Лента карточки (§6.4): `?details=0|1&before=<курсор>&limit=`."""
+    raw_limit = request.GET.get("limit") or ""
+    return feed_service.feed(task_id, request,
+                             details=request.GET.get("details") in ("1", "true"),
+                             before=request.GET.get("before"),
+                             limit=int(raw_limit) if raw_limit.isdigit() else None)
+
+
+@api_view(methods=("GET",), module="tasks", level="read")
+def people_search(request):
+    """Люди для окна карточки: `?query=` (от двух букв), `?limit=` (до 50) —
+    действующие участники текущей компании; `?ids=1,2` — имена уже выбранных
+    (до 50, вместо поиска)."""
+    raw_ids = [part for part in (request.GET.get("ids") or "").split(",") if part.strip()]
+    if raw_ids:
+        return people.by_ids([int(part) for part in raw_ids[:50] if part.strip().isdigit()])
+    raw_limit = request.GET.get("limit") or ""
+    limit = min(int(raw_limit), 50) if raw_limit.isdigit() and int(raw_limit) > 0 else 20
+    return people.search(request.GET.get("query") or "", limit)

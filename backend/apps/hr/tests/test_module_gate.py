@@ -862,10 +862,14 @@ def test_employee_basic_still_reads_personnel_history(client, plain_employee):
 
 
 @pytest.mark.django_db
-def test_employee_basic_still_reads_the_open_vacancy_list(client, plain_employee):
+def test_employee_basic_no_longer_reads_vacancies(client, plain_employee):
+    """Сознательное сужение рекрутинга (22.11): до него список вакансий и
+    анкеты кандидатов с телефонами отдавались любому вошедшему (``open``).
+    Теперь — только держателю узла ``hr.recruitment`` (access/0034);
+    руководитель видит ход своей заявки на карточке задачи."""
     _emp, head = plain_employee
-    resp = client.get(f"{BASE}/vacancies/", **head)
-    assert resp.status_code == 200
+    assert client.get(f"{BASE}/vacancies/", **head).status_code == 403
+    assert client.get(f"{BASE}/applications/", **head).status_code == 403
 
 
 @pytest.mark.django_db
@@ -971,7 +975,7 @@ def test_hr_middle_cannot_run_destructive_open_handles(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("kind", _DESTRUCTIVE)
+@pytest.mark.parametrize("kind", ("vacancy", "time_entry", "document"))
 def test_hr_senior_runs_destructive_open_handles_as_before(
         client, senior_employee, target_employee, kind):
     _emp, head = senior_employee
@@ -980,8 +984,21 @@ def test_hr_senior_runs_destructive_open_handles_as_before(
     assert not intact()
 
 
+@pytest.mark.django_db
+def test_only_the_hr_lead_deletes_a_candidate(client, senior_employee, lead_employee,
+                                               target_employee):
+    """Рекрутинг (22.11): удаление анкеты кандидата — физическое, вместе с
+    резюме, поэтому только у ``delete`` на ``hr.recruitment`` (``hr-lead``,
+    access/0034); senior ведёт подбор, но анкеты не удаляет."""
+    url, intact = _destructive_target("application", target_employee)
+    assert client.delete(url, **senior_employee[1]).status_code == 403
+    assert intact()
+    assert client.delete(url, **lead_employee[1]).status_code == 204
+    assert not intact()
+
+
 def test_destructive_handles_left_the_open_registry():
     from apps.access.self_service import SELF_SERVICE
 
-    gone = {"_close_vacancy", "_delete_application", "_delete_time_entry", "_delete_document"}
+    gone = {"_cancel_vacancy", "_delete_application", "_delete_time_entry", "_delete_document"}
     assert gone.isdisjoint(SELF_SERVICE["hr"])

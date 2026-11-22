@@ -13,10 +13,12 @@
 роутере исходника). Варианты без явного использования во фронте
 регистрируются защитно, по конвенции остальных аппок.
 
-``vacancies/`` (list GET/create POST), ``vacancies/{id}/`` (PATCH/DELETE) —
-СО слешем (frontend/src/api/hr.ts); фронт шлёт PATCH — регистрируем и PUT, и
-PATCH аддитивно, как и везде. ``applications/`` (list GET/create POST),
-``applications/{id}/`` (PATCH/DELETE) — тоже со слешем.
+Рекрутинг (22.11, ``apps/hr/recruitment``, фронт — ``frontend/src/api/
+recruitment.ts``): ``vacancies/`` — только список (вакансия рождается из
+задачи «Подбор сотрудника», POST — 405), ``vacancies/{id}/`` (GET, PATCH,
+DELETE = отменить), действия ``vacancies/{id}/{hold|resume|cancel|close|
+reopen|claim}``; ``applications/`` (список, анкета), ``applications/{id}/``,
+``applications/{id}/stage`` и ``/employee``; ``recruitment/settings``.
 
 Порядок positions/* важен буквально: литеральные сегменты (``levels/``,
 ``permissions-catalog/``, ``rebalance``) объявлены ДО ``positions/<int:id>/``
@@ -165,6 +167,73 @@ urlpatterns = [
     path("employees/<int:employee_id>/card/groups", views.card_groups_detail),
     path("employees/<int:employee_id>/card/groups/", views.card_groups_detail),
 
+    # ── обучение с деньгами (раздел 5 Т-2, учёт по запросу ФД, этап C) ─────
+    path("employees/<int:employee_id>/trainings", views.employee_trainings),
+    path("employees/<int:employee_id>/trainings/", views.employee_trainings),
+    path("employees/<int:employee_id>/trainings/<int:training_id>",
+         views.employee_training_detail),
+    path("employees/<int:employee_id>/trainings/<int:training_id>/",
+         views.employee_training_detail),
+    path("employees/<int:employee_id>/trainings/<int:training_id>/refresh-invoice",
+         views.employee_training_refresh_invoice),
+    path("employees/<int:employee_id>/trainings/<int:training_id>/refresh-invoice/",
+         views.employee_training_refresh_invoice),
+    path("employees/<int:employee_id>/trainings/<int:training_id>/payroll",
+         views.employee_training_payroll),
+    path("employees/<int:employee_id>/trainings/<int:training_id>/payroll/",
+         views.employee_training_payroll),
+
+    # ── личное дело: чек-лист, реквизиты дела, строки описи. Файлы дела — на
+    # панели /api/files/v1/hr.employee/<id>/files/ (apps/hr/file_owners.py).
+    path("employees/<int:id>/personnel-file", views.personnel_file_detail),
+    path("employees/<int:id>/personnel-file/", views.personnel_file_detail),
+    path("employees/<int:id>/personnel-file/entries/<int:entry_id>",
+         views.personnel_file_entry_detail),
+    path("employees/<int:id>/personnel-file/entries/<int:entry_id>/",
+         views.personnel_file_entry_detail),
+    path("employees/<int:id>/personnel-file/t2.xlsx", views.personnel_file_t2_export),
+    # Этап 5: закрытие и архив — действие приходит аргументом из адреса.
+    *[path(f"employees/<int:id>/personnel-file/{action}{slash}",
+           views.personnel_file_action, {"action": action})
+      for action in ("close", "reopen", "extract", "archive", "unarchive")
+      for slash in ("", "/")],
+    # Бланки для архива: обложка, внутренняя опись, лист-заверитель.
+    *[path(f"employees/<int:id>/personnel-file/{doc}.xlsx",
+           views.personnel_file_export, {"doc": doc})
+      for doc in ("cover", "inventory", "certification")],
+    path("personnel-files/journal.xlsx", views.personnel_files_journal),
+    path("personnel-files", views.personnel_files_registry),
+    path("personnel-files/", views.personnel_files_registry),
+    path("personnel-file/settings", views.personnel_file_settings),
+    path("personnel-file/settings/", views.personnel_file_settings),
+    # Воинский учёт — раздел Т-2, свой узел hr.employees.military.
+    path("employees/<int:id>/military", views.military_detail),
+    path("employees/<int:id>/military/", views.military_detail),
+    # Трудовой договор и ЕСУТД (личное дело, этап 3).
+    path("employees/<int:id>/contracts", views.employment_contracts_collection),
+    path("employees/<int:id>/contracts/", views.employment_contracts_collection),
+    path("employees/<int:id>/contracts/<int:contract_id>", views.employment_contract_detail),
+    path("employees/<int:id>/contracts/<int:contract_id>/", views.employment_contract_detail),
+    path("employees/<int:id>/contracts/<int:contract_id>/amendments",
+         views.contract_amendments_collection),
+    path("employees/<int:id>/contracts/<int:contract_id>/amendments/",
+         views.contract_amendments_collection),
+    path("employees/<int:id>/contracts/<int:contract_id>/amendments/<int:amendment_id>",
+         views.contract_amendment_detail),
+    path("employees/<int:id>/contracts/<int:contract_id>/amendments/<int:amendment_id>/",
+         views.contract_amendment_detail),
+    path("esutd", views.esutd_registry),
+    path("esutd/", views.esutd_registry),
+    # Кадровые документы сотрудника одним ответом — раздел личного дела.
+    path("employees/<int:id>/hr-documents", views.employee_hr_documents),
+    path("employees/<int:id>/hr-documents/", views.employee_hr_documents),
+    # Строки графика отпусков.
+    path("vacation-schedules/<int:id>/lines", views.vacation_schedule_lines),
+    path("vacation-schedules/<int:id>/lines/", views.vacation_schedule_lines),
+    path("vacation-schedules/<int:id>/lines/<int:line_id>", views.vacation_schedule_line_detail),
+    path("vacation-schedules/<int:id>/lines/<int:line_id>/",
+         views.vacation_schedule_line_detail),
+
     # ── calendar (employee_calendar_router исходника, prefix "/employees") ──
     # Литеральные ``calendar-template``/``shift`` — независимые последние
     # сегменты, не конфликтуют с ``calendar``/``calendar/<str:day>`` (разная
@@ -226,17 +295,25 @@ urlpatterns = [
     path("org/settings/deletion-strategy", views.org_deletion_strategy),
     path("org/settings/deletion-strategy/", views.org_deletion_strategy),
 
-    # ── vacancies ─────────────────────────────────────────────────────────
+    # ── рекрутинг (apps/hr/recruitment, 22.11) ────────────────────────────
+    path("recruitment/settings", views.recruitment_settings),
+    path("recruitment/settings/", views.recruitment_settings),
+
     path("vacancies/", views.vacancies_collection),
     path("vacancies", views.vacancies_collection),
 
     path("vacancies/<int:id>/applications", views.vacancy_applications),
     path("vacancies/<int:id>/applications/", views.vacancy_applications),
 
+    # Действия — явными маршрутами на одну ручку: неизвестное действие —
+    # 404 маршрутизатора, а не ветка в диспетчере.
+    *[path(f"vacancies/<int:id>/{action}{slash}", views.vacancy_action, {"action": action})
+      for action in ("hold", "resume", "cancel", "close", "reopen", "claim")
+      for slash in ("", "/")],
+
     path("vacancies/<int:id>/", views.vacancy_detail),
     path("vacancies/<int:id>", views.vacancy_detail),
 
-    # ── applications ──────────────────────────────────────────────────────
     # Литеральный ``archive/`` — ДО ``/<int:id>/`` (ровно как в роутере
     # исходника: комментарий там явно объясняет, что иначе FastAPI попытался
     # бы распарсить "archive" как int и отдал 422).
@@ -246,8 +323,10 @@ urlpatterns = [
     path("applications/", views.applications_collection),
     path("applications", views.applications_collection),
 
-    path("applications/<int:id>/status", views.change_application_status),
-    path("applications/<int:id>/status/", views.change_application_status),
+    path("applications/<int:id>/stage", views.application_stage),
+    path("applications/<int:id>/stage/", views.application_stage),
+    path("applications/<int:id>/employee", views.application_employee),
+    path("applications/<int:id>/employee/", views.application_employee),
 
     path("applications/<int:id>/", views.application_detail),
     path("applications/<int:id>", views.application_detail),
@@ -339,6 +418,9 @@ urlpatterns = [
     # Порт services/hr/app/api/v1/documents.py (4 эндпойнта, hr_document).
     path("documents/", views.documents_collection),
     path("documents", views.documents_collection),
+    # Режим реестра после переноса в личные дела (этап 5 личного дела).
+    path("documents/state", views.documents_state),
+    path("documents/state/", views.documents_state),
 
     path("documents/<int:id>/", views.document_detail),
     path("documents/<int:id>", views.document_detail),
@@ -428,4 +510,34 @@ urlpatterns = [
     # ── holding — сводка по группе (блок H) ──────────────────────────────────
     path("holding/headcount", views.holding_headcount),
     path("holding/headcount/", views.holding_headcount),
+]
+
+# ── кадровые документы (личное дело, этап 4) ─────────────────────────────────
+# Одни ручки на семь типов; тип уходит во вьюху аргументом ``doc``
+# (``services/hr_documents_service.SPECS``).
+for _doc in ("orders", "bonuses", "awards", "reprimands", "leave-requests",
+             "business-trips", "vacation-schedules"):
+    urlpatterns += [
+        path(_doc, views.hr_docs_collection, {"doc": _doc}),
+        path(f"{_doc}/", views.hr_docs_collection, {"doc": _doc}),
+        # Учёт (запрос ФД): выгрузка реестра по отбору, регистрация номера.
+        path(f"{_doc}/export.xlsx", views.hr_docs_export, {"doc": _doc}),
+        path(f"{_doc}/<int:id>", views.hr_doc_detail, {"doc": _doc}),
+        path(f"{_doc}/<int:id>/", views.hr_doc_detail, {"doc": _doc}),
+        path(f"{_doc}/<int:id>/register", views.hr_doc_register, {"doc": _doc}),
+        path(f"{_doc}/<int:id>/register/", views.hr_doc_register, {"doc": _doc}),
+        path(f"{_doc}/<int:id>/register/annul", views.hr_doc_annul, {"doc": _doc}),
+        path(f"{_doc}/<int:id>/register/annul/", views.hr_doc_annul, {"doc": _doc}),
+        # Передача в бухгалтерию («Начисления», этап B): POST — передать, DELETE — отозвать.
+        path(f"{_doc}/<int:id>/payroll", views.hr_doc_payroll, {"doc": _doc}),
+        path(f"{_doc}/<int:id>/payroll/", views.hr_doc_payroll, {"doc": _doc}),
+    ]
+
+# Журналы регистрации кадровых документов и их настройки (индексы).
+urlpatterns += [
+    path("registration-journal", views.registration_journal),
+    path("registration-journal/", views.registration_journal),
+    path("registration-journal.xlsx", views.registration_journal_xlsx),
+    path("hr-documents/settings", views.hr_docs_settings),
+    path("hr-documents/settings/", views.hr_docs_settings),
 ]

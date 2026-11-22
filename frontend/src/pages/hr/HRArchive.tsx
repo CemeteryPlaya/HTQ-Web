@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '@/api/client';
+import { LEGACY_DOCUMENTS_STATE_KEY, fetchLegacyDocumentsState } from '@/api/personnelFile';
 import HRLayout from '@/components/hr/HRLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,9 +24,9 @@ import { reportApiError } from '@/lib/apiError';
 type DocSortKey = 'employee' | 'title' | 'type' | 'date';
 
 /**
- * Имена сотрудников и названия вакансий бэкенд в архиве не отдаёт — только
- * id (`recruitment_service.archive()`), поэтому разворачиваем их по тем же
- * справочникам, что и остальные HR-страницы.
+ * Имена сотрудников бэкенд в архиве не отдаёт — только id, поэтому
+ * разворачиваем их по справочнику, как остальные HR-страницы. Название
+ * вакансии архив отдаёт сам (`vacancy_title`, рекрутинг 22.11).
  */
 interface EmployeeOption {
   id: number;
@@ -33,11 +34,6 @@ interface EmployeeOption {
   last_name: string;
   middle_name?: string | null;
   email?: string | null;
-}
-
-interface VacancyOption {
-  id: number;
-  title: string;
 }
 
 const employeeName = (emp?: EmployeeOption): string => {
@@ -66,13 +62,11 @@ const HRArchive = () => {
     },
   });
 
-  const { data: vacancies } = useQuery({
-    queryKey: ['hr-vacancies'],
-    queryFn: async () => {
-      const res = await api.get<VacancyOption[]>('hr/v1/vacancies/');
-      return res.data;
-    },
-  });
+
+  // Старый реестр документов после переноса в личные дела — только чтение
+  // (сервер отвечает 409 на правку): кнопки «Изменить» нет.
+  const legacy = useQuery({ queryKey: LEGACY_DOCUMENTS_STATE_KEY, queryFn: fetchLegacyDocumentsState });
+  const documentsReadonly = legacy.data?.readonly ?? false;
 
   const applications = data?.applications ?? [];
   const documents = data?.documents ?? [];
@@ -83,11 +77,6 @@ const HRArchive = () => {
     return map;
   }, [employees]);
 
-  const vacancyById = useMemo(() => {
-    const map = new Map<number, VacancyOption>();
-    (vacancies || []).forEach((vacancy) => map.set(vacancy.id, vacancy));
-    return map;
-  }, [vacancies]);
 
   const [docFilters, setDocFilters] = useState({
     employee: '',
@@ -291,7 +280,7 @@ const HRArchive = () => {
               <TableRow key={item.id}>
                 <TableCell className="font-medium">{item.candidate_name}</TableCell>
                 <TableCell>{item.candidate_email || '—'}</TableCell>
-                <TableCell>{vacancyById.get(item.vacancy_id)?.title || `#${item.vacancy_id}`}</TableCell>
+                <TableCell>{item.vacancy_title || `#${item.vacancy_id}`}</TableCell>
                 <TableCell><Badge variant={statusVariant(item.status)}>{statusLabel(item.status)}</Badge></TableCell>
                 <TableCell>{item.created_at ? new Date(item.created_at).toLocaleDateString() : '—'}</TableCell>
               </TableRow>
@@ -393,9 +382,15 @@ const HRArchive = () => {
                 <TableCell>{docTypeLabel(doc.doc_type)}</TableCell>
                 <TableCell>{doc.created_at ? new Date(doc.created_at).toLocaleDateString() : '—'}</TableCell>
                 <TableCell>
-                  <Button size="sm" variant="outline" onClick={() => startEditDoc(doc)}>
-                    {t('hr.common.edit')}
-                  </Button>
+                  {documentsReadonly ? (
+                    <span className="text-xs text-muted-foreground">
+                      {t('hr.pages.documents.readonlyShort', 'только чтение — документы ведутся в личном деле')}
+                    </span>
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={() => startEditDoc(doc)}>
+                      {t('hr.common.edit')}
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

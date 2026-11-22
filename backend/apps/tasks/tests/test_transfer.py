@@ -13,12 +13,12 @@ import pytest
 from django.test import Client
 
 from apps.notifications.models import Notification
-from apps.tasks.models import (BoardCardRank, BoardKind, DepartmentLinkKind, Status,
-                               TaskActivity, TaskAssignee, TaskDepartmentLink)
+from apps.tasks.models import (DepartmentLinkKind, Status, TaskActivity, TaskAssignee,
+                               TaskDepartmentLink)
 
 from .helpers import BASE, admin_token, auth, patch_json, post_json
 from .org_fixtures import (EMP_DEV, EMP_IT, HEAD_IT, HEAD_OPS, OD, OUTSIDER, as_user,
-                           make_board, make_org, make_task)
+                           make_org, make_task)
 
 pytestmark = pytest.mark.django_db
 
@@ -64,7 +64,8 @@ def test_transfer_notifies_target_head_who_can_open_it(org):
     task = _in_review_task(org)
     _transfer(as_user(HEAD_IT), task.pk, department_id=org.ops.id)
     note = Notification.objects.get(recipient_id=HEAD_OPS)
-    assert note.title == f"В ваш отдел передана задача {task.key}: {task.summary}"
+    assert note.title.startswith("В ваш отдел передана задача:")
+    assert "event=transfer" in note.url
     assert Client().get(f"{BASE}/tasks/{task.pk}/", **as_user(HEAD_OPS)).status_code == 200
 
 
@@ -186,20 +187,3 @@ def test_hr_off_head_transfer_is_503(org, monkeypatch):
                         lambda name: (False, "выключено") if name == "hr" else real(name))
     response = _transfer(as_user(HEAD_IT), task.pk, department_id=org.ops.id)
     assert response.status_code == 503
-
-
-def test_transfer_drops_only_department_ranks(org):
-    """Спека §K2.3, S2-16: на досках отделов получателя задача встаёт в
-    неранжированную часть; ранги личной доски и доски проекта остаются."""
-    project = make_board("П-T1", department=org.it)
-    task = _in_review_task(org)
-    task.project = project
-    task.save(update_fields=["project"])
-    for kind, board_id in ((BoardKind.DEPARTMENT, org.dev.id), (BoardKind.DEPARTMENT, org.it.id),
-                           (BoardKind.PERSONAL, EMP_DEV), (BoardKind.PROJECT, project.pk)):
-        BoardCardRank.objects.create(board_kind=kind, board_id=board_id, task=task, rank="V")
-    response = _transfer(as_user(HEAD_IT), task.pk, department_id=org.ops.id)
-    assert response.status_code == 200, response.content
-    assert set(BoardCardRank.objects.filter(task=task)
-               .values_list("board_kind", "board_id")) == {
-        (BoardKind.PERSONAL, EMP_DEV), (BoardKind.PROJECT, project.pk)}

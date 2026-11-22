@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   AlertTriangle, Calendar, ChevronDown, ChevronRight, Edit, Gauge, MapPin,
-  Plus, Search, Star, Target, Trash2,
+  Plus, Search, SquareKanban, Star, Target, Trash2,
 } from 'lucide-react';
 
 import { SiteWorkTree } from '@/components/tasks/SiteWorkTree';
@@ -795,6 +795,14 @@ const HRProjects: React.FC = () => {
                     )}
                   </div>
                   <div className="flex shrink-0 gap-2">
+                    {/* Канбан-доска проекта (этап S6, F-04): видна тем же,
+                        кто видит проект здесь, — те же правила на сервере. */}
+                    <Button asChild size="sm" variant="outline">
+                      <Link to={`/tasks/board/project/${selected.id}`}>
+                        <SquareKanban className="mr-1 h-4 w-4" />
+                        {t('tasks.projects.openBoard', 'Открыть доску')}
+                      </Link>
+                    </Button>
                     {/* План/факт доступен всем, кто видит проект: это
                         отчётный экран, а не управление. Кроме гостя доски
                         без кадровых прав: экран закрыт гейтом `hr:read`. */}

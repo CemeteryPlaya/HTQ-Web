@@ -82,9 +82,18 @@ export const lazyPages = {
 
   HREmployees: React.lazy(() => import('@/pages/hr/HREmployees')),
   HREmployeeCard: React.lazy(() => import('@/pages/hr/HREmployeeCard')),
+  HRPersonnelFileSettings: React.lazy(
+    () => import('@/features/hr/personnelFile/PersonnelFileSettingsPage'),
+  ),
+  HRPersonnelFiles: React.lazy(() => import('@/features/hr/personnelFile/PersonnelFilesPage')),
+  HREsutd: React.lazy(() => import('@/features/hr/personnelFile/EsutdPage')),
+  HRDocs: React.lazy(() => import('@/features/hr/hrDocs/HrDocsPage')),
+  HRRegistrationJournal: React.lazy(() => import('@/features/hr/hrDocs/RegistrationJournalPage')),
   HRDepartments: React.lazy(() => import('@/pages/hr/HRDepartments')),
   HRTimeTracking: React.lazy(() => import('@/pages/hr/HRTimeTracking')),
-  HRRecruitment: React.lazy(() => import('@/pages/hr/HRRecruitment')),
+  // Рекрутинг от задачи (22.11): реестр вакансий и кандидатов, карточка вакансии.
+  HRRecruitment: React.lazy(() => import('@/features/hr/recruitment/RecruitmentPage')),
+  HRVacancy: React.lazy(() => import('@/features/hr/recruitment/VacancyPage')),
   HRDocuments: React.lazy(() => import('@/pages/hr/HRDocuments')),
   HRLogs: React.lazy(() => import('@/pages/hr/HRLogs')),
   HRHistory: React.lazy(() => import('@/pages/hr/HRHistory')),
@@ -111,12 +120,10 @@ export const lazyPages = {
   CompanyRegistry: React.lazy(() => import('@/pages/companies/CompanyRegistry')),
   // Сводка по группе (блок H): headcount + работы по всем компаниям холдинга.
   GroupSummary: React.lazy(() => import('@/pages/holding/GroupSummary')),
-  // Standalone-обёртки (HRLayout вокруг голого фрагмента-вкладки) — по
-  // прямому URL эти страницы раньше открывались без шапки и навигации,
-  // см. src/pages/hr/recruitmentStandalone.tsx.
-  HRVacancies: React.lazy(() => import('@/pages/hr/recruitmentStandalone').then(m => ({ default: m.HRVacanciesPage }))),
-  HRApplications: React.lazy(() => import('@/pages/hr/recruitmentStandalone').then(m => ({ default: m.HRApplicationsPage }))),
-  HROffers: React.lazy(() => import('@/pages/hr/recruitmentStandalone').then(m => ({ default: m.HROffersPage }))),
+  // Старые адреса подбора — переадресация на вкладки «Рекрутинга».
+  HRVacancies: React.lazy(() => import('@/features/hr/recruitment/legacyRedirects').then(m => ({ default: m.VacanciesRedirect }))),
+  HRApplications: React.lazy(() => import('@/features/hr/recruitment/legacyRedirects').then(m => ({ default: m.CandidatesRedirect }))),
+  HROffers: React.lazy(() => import('@/features/hr/recruitment/legacyRedirects').then(m => ({ default: m.CandidatesRedirect }))),
   PublicOrgView: React.lazy(() => import('@/pages/public/PublicOrgView')),
   // Портал поставщика тендера — публичная страница по ссылке-приглашению.
   SupplierTender: React.lazy(() => import('@/pages/public/SupplierTender')),
@@ -132,8 +139,14 @@ export const lazyPages = {
     () => import('@/pages/conference/ConferenceSessionDetail'),
   ),
 
-  TaskRouter: React.lazy(() => import('@/components/tasks/TaskRouter').then((module) => ({ default: module.TaskRouter }))),
+  // `/tasks/list` — реестр администратора задач, остальным — доска (этап S6).
+  TasksTable: React.lazy(() => import('@/features/tasks/board/TasksTablePage')),
   TaskDetailRouter: React.lazy(() => import('@/components/tasks/TaskDetailRouter').then((module) => ({ default: module.TaskDetailRouter }))),
+  // Канбан-доски (этап S1): личная, отдела, проекта — одна страница.
+  TasksBoard: React.lazy(() => import('@/features/tasks/board/BoardsPage')),
+  TasksAutomation: React.lazy(() => import('@/features/tasks/board/automation/AutomationPage')),
+  // `/tasks` — последняя открытая доска (этап S6a).
+  TasksHome: React.lazy(() => import('@/features/tasks/board/TasksHome')),
 
   EmailInbox: React.lazy(() => import('@/pages/Email/EmailPage')),
   OAuthCallbackPage: React.lazy(() => import('@/pages/Email/OAuthCallbackPage')),
@@ -148,4 +161,7 @@ export const lazyPages = {
   RequestsMyStatsPage: React.lazy(() => import('@/features/requests/pages/MyStatsPage')),
   RequestsReferencePage: React.lazy(() => import('@/features/requests/pages/ReferenceSourcesPage')),
   RequestsDataPage: React.lazy(() => import('@/features/requests/pages/DataManagementPage')),
+
+  // «Начисления» — экран бухгалтера (apps.payroll).
+  PayrollPage: React.lazy(() => import('@/features/payroll/PayrollPage')),
 };

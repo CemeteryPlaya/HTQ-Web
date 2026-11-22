@@ -404,3 +404,100 @@ def list_user_conference_events(user_id: int | None, *, period_start, period_end
             invitees.add(event.creator_id)
         rows.append(_conference_payload(event, sorted(invitees)))
     return rows
+
+
+# ── Типы задач с хозяином (рекрутинг, 22.11) ─────────────────────────────
+#
+# Сосед регистрирует обработчик своего типа задачи (``services/type_handlers``)
+# и дальше ставит и двигает такие задачи ТОЛЬКО этими функциями: они идут
+# внутренним путём сервисов задач — с журналом, уведомлениями ``task_notify``
+# и событиями автоматизации, как правки автоматизации. Права на свой предмет
+# сосед проверяет сам: здесь проверок прав нет.
+
+
+def register_type_handler(slug: str, *, owner: str, label: str, creatable: bool = False,
+                          hint=None, prepare=None, created=None, status_changed=None,
+                          deleted=None, card=None, forbidden_message: str | None = None) -> None:
+    """Объявить задачи типа ``slug`` своим предметом. Зовётся из ``ready()``
+    соседа — без обращения к БД и без ``require_service``: на старте процесса
+    ни компании, ни реестра сервисов ещё нет. Контракт колбэков —
+    докстринг ``apps/tasks/services/type_handlers.py``."""
+    from .services import type_handlers
+
+    type_handlers.register(type_handlers.TypeHandler(
+        slug=slug, owner=owner, label=label, creatable=creatable, hint=hint,
+        prepare=prepare, created=created, status_changed=status_changed,
+        deleted=deleted, card=card, forbidden_message=forbidden_message))
+
+
+def create_linked_task(*, type_slug: str, summary: str, description: str = "",
+                       parent_id: int | None = None, assignee_id: int | None = None,
+                       reporter_id: int | None = None, due_date=None,
+                       checklist: tuple[str, list[str]] | None = None) -> int:
+    """Поставить задачу своего типа; вернуть её id.
+
+    С ``parent_id`` — подзадача: отдел, проект, объект и приоритет берутся у
+    родителя, как у подзадачи автоматизации, поэтому домашние доски у них
+    общие. ``checklist`` — ``(название, пункты)``. Исполнитель получает
+    обычное «вас назначили»."""
+    require_service("tasks")
+    from .models import Task
+    from .schemas import AssigneeAssignment, TaskCreate
+    from .services import checklist_service, task_service
+
+    parent = (Task.objects.filter(pk=parent_id, is_deleted=False).first()
+              if parent_id is not None else None)
+    data = TaskCreate(
+        summary=(summary.strip() or "Задача")[:500], description=description[:10000],
+        task_type=type_slug, status="todo", reporter_id=reporter_id,
+        parent_id=parent.pk if parent else None,
+        department_id=parent.department_id if parent else None,
+        project_id=parent.project_id if parent else None,
+        site_id=parent.site_id if parent else None,
+        priority=parent.priority if parent else "medium",
+        assignees=([AssigneeAssignment(user_id=assignee_id, role="primary")]
+                   if assignee_id else []),
+        due_date=due_date)
+    task = task_service.create_task(data, user_id=reporter_id, scope=None)
+    if checklist is not None:
+        title, items = checklist
+        checklist_service.add_checklist(task, title, list(items), reporter_id)
+    return task.pk
+
+
+def move_task(task_id: int, target: str, *, actor_id: int | None = None) -> bool:
+    """Перевести задачу в колонку ``target`` (по рёбрам схемы переходов, для
+    людей — одной правкой). ``False`` — задача уже там или удалена."""
+    require_service("tasks")
+    from .services import task_service
+
+    return task_service.move_internal(task_id, target, actor_id)
+
+
+_LINKED_FIELDS = frozenset({"summary", "description", "due_date", "assignee_id"})
+
+
+def update_linked_task(task_id: int, *, actor_id: int | None = None, **fields) -> None:
+    """Поправить свою задачу: ``summary``, ``description``, ``due_date``,
+    ``assignee_id`` (основной исполнитель). Удалённая задача — молча
+    пропускается: заявку могли удалить на доске."""
+    require_service("tasks")
+    from .models import Task
+    from .schemas import TaskUpdate
+    from .services import task_service
+
+    unknown = set(fields) - _LINKED_FIELDS
+    if unknown:
+        raise ValueError(f"update_linked_task: поля {sorted(unknown)} не правятся")
+    if not fields or not Task.objects.filter(pk=task_id, is_deleted=False).exists():
+        return
+    task_service.update_task(task_id, TaskUpdate(**fields), user_id=actor_id, scope=None)
+
+
+def claim_task(task_id: int, user_id: int) -> None:
+    """«Взять в работу» от имени ``user_id``: он — основной исполнитель,
+    задача — «В работе». Уже взята — 409 ``task_claim_unavailable``."""
+    require_service("tasks")
+    from .services import task_service
+
+    task_service.claim_internal(task_id, user_id)

@@ -92,12 +92,15 @@ def test_fsm_transitions_match_the_fastapi_original():
 @pytest.mark.django_db
 def test_system_task_types_are_seeded():
     """Migration 0002 seeds the five system rows the UI and phase-10 ETL
-    both assume exist."""
+    both assume exist; 0038 adds the three recruitment types whose owner is
+    ``hr`` (``services/type_handlers.py``, рекрутинг 22.11)."""
     rows = dict(models.TaskType.objects.filter(is_system=True)
                 .values_list("slug", "name"))
     assert rows == {
         "task": "Задача", "bug": "Баг", "story": "История",
         "epic": "Эпик", "subtask": "Подзадача",
+        "recruitment": "Подбор сотрудника", "interview": "Собеседование",
+        "onboarding": "Выход сотрудника",
     }
 
 

@@ -20,6 +20,7 @@ Jira + SharePoint workflow, unchanged from the original:
 
 from __future__ import annotations
 
+import copy
 import logging
 from datetime import timedelta
 
@@ -34,14 +35,11 @@ from django.http import Http404
 from htqweb.errors import DomainError
 from django.utils import timezone
 
-from apps.notifications import interface as notifications
-from htqweb.tenancy.context import current_company_or_none
-
 from ..models import (
     AssigneeRole,
+    BoardKind,
     DepartmentLinkKind,
     Label,
-    Project,
     Status,
     TERMINAL_STATUSES,
     TRANSITIONS,
@@ -57,7 +55,12 @@ from . import department_rules
 from . import hydration
 from . import roadmap_service
 from . import site_service
+from . import task_notify
 from . import task_scope
+from . import type_handlers
+from .automation import context as automation_context
+from .automation import events as automation
+from .automation.context import Event
 from .reference_service import resolve_task_type_id
 from .sequence_service import due_date_from_working_days, next_task_key
 
@@ -90,7 +93,7 @@ def user_department_id(user_id: int) -> int | None:
     return hydration.employee_department_id(user_id)
 
 
-def _participant_q(user_id: int) -> Q:
+def participant_q(user_id: int) -> Q:
     """Tasks where the user has any stake at all."""
     return (
         Q(assignee_id=user_id)
@@ -109,7 +112,7 @@ def soft_edit_q(user_id: int) -> Q:
     запросом, чтобы список можно было получить одной выборкой, а не
     проверять права построчно в Python.
 
-    Наблюдателей здесь НЕТ, в отличие от ``_participant_q``: следить за
+    Наблюдателей здесь НЕТ, в отличие от ``participant_q``: следить за
     задачей и заявлять о выполненном объёме — разные вещи. Разъедется с
     ``can_progress`` — и экран покажет строки, сохранение которых даст 403.
     """
@@ -125,7 +128,7 @@ def soft_edit_q(user_id: int) -> Q:
 def department_q(department_ids, *, member_only: bool = False) -> Q:
     """Задачи этих отделов: основной отдел или связь с отделом.
 
-    ``Exists``, а не джойн: ``_participant_q`` уже множит строки джойнами
+    ``Exists``, а не джойн: ``participant_q`` уже множит строки джойнами
     (``filtered_tasks`` их схлопывает ``distinct``), ещё один к связям отделов
     множил бы их дальше. ``member_only`` — без отделов-отправителей (``origin``
     видит задачу, но не «берёт в работу» и не правит её, S1-03).
@@ -135,26 +138,6 @@ def department_q(department_ids, *, member_only: bool = False) -> Q:
     if member_only:
         links = links.filter(kind=DepartmentLinkKind.MEMBER)
     return Q(department_id__in=ids) | Exists(links)
-
-
-def participant_exists_q(user_id: int) -> Q:
-    """Участие в задаче — то же правило, что ``_participant_q``, но строки
-    исполнителей, делегатов и наблюдателей — через ``Exists``, без джойнов.
-
-    Для выборок досок (спека этапа 2, S2-18): без джойнов строки не множатся,
-    и выборке не нужен ``DISTINCT``. Личная доска — ровно это условие (K-03).
-    """
-    def rows(model):
-        return Exists(model.objects.filter(task=OuterRef("pk"), user_id=user_id))
-
-    return (
-        Q(assignee_id=user_id)
-        | Q(reporter_id=user_id)
-        | Q(supervisor_id=user_id)
-        | rows(TaskAssignee)
-        | rows(TaskDelegate)
-        | rows(TaskWatcher)
-    )
 
 
 def visibility_q(scope) -> Q | None:
@@ -169,20 +152,7 @@ def visibility_q(scope) -> Q | None:
     """
     if scope is None or scope.elevated:
         return None
-    return _widened(_participant_q(scope.user_id), scope)
-
-
-def visibility_exists_q(scope) -> Q | None:
-    """Та же формула, что ``visibility_q``, но участие — через ``Exists``
-    (``participant_exists_q``): условие для выборок без ``DISTINCT`` — доски
-    проектов (спека этапа 2 §1, S2-18). ``None`` — без ограничений."""
-    if scope is None or scope.elevated:
-        return None
-    return _widened(participant_exists_q(scope.user_id), scope)
-
-
-def _widened(q: Q, scope) -> Q:
-    """Участие ``q`` плюс отделы, «все отделы» и доски «Проектов» (§5.2)."""
+    q = participant_q(scope.user_id)
     if scope.department_ids:
         q |= department_q(scope.department_ids)
     if scope.all_departments:
@@ -392,9 +362,7 @@ def can_edit(task: Task, scope) -> bool:
         return True
     if is_head_of(task, scope):
         return True
-    # Обход ``.all()``, а не ``.filter().exists()`` (S2-26): с предзагрузкой
-    # (доска, карточка) — без запроса на задачу, без неё — один запрос, как был.
-    return any(row.user_id == scope.user_id for row in task.delegates.all())
+    return task.delegates.filter(user_id=scope.user_id).exists()
 
 
 def tab_q(tab: str | None, scope) -> Q | None:
@@ -402,7 +370,7 @@ def tab_q(tab: str | None, scope) -> Q | None:
     участие (то, что станет личной доской, K-03), «отдел» — поддеревья своего
     отдела и управляемых, без «всех отделов» и досок проектов."""
     if tab == "mine":
-        return _participant_q(scope.user_id)
+        return participant_q(scope.user_id)
     if tab == "department":
         if scope.elevated:
             return None                                  # администратор видит всё (K-17)
@@ -443,19 +411,34 @@ def claim(task_id: int, request) -> Task:
     """
     scope = task_scope.for_request(request)
     load_for_action(task_id, request)
-    task = (Task.objects.select_for_update(no_key=True).prefetch_related("department_links")
+    task = (Task.objects.select_for_update().prefetch_related("department_links")
             .get(pk=task_id, is_deleted=False))
     if not in_own_department(task, scope):
         raise DomainError("task_claim_forbidden",
                           "Взять в работу можно только задачу своего отдела", status=403)
+    return _claim_locked(task, scope.user_id)
+
+
+@transaction.atomic
+def claim_internal(task_id: int, user_id: int) -> Task:
+    """«Взять в работу» от хозяина типа (рекрутер в «Рекрутинге»): права на
+    свой предмет хозяин проверил сам, правило «свой отдел» здесь не действует."""
+    task = Task.objects.select_for_update().filter(pk=task_id, is_deleted=False).first()
+    if task is None:
+        raise Http404("Task not found")
+    return _claim_locked(task, user_id)
+
+
+def _claim_locked(task: Task, user_id: int) -> Task:
+    """Тело «Взять в работу» по заблокированной строке."""
     if (task.assignee_id is not None or task.assignees.exists()
             or task.status not in (Status.BACKLOG, Status.TODO)):
         raise DomainError("task_claim_unavailable",
                           "Задачу уже взяли в работу", status=409)
-    user_id = scope.user_id
-    # Взял сам — задача для него не «новая» (S2-15).
+    # «Взять в работу» — шаг процесса, как кнопка: запреты доски держат только
+    # ручной перенос между колонками (решение L-02, спецификация логики §5).
     TaskAssignee.objects.create(task=task, user_id=user_id, role=AssigneeRole.PRIMARY,
-                                seen_at=assignee_seen_at(user_id, user_id))
+                                seen_at=timezone.now())
     old_status = task.status
     task.assignee_id = user_id
     task.apply_transition(Status.IN_PROGRESS)
@@ -463,7 +446,39 @@ def claim(task_id: int, request) -> Task:
     _log(task, user_id, "claim", None, user_id)
     _log(task, user_id, "assignee_id", None, user_id)
     _log(task, user_id, "status", old_status, task.status)
+    type_handlers.status_changed(task, old_status, user_id)
+    task_notify.claimed(task, user_id)
+    automation.emit(Event("assignee_added", task.pk, user_id, {"user_id": user_id}),
+                    Event("moved", task.pk, user_id, {"from": old_status, "to": task.status}))
     return task
+
+
+@transaction.atomic
+def move_internal(task_id: int, target: str, actor_id: int | None = None) -> bool:
+    """Перенос задачи хозяином типа (``tasks.interface.move_task``).
+
+    Идёт по рёбрам ``TRANSITIONS`` (``type_handlers.transition_path``), но для
+    людей это одна правка: одна строка журнала, одно уведомление и одно
+    событие ``moved``. Запреты доски не проверяются — как у переносов
+    автоматизации. Уже в нужной колонке — ``False``, ничего не пишется."""
+    task = Task.objects.select_for_update().filter(pk=task_id, is_deleted=False).first()
+    if task is None or task.status == target:
+        return False
+    path = type_handlers.transition_path(task.status, target)
+    if path is None:
+        raise ValueError(f"Cannot move task from {task.status} to {target}")
+    old_status = task.status
+    for step in path:
+        task.apply_transition(step)
+    task.save()
+    _log(task, actor_id, "status", old_status, task.status)
+    type_handlers.status_changed(task, old_status, actor_id)
+    task_notify.status_changed(task, actor_id, task.status)
+    events = [Event("moved", task.pk, actor_id, {"from": old_status, "to": task.status})]
+    if subtasks := subtasks_event(task, old_status, actor_id):
+        events.append(subtasks)
+    automation.emit(*events)
+    return True
 
 
 def can_progress(task: Task, scope) -> bool:
@@ -472,42 +487,7 @@ def can_progress(task: Task, scope) -> bool:
         return True
     if task.assignee_id == scope.user_id:
         return True
-    return any(row.user_id == scope.user_id for row in task.assignees.all())
-
-
-def can_create_on_project(project, scope) -> bool:
-    """Право ставить задачи в доску проекта (спека этапа 2, S2-21).
-
-    Администратор задач, владелец доски (= руководитель «Проекта») или член
-    отдела доски (поддеревья своего и управляемых отделов). Видимость доски
-    через узел ``project.board`` и через «все отделы» права не даёт — это
-    доступ только для чтения. Чистый предикат: его зовут флаги доски
-    ``can.create_statuses`` и ``require_project_right`` (создание и правка).
-    """
-    if scope.elevated:
-        return True
-    if project.owner_id is not None and project.owner_id == scope.user_id:
-        return True
-    return project.department_id is not None and project.department_id in scope.department_ids
-
-
-def project_forbidden() -> DomainError:
-    return DomainError("task_project_forbidden",
-                       "Ставить задачи в эту доску проекта вы не вправе", status=403)
-
-
-def require_project_right(project_id: int | None, scope) -> None:
-    """Задачу ставят в доску проекта ``project_id`` (S2-21): создание и смена
-    проекта, напрямую или через пакет работ, — по ИТОГОВОМУ проекту. Иначе
-    403 ``task_project_forbidden``. Без проекта и без ``scope`` (внутренний
-    вызов) — без проверки; несуществующую доску проверка не ловит — её
-    отвергает прежний путь (ключ проекта)."""
-    if project_id is None or scope is None or scope.elevated:
-        return
-    project = (Project.objects.filter(pk=project_id)
-               .only("pk", "owner_id", "department_id").first())
-    if project is not None and not can_create_on_project(project, scope):
-        raise project_forbidden()
+    return task.assignees.filter(user_id=scope.user_id).exists()
 
 
 def require_full_edit(task: Task, request) -> None:
@@ -552,92 +532,86 @@ def _compose_initial_crew(primary_id: int | None,
     return list(by_user.items())
 
 
-def assignee_seen_at(user_id: int, actor_id: int | None):
-    """``seen_at`` НОВОЙ строки исполнителя (канбан, этап 2, K2.5, S2-15):
-    назначил себя сам — уже видел (``now()``), назначили другие — ``None``,
-    задача «новая» на его личной доске. Смена роли существующей строки сюда не
-    ходит; снятый и назначенный снова получает новую строку — снова новость."""
-    return timezone.now() if actor_id is not None and user_id == actor_id else None
-
-
-def mark_seen(task_id: int, request) -> None:
-    """``POST tasks/<id>/seen`` (§K2.5, S2-17): отметить, что вызывающий
-    открыл задачу. Невидимая — 404 (``load_for_action``); строки исполнителя
-    нет или она уже просмотрена — ничего. В журнал не пишется."""
-    load_for_action(task_id, request)
-    TaskAssignee.objects.filter(task_id=task_id, user_id=request.token.user_id,
-                                seen_at__isnull=True).update(seen_at=timezone.now())
-
-
-#: Названия статусов для текста уведомлений — те же, что у фронта
-#: (``tasks.status.*`` русской локали).
-STATUS_TITLES = {
-    Status.BACKLOG: "Бэклог",
-    Status.TODO: "К выполнению",
-    Status.IN_PROGRESS: "В работе",
-    Status.IN_REVIEW: "На ревью",
-    Status.BLOCKED: "Заблокирована",
-    Status.DONE: "Готова",
-    Status.CANCELLED: "Отменена",
-}
-
-
-def _status_title(status) -> str:
-    return STATUS_TITLES.get(status, str(status))
-
-
-def notice_title(kind: str, task: Task, **extra) -> str:
-    """Заголовок уведомления о задаче — готовая русская фраза (ревью связности
-    22.11, H-15): раньше в ``title`` уходил код ``<kind>:<ключ>``, и
-    колокольчик показывал его как есть. Вид события фронт берёт из машинных
-    полей (``event``, ``target_type``), а не из текста."""
-    key, summary = task.key, task.summary
-    if kind == "status_changed":
-        return (f"Статус задачи {key} изменён: {_status_title(extra['old'])}"
-                f" → {_status_title(extra['new'])}")
-    texts = {
-        "task_assigned": f"Вам назначена задача {key}: {summary}",
-        "task_supervisor_set": f"Вы назначены руководителем задачи {key}: {summary}",
-        "task_delegated": f"Вам делегирована задача {key}: {summary}",
-        "task_transferred": f"В ваш отдел передана задача {key}: {summary}",
-    }
-    return texts[kind]
-
-
-def _notify(recipient_id: int, actor_id: int | None, task: Task,
-            title: str) -> None:
-    """Best-effort notification. The original swallowed every failure here
-    so a notification problem could never fail the mutation that caused it —
-    kept, but logged rather than silently passed.
-
-    Себя не уведомляем (ревью связности 22.11, M-24): о собственном
-    действии человек знает и так. Без актора (фон) — уведомляем."""
-    if actor_id is not None and recipient_id == actor_id:
-        return
-    try:
-        # Лента — в центре уведомлений (A1.5), только колокольчик, как было.
-        notifications.notify(
-            recipients=[recipient_id], event="tasks.task", title=title,
-            company_slug=current_company_or_none(), target_type="task",
-            target_id=str(task.id), actor_id=actor_id, deliver=False)
-    except Exception:
-        logger.exception("tasks: failed to write notification %r", title)
-
-
 def _log(task: Task, actor_id: int | None, field_name: str,
          old_value, new_value) -> None:
     TaskActivity.objects.create(
         task=task, actor_id=actor_id, field_name=field_name,
         old_value=str(old_value) if old_value is not None else None,
         new_value=str(new_value) if new_value is not None else None,
+        # Правку сделала автоматизация доски — лента подпишет «через
+        # автоматизацию» (этап S4).
+        via_rule_id=automation_context.current_rule_id(),
     )
+
+
+def _crew_ids(task: Task) -> set[int]:
+    ids = set(TaskAssignee.objects.filter(task=task).values_list("user_id", flat=True))
+    if task.assignee_id:
+        ids.add(task.assignee_id)
+    return ids
+
+
+def _crew_events(task: Task, actor_id: int | None, before: set[int], after: set[int]) -> list:
+    """События автоматизации о смене исполнителей (этап S4)."""
+    return ([Event("assignee_added", task.pk, actor_id, {"user_id": uid})
+             for uid in sorted(after - before)]
+            + [Event("assignee_removed", task.pk, actor_id, {"user_id": uid})
+               for uid in sorted(before - after)])
+
+
+def arrived_events(task: Task, actor_id: int | None, before_keys) -> list:
+    """«Пришла на доску» — для домашних досок, которых у задачи не было
+    (перевод, смена отдела или проекта; спецификация логики §3): видят только
+    правила этой доски."""
+    from .board_fields import home_board_keys
+
+    return [Event("card_arrived", task.pk, actor_id,
+                  {"board_kind": kind, "board_id": board_id, "status": task.status})
+            for kind, board_id in home_board_keys(task) if (kind, board_id) not in before_keys]
+
+
+def _due_event(task: Task, actor_id: int | None, old, new):
+    if old == new:
+        return None
+    kind = "due_set" if old is None else "due_removed" if new is None else "due_changed"
+    return Event(kind, task.pk, actor_id, {"old": str(old) if old else None,
+                                           "new": str(new) if new else None})
+
+
+@transaction.atomic
+def _prepare_owned(data, handler, user_id: int | None, scope):
+    """Тип с хозяином (``type_handlers``): из окна — только ``creatable``, блок
+    ``extension`` проверяет хозяин и называет отдел и срок задачи."""
+    if handler is None:
+        if data.extension is not None:
+            raise DomainError("task_extension_unexpected",
+                              "У задачи этого типа нет дополнительного блока", status=422)
+        return data, None
+    if scope is not None and not handler.creatable:
+        raise DomainError("task_type_managed",
+                          f"Задачу «{handler.label}» ставит сама система", status=422)
+    if handler.prepare is None:
+        return data, None
+    if data.extension is None:
+        raise DomainError("task_extension_required",
+                          f"Заполните блок «{handler.label}»", status=422)
+    prepared = handler.prepare(data.extension, user_id) or {}
+    update = {}
+    if prepared.get("department_id") is not None:
+        update.update(department_id=prepared["department_id"], department_ids=[])
+    if prepared.get("due_date") is not None and data.due_date is None:
+        update["due_date"] = prepared["due_date"]
+    return (data.model_copy(update=update) if update else data), prepared.get("data")
 
 
 @transaction.atomic
 def create_task(data, user_id: int | None = None, *, scope=None) -> Task:
     """``scope`` — ``TaskScope`` вызывающего: правила отдела, автора,
     начального статуса и родителя (канбан K1.5). ``None`` — внутренний вызов
-    без проверок."""
+    без проверок. Тип с хозяином — ``type_handlers``: его колбэки идут в этой
+    же транзакции, и ошибка хозяина откатывает задачу."""
+    handler = type_handlers.for_input(data.task_type_id, data.task_type)
+    data, owned = _prepare_owned(data, handler, user_id, scope)
     due_date = data.due_date
     if data.estimated_working_days and data.start_date:
         # A computed deadline wins over a client-sent one, as in the original.
@@ -659,7 +633,16 @@ def create_task(data, user_id: int | None = None, *, scope=None) -> Task:
     origin = None
     reporter_id = data.reporter_id or user_id
     if scope is not None:
-        origin = department_rules.origin_for_create(scope, dept_ids)
+        try:
+            origin = department_rules.origin_for_create(scope, dept_ids)
+        except DomainError as exc:
+            # Отдел задачи назначил хозяин типа: «только в свой отдел» здесь
+            # непонятно — у хозяина своё объяснение («ставит руководитель»).
+            if (handler is not None and handler.forbidden_message
+                    and exc.code == "task_department_forbidden"):
+                raise DomainError(exc.code, handler.forbidden_message,
+                                  status=exc.status) from exc
+            raise
         if origin is not None and crew:
             # У получателя задача появляется без исполнителя (K-08): назначить
             # людей чужого отдела отправитель не вправе.
@@ -681,9 +664,6 @@ def create_task(data, user_id: int | None = None, *, scope=None) -> Task:
     project_id, site_id, site_block_id, roadmap_id = (
         roadmap_service.resolve_task_roadmap(
             data.project_id, data.site_id, data.site_block_id, data.roadmap_id))
-    # Право ставить задачи в доску проекта — по итоговому проекту, после
-    # пакета работ (S2-21): раньше проект при создании не проверялся вовсе.
-    require_project_right(project_id, scope)
     # Раскрывается в ValueError -> 400, если объект не относится к проекту;
     # заодно наследует единственный объект проекта, когда он не прислан.
     site_id = site_service.resolve_task_site(project_id, site_id)
@@ -731,14 +711,33 @@ def create_task(data, user_id: int | None = None, *, scope=None) -> Task:
         # keep only real ones, exactly as the original did.
         task.labels.set(Label.objects.filter(id__in=data.label_ids))
 
+    # «Новая задача» (K-28): своё назначение видно сразу, назначенным другими
+    # — новость, пока не откроют.
+    now = timezone.now()
     TaskAssignee.objects.bulk_create(
         [TaskAssignee(task=task, user_id=uid, role=role,
-                      seen_at=assignee_seen_at(uid, user_id)) for uid, role in crew]
+                      seen_at=now if uid == user_id else None)
+         for uid, role in crew]
     )
 
-    for uid, _role in crew:
-        _notify(uid, user_id, task, notice_title("task_assigned", task))
+    # Хозяин типа заводит свой предмет (вакансию) до уведомлений и правил
+    # доски: они видят задачу уже со всем, что к ней относится.
+    if handler is not None and handler.created is not None:
+        handler.created(task.pk, owned, user_id)
 
+    task_notify.assignees_added(
+        task, user_id, [uid for uid, _role in crew],
+        primary_id=next((uid for uid, role in crew if role == AssigneeRole.PRIMARY), None))
+
+    # Автоматизация досок (этап S4): создана, затем — с чем пришла.
+    automation.emit(
+        Event("card_created", task.pk, user_id, {"status": task.status}),
+        *_crew_events(task, user_id, set(), {uid for uid, _role in crew}),
+        _due_event(task, user_id, None, task.due_date),
+        *[Event("label_added", task.pk, user_id, {"label_id": label_id})
+          for label_id in sorted(task.labels.values_list("pk", flat=True))],
+        (Event("supervisor_set", task.pk, user_id, {"user_id": task.supervisor_id})
+         if task.supervisor_id else None))
     return task
 
 
@@ -748,21 +747,33 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
     """``scope`` — ``TaskScope`` вызывающего: правила отдела, автора и
     родителя (канбан K1.5). ``None`` — внутренний вызов без проверок.
     Строка блокируется: связи отделов пишут и перенос, и «Взять в работу» —
-    под той же блокировкой (ревью K1.6). ``FOR NO KEY UPDATE`` (S2-22): вставка
-    строки ранга доски с FK на задачу берёт FOR KEY SHARE и не ждёт этой
-    транзакции, а с FOR UPDATE ждала бы."""
-    task = (Task.objects.select_for_update(no_key=True)
-            .filter(pk=task_id, is_deleted=False).first())
+    под той же блокировкой (ревью K1.6)."""
+    task = Task.objects.select_for_update().filter(pk=task_id, is_deleted=False).first()
     if task is None:
         raise Http404("Task not found")
 
     changes = data.model_dump(exclude_unset=True)
     label_ids = changes.pop("label_ids", None)
     department_ids = changes.pop("department_ids", None)
+    status_changed = False
+    old_assignee_id = task.assignee_id
+    old_status, old_due, old_supervisor = task.status, task.due_date, task.supervisor_id
+    old_priority = task.priority
+    old_labels = set(task.labels.values_list("pk", flat=True)) if label_ids is not None else set()
+    old_crew = _crew_ids(task) if "assignee_id" in changes else set()
+    old_home = (task.department_id, task.project_id)
 
     slug = changes.pop("task_type", None)
     if slug is not None and "task_type_id" not in changes:
         changes["task_type_id"] = resolve_task_type_id(None, slug)
+    if changes.get("task_type_id", task.task_type_id) != task.task_type_id:
+        # Тип с хозяином — ключ его предмета: задача-заявка без типа потеряла
+        # бы вакансию, а обычная задача с типом «Подбор» — получила бы пустую.
+        locked = (type_handlers.for_type_id(task.task_type_id)
+                  or type_handlers.for_type_id(changes["task_type_id"]))
+        if locked is not None:
+            raise DomainError("task_type_locked",
+                              f"Тип «{locked.label}» у задачи не меняется", status=422)
 
     # Setting the multi-department set also realigns the primary, unless the
     # caller set it explicitly in the same request.
@@ -793,12 +804,6 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
             changes["site_id"] = site_id
             changes["site_block_id"] = block_id
 
-    # Смена проекта (напрямую или пакетом работ) — право ставить задачи в
-    # новую доску (S2-21); прежний проект и снятие проекта не проверяются.
-    new_project = changes.get("project_id", task.project_id)
-    if new_project != task.project_id:
-        require_project_right(new_project, scope)
-
     if "project_id" in changes or "site_id" in changes:
         effective_project = changes.get("project_id", task.project_id)
         effective_site = changes.get("site_id", task.site_id)
@@ -819,11 +824,26 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
                 changes["site_block_id"])
 
     if "status" in changes:
-        # Та же функция, что у ``move`` доски (S2-06): переход FSM, журнал
-        # ``status`` (раньше ``PATCH`` его не писал) и прежнее уведомление.
-        # Прежний статус тоже идёт сюда: такого перехода в FSM нет, и ``PATCH``
-        # отвечает прежним 400, как до этапа 2.
-        change_status(task, changes.pop("status"), user_id)
+        target = changes.pop("status")
+        # Запрет держат домашние доски задачи ПОСЛЕ правки: отдел или проект
+        # могут смениться тем же PATCH (спецификация логики §5).
+        preview = copy.copy(task)
+        preview.department_id = changes.get("department_id", task.department_id)
+        preview.project_id = changes.get("project_id", task.project_id)
+        try:
+            task.apply_transition(target)
+        except ValueError as exc:
+            # Invalid FSM edge -> the original's 400 — раньше запрета.
+            raise ValueError(str(exc)) from exc
+        # Ручной перенос, запрещённый правилом доски, — 409 до сохранения (K-38).
+        automation.precheck_move(preview, old_status, task.status, user_id)
+        # Смена статуса — ключевое событие ленты карточки (канбан-доски,
+        # мастер-план §6.4; в Trello — «переместил карточку из списка в
+        # список»). Прежний API её не журналировал ради паритета с FastAPI —
+        # это решение снято вместе с досками.
+        if old_status != task.status:
+            _log(task, user_id, "status", old_status, task.status)
+            status_changed = True
 
     for field_name in TRACKED_FIELDS:
         if field_name in changes:
@@ -841,10 +861,7 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
     task.save()
 
     if "assignee_id" in changes:
-        _sync_primary_assignee(task, changes["assignee_id"], user_id)
-        if changes["assignee_id"]:
-            _notify(changes["assignee_id"], user_id, task,
-                    notice_title("task_assigned", task))
+        _sync_primary_assignee(task, changes["assignee_id"], actor_id=user_id)
 
     if label_ids is not None:
         task.labels.set(Label.objects.filter(id__in=label_ids))
@@ -858,30 +875,66 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
                 task=task, department_id=department_id,
                 defaults={"kind": DepartmentLinkKind.MEMBER})
 
+    # Хозяин типа узнаёт о смене статуса в этой же транзакции.
+    if status_changed:
+        type_handlers.status_changed(task, old_status, user_id)
+
+    # Уведомления — после всех правок: получатели — участники уже
+    # изменённой задачи (K-29).
+    if task.assignee_id != old_assignee_id:
+        task_notify.primary_changed(task, user_id, task.assignee_id)
+    if status_changed:
+        task_notify.status_changed(task, user_id, task.status)
+
+    # Автоматизация досок (этап S4) — после всех правок задачи.
+    events = []
+    if status_changed:
+        events.append(Event("moved", task.pk, user_id, {"from": old_status, "to": task.status}))
+    if label_ids is not None:
+        new_labels = set(task.labels.values_list("pk", flat=True))
+        events += [Event("label_added", task.pk, user_id, {"label_id": label_id})
+                   for label_id in sorted(new_labels - old_labels)]
+        events += [Event("label_removed", task.pk, user_id, {"label_id": label_id})
+                   for label_id in sorted(old_labels - new_labels)]
+    if "assignee_id" in changes:
+        events += _crew_events(task, user_id, old_crew, _crew_ids(task))
+    events.append(_due_event(task, user_id, old_due, task.due_date))
+    if task.supervisor_id != old_supervisor:
+        events.append(Event("supervisor_set" if task.supervisor_id else "supervisor_removed",
+                            task.pk, user_id, {"user_id": task.supervisor_id}))
+    if (task.department_id, task.project_id) != old_home:
+        events += arrived_events(task, user_id, _home_keys(*old_home))
+    if task.priority != old_priority:
+        events.append(Event("priority_changed", task.pk, user_id,
+                            {"from": old_priority, "to": task.priority}))
+    if status_changed and (subtasks := subtasks_event(task, old_status, user_id)):
+        events.append(subtasks)
+    automation.emit(*events)
     return task
 
 
-def change_status(task: Task, target: str, actor_id: int | None) -> None:
-    """Смена статуса задачи — одна для ``PATCH`` и ``move`` доски (спека
-    этапа 2 §K2.3, S2-06).
+def subtasks_event(task: Task, old_status: str, actor_id: int | None) -> Event | None:
+    """«Все подзадачи выполнены» (этап S4c) — событие родителя: подзадача
+    только что завершилась («Готово» или «Отменена»), открытых не осталось и
+    хотя бы одна выполнена."""
+    if (not task.parent_id or old_status in TERMINAL_STATUSES
+            or task.status not in TERMINAL_STATUSES):
+        return None
+    siblings = Task.objects.filter(parent_id=task.parent_id, is_deleted=False)
+    if (siblings.exclude(status__in=TERMINAL_STATUSES).exists()
+            or not siblings.filter(status=Status.DONE).exists()
+            or not Task.objects.filter(pk=task.parent_id, is_deleted=False).exists()):
+        return None
+    return Event("subtasks_completed", task.parent_id, actor_id, {"subtask_id": task.pk})
 
-    Переход проверяет FSM (``ValueError`` — ``PATCH`` отдаёт прежний 400
-    ``{"detail"}``, ``move`` — ``task_transition_invalid``); задача меняется
-    только в памяти (``apply_transition``: ``completed_at``, прогресс 100 у
-    «Готово») — сохраняет вызывающий, один раз; журнал ``status``; прежнее
-    уведомление основному исполнителю. Права проверяет вызывающий. Для того же
-    статуса ``move`` её не зовёт (S2-27): такого перехода в FSM нет.
-    """
-    old_status = task.status
-    try:
-        task.apply_transition(target)
-    except ValueError as exc:
-        # Invalid FSM edge -> the original's 400.
-        raise ValueError(str(exc)) from exc
-    _log(task, actor_id, "status", old_status, task.status)
-    if task.assignee_id:
-        _notify(task.assignee_id, actor_id, task,
-                notice_title("status_changed", task, old=old_status, new=task.status))
+
+def _home_keys(department_id: int | None, project_id: int | None) -> set:
+    keys = set()
+    if department_id:
+        keys.add((BoardKind.DEPARTMENT, department_id))
+    if project_id:
+        keys.add((BoardKind.PROJECT, project_id))
+    return keys
 
 
 def _check_update(task: Task, changes: dict, department_ids, scope) -> None:
@@ -911,12 +964,11 @@ def _check_update(task: Task, changes: dict, department_ids, scope) -> None:
         get_task(parent_id, scope=scope)                 # невидимый родитель — 404 (S1-18)
 
 
-def _sync_primary_assignee(task: Task, new_primary_id: int | None,
-                           actor_id: int | None) -> None:
+def _sync_primary_assignee(task: Task, new_primary_id: int | None, *,
+                           actor_id: int | None = None) -> None:
     """Keep ``TaskAssignee`` consistent after the legacy scalar changed.
-
-    A brand-new row gets ``seen_at`` from ``assignee_seen_at`` (S2-15); an
-    existing row only changes role and keeps its flag."""
+    Новая строка — «новая задача» для назначенного, если он назначил не сам
+    себя (K-28)."""
     task.assignees.filter(role=AssigneeRole.PRIMARY).exclude(
         user_id=new_primary_id
     ).update(role=AssigneeRole.COLLABORATOR)
@@ -927,18 +979,21 @@ def _sync_primary_assignee(task: Task, new_primary_id: int | None,
         row.role = AssigneeRole.PRIMARY
         row.save(update_fields=["role"])
     else:
-        TaskAssignee.objects.create(task=task, user_id=new_primary_id,
-                                    role=AssigneeRole.PRIMARY,
-                                    seen_at=assignee_seen_at(new_primary_id, actor_id))
+        TaskAssignee.objects.create(
+            task=task, user_id=new_primary_id, role=AssigneeRole.PRIMARY,
+            seen_at=timezone.now() if new_primary_id == actor_id else None)
 
 
-def delete_task(task_id: int) -> None:
-    """Soft delete — the row stays for history and the ETL."""
-    updated = Task.objects.filter(pk=task_id, is_deleted=False).update(
-        is_deleted=True, updated_at=timezone.now()
-    )
-    if not updated:
+@transaction.atomic
+def delete_task(task_id: int, actor_id: int | None = None) -> None:
+    """Soft delete — the row stays for history and the ETL. Хозяин типа
+    узнаёт об удалении в этой же транзакции (заявка на подбор — вакансия
+    закрывается)."""
+    task = Task.objects.select_for_update().filter(pk=task_id, is_deleted=False).first()
+    if task is None:
         raise Http404("Task not found")
+    Task.objects.filter(pk=task_id).update(is_deleted=True, updated_at=timezone.now())
+    type_handlers.deleted(task, actor_id)
 
 
 def available_transitions(task: Task) -> list[str]:
@@ -964,6 +1019,8 @@ def replace_assignees(task_id: int, assignments: list,
 
     existing = {row.user_id: row for row in task.assignees.all()}
     new_ids = {a.user_id for a in assignments}
+    added = []
+    before = _crew_ids(task)
 
     task.assignees.exclude(user_id__in=new_ids).delete()
 
@@ -974,17 +1031,23 @@ def replace_assignees(task_id: int, assignments: list,
                 row.role = a.role
                 row.save(update_fields=["role"])
         else:
-            # Только новые строки получают признак; смена роли выше — нет.
-            TaskAssignee.objects.create(task=task, user_id=a.user_id, role=a.role,
-                                        seen_at=assignee_seen_at(a.user_id, actor_id))
-            _notify(a.user_id, actor_id, task, notice_title("task_assigned", task))
+            # Повторное назначение снятого раньше человека — снова новость (K-28).
+            TaskAssignee.objects.create(
+                task=task, user_id=a.user_id, role=a.role,
+                seen_at=timezone.now() if a.user_id == actor_id else None)
+            added.append(a.user_id)
 
     primary = next((a.user_id for a in assignments
                     if a.role == AssigneeRole.PRIMARY), None)
-    if task.assignee_id != primary:
+    primary_changed = task.assignee_id != primary
+    if primary_changed:
         _log(task, actor_id, "assignee_id", task.assignee_id, primary)
         task.assignee_id = primary
         task.save(update_fields=["assignee_id", "updated_at"])
+    task_notify.assignees_added(task, actor_id, added, primary_id=primary)
+    if primary_changed and primary not in added:
+        task_notify.primary_changed(task, actor_id, primary)
+    automation.emit(*_crew_events(task, actor_id, before, _crew_ids(task)))
     return task
 
 
@@ -1000,9 +1063,9 @@ def set_supervisor(task_id: int, supervisor_id: int | None,
     _log(task, actor_id, "supervisor_id", task.supervisor_id, supervisor_id)
     task.supervisor_id = supervisor_id
     task.save(update_fields=["supervisor_id", "updated_at"])
-    if supervisor_id:
-        _notify(supervisor_id, actor_id, task,
-                notice_title("task_supervisor_set", task))
+    task_notify.supervisor_set(task, actor_id, supervisor_id)
+    automation.emit(Event("supervisor_set" if supervisor_id else "supervisor_removed",
+                          task.pk, actor_id, {"user_id": supervisor_id}))
     return task
 
 
@@ -1017,7 +1080,7 @@ def add_delegate(task_id: int, user_id: int, granted_by: int | None) -> Task:
     TaskDelegate.objects.create(task=task, user_id=user_id,
                                 granted_by_id=granted_by)
     _log(task, granted_by, "delegates", None, f"+{user_id}")
-    _notify(user_id, granted_by, task, notice_title("task_delegated", task))
+    task_notify.delegated(task, granted_by, user_id)
     return task
 
 

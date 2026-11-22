@@ -406,7 +406,17 @@ export const fetchMyEmployeeCard = async (): Promise<EmployeeCard> => {
 
 export interface CardT2 {
   financial?: { salary: string | null; bonus: string | null; bank_account: string | null };
-  personal?: { passport_data: string | null; inn: string | null; birth_date: string | null; birth_place: string | null; citizenship: string | null };
+  personal?: {
+    passport_data: string | null; inn: string | null; birth_date: string | null;
+    birth_place: string | null; citizenship: string | null;
+    // Анкета личной карточки Т-2 (личное дело, этап 2).
+    gender?: string | null; marital_status?: string | null;
+    registration_address?: string | null; residence_address?: string | null;
+    id_doc_kind?: string | null; id_doc_number?: string | null; id_doc_issued_by?: string | null;
+    id_doc_issued_at?: string | null; id_doc_valid_to?: string | null;
+    // Вид гражданства — по нему личное дело подбирает документы иностранца.
+    citizenship_kind?: string | null;
+  };
 }
 
 export const fetchCardT2 = async (employeeId: number): Promise<CardT2> => {
@@ -415,7 +425,7 @@ export const fetchCardT2 = async (employeeId: number): Promise<CardT2> => {
 };
 
 /** Секции Т-2 карточки — совпадают с ключами `EmployeeCardT2Patch` бэкенда. */
-export type CardT2Section = 'financial' | 'personal' | 'certs';
+export type CardT2Section = 'financial' | 'personal';
 
 /**
  * Пишет ОДНУ секцию Т-2 карточки.

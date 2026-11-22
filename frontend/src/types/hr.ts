@@ -83,6 +83,8 @@ export interface Employee {
   department_id?: number | null;
   department_name: string | null;
   phone: string;
+  /** Табельный номер (личное дело, этап 3); NULL — не задан. */
+  personnel_number?: string | null;
   date_hired: string | null;
   hire_date?: string | null;
   date_dismissed: string | null;
@@ -322,6 +324,7 @@ export interface HRArchiveDocument {
 export interface HRArchiveApplication {
   id: number;
   vacancy_id: number;
+  vacancy_title?: string;
   candidate_name: string;
   candidate_email: string | null;
   status: ApplicationStatus;
