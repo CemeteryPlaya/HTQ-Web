@@ -11,7 +11,7 @@
  * /myprofile.
  */
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Pencil, Share2 } from 'lucide-react';
 
@@ -21,8 +21,10 @@ import { EmployeeCardView } from '@/components/hr/EmployeeCardView';
 import { ShareEmployeeDialog } from '@/components/hr/ShareEmployeeDialog';
 import { CardT2SectionDialog } from '@/components/hr/CardT2SectionDialog';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PersonnelFileTab } from '@/features/hr/personnelFile/PersonnelFileTab';
 import { usePermissions } from '@/hooks/usePermissions';
-import { SECTION_NODE } from '@/components/hr/cardT2Fields';
+import { SECTION_FIELDS, SECTION_NODE, fieldValueLabel } from '@/components/hr/cardT2Fields';
 import { useTranslation } from 'react-i18next';
 
 /** Строка «подпись — значение» внутри секции Т-2. */
@@ -79,6 +81,18 @@ const HREmployeeCard = () => {
   const [shareOpen, setShareOpen] = useState(false);
   // Какую секцию Т-2 сейчас правим; null — диалог закрыт.
   const [editingSection, setEditingSection] = useState<CardT2Section | null>(null);
+  // Вкладка — в адресе (`?tab=personnel-file`), чтобы на личное дело можно
+  // было дать ссылку. Вкладка дела — по узлу `hr.personnel_file` (тот же,
+  // что проверяет бэкенд): кадровый доступ к сотрудникам дела не открывает.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const canSeePersonnelFile = permissions.can('hr.personnel_file', 'view');
+  const tab = canSeePersonnelFile && searchParams.get('tab') === 'personnel-file'
+    ? 'personnel-file' : 'card';
+  const setTab = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === 'card') next.delete('tab'); else next.set('tab', value);
+    setSearchParams(next, { replace: true });
+  };
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['hr-employee-card', employeeId],
@@ -162,44 +176,58 @@ const HREmployeeCard = () => {
           </div>
         </div>
 
-        <EmployeeCardView card={data} mode="auth" />
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList>
+            <TabsTrigger value="card">{t('hr.personnelFile.cardTab', 'Карточка')}</TabsTrigger>
+            {canSeePersonnelFile && (
+              <TabsTrigger value="personnel-file">
+                {t('hr.personnelFile.title', 'Личное дело')}
+              </TabsTrigger>
+            )}
+          </TabsList>
+          <TabsContent value="card" className="grid gap-6">
+            <EmployeeCardView card={data} mode="auth" />
 
-        {/* Секции Т-2. Условие — ПРАВО, а не наличие данных: у сотрудника,
-            заведённого без карточки, бэкенд возвращает секцию со всеми null,
-            и проверка на данные прятала бы саму возможность их завести
-            (строку `EmployeeCard` создаёт upsert при первом сохранении).
+            {/* Секции Т-2. Условие — ПРАВО, а не наличие данных: у сотрудника,
+                заведённого без карточки, бэкенд возвращает секцию со всеми null,
+                и проверка на данные прятала бы саму возможность их завести
+                (строку `EmployeeCard` создаёт upsert при первом сохранении).
 
-            Подписи строк берём из `hr.pages.employees.fields.*` — тех же
-            ключей, что и форма редактирования (`cardT2Fields.ts`): иначе
-            карточка и форма назвали бы одно поле по-разному.
+                Подписи строк берём из `hr.pages.employees.fields.*` — тех же
+                ключей, что и форма редактирования (`cardT2Fields.ts`): иначе
+                карточка и форма назвали бы одно поле по-разному.
 
-            Секции «Сертификаты / СРО» здесь больше нет: миграция
-            hr/0016_remove_employeecard_certs сняла её колонки, на бэкенде
-            остались только financial и personal. */}
-        {sectionAllows('financial', 'view') && (
-          <T2Section
-            title={t('hr.employeeCard.finance')}
-            canEdit={sectionAllows('financial', 'edit')}
-            onEdit={() => setEditingSection('financial')}
-          >
-            <Row label={t('hr.pages.employees.fields.salary')} value={cardT2?.financial?.salary} />
-            <Row label={t('hr.pages.employees.fields.bonus')} value={cardT2?.financial?.bonus} />
-            <Row label={t('hr.pages.employees.fields.bankAccount')} value={cardT2?.financial?.bank_account} />
-          </T2Section>
-        )}
-        {sectionAllows('personal', 'view') && (
-          <T2Section
-            title={t('hr.employeeCard.personal')}
-            canEdit={sectionAllows('personal', 'edit')}
-            onEdit={() => setEditingSection('personal')}
-          >
-            <Row label={t('hr.pages.employees.fields.passportData')} value={cardT2?.personal?.passport_data} />
-            <Row label={t('hr.pages.employees.fields.inn')} value={cardT2?.personal?.inn} />
-            <Row label={t('hr.pages.employees.fields.birthDate')} value={cardT2?.personal?.birth_date} />
-            <Row label={t('hr.pages.employees.fields.birthPlace')} value={cardT2?.personal?.birth_place} />
-            <Row label={t('hr.pages.employees.fields.citizenship')} value={cardT2?.personal?.citizenship} />
-          </T2Section>
-        )}
+                Секции «Сертификаты / СРО» больше нет нигде: миграция
+                hr/0016_remove_employeecard_certs сняла её колонки, а с
+                личным делом (этап 2) — и фронт; допуски и сертификаты теперь
+                файлы личного дела. */}
+            {/* Строки — из той же спецификации полей, что и формы правки
+                (`cardT2Fields.SECTION_FIELDS`): новое поле секции появляется
+                здесь само, а у выбора из списка видно название, а не код. */}
+            {(['financial', 'personal'] as const).map((section) => sectionAllows(section, 'view') && (
+              <T2Section
+                key={section}
+                title={section === 'financial' ? t('hr.employeeCard.finance') : t('hr.employeeCard.personal')}
+                canEdit={sectionAllows(section, 'edit')}
+                onEdit={() => setEditingSection(section)}
+              >
+                {SECTION_FIELDS[section].map((field) => (
+                  <Row
+                    key={field.name}
+                    label={t(field.labelKey, field.labelFallback)}
+                    value={fieldValueLabel(t, field,
+                      (cardT2?.[section] as Record<string, string | null> | undefined)?.[field.name])}
+                  />
+                ))}
+              </T2Section>
+            ))}
+          </TabsContent>
+          {canSeePersonnelFile && (
+            <TabsContent value="personnel-file">
+              <PersonnelFileTab employeeId={employeeId} />
+            </TabsContent>
+          )}
+        </Tabs>
       </HRLayout>
 
       <ShareEmployeeDialog

@@ -41,7 +41,48 @@ from __future__ import annotations
 
 from django.utils import timezone
 
-from apps.hr.models import Document, EmployeeDocumentBlob
+from apps.hr.models import Document, EmployeeDocumentBlob, OrgSettings
+
+# ── старый реестр после переноса в личные дела (этап 5 личного дела) ───────
+#
+# Документы сотрудников ведутся в личном деле (файлы владельца
+# ``hr.employee`` в ``apps.files``). Команда ``hr_personnel_files_import``
+# копирует туда документы этого реестра, ставит каждому метку
+# ``metadata["personnel_file"]`` и переводит реестр компании в режим только
+# чтения: запись (загрузка, правка, удаление) — 409, чтение и скачивание
+# остаются. Режим — строка ``hr.OrgSettings`` в схеме компании; снять его
+# (откат выкатки) — удалить эту строку в django-admin.
+
+#: Ключ ``hr.OrgSettings``: «1» — реестр только для чтения.
+LEGACY_READONLY_KEY = "personnel_file.legacy_documents_readonly"
+#: Метка переноса в ``Document.metadata``: куда лёг документ в личном деле.
+MOVED_MARK = "personnel_file"
+READONLY_DETAIL = (
+    "Документы сотрудников теперь ведутся в личном деле: карточка сотрудника → "
+    "вкладка «Личное дело». Этот реестр — только для чтения, документы из него "
+    "перенесены в дела.")
+
+
+def legacy_readonly() -> bool:
+    row = OrgSettings.objects.filter(key=LEGACY_READONLY_KEY).first()
+    return bool(row and row.value == "1")
+
+
+def set_legacy_readonly() -> None:
+    OrgSettings.objects.update_or_create(
+        key=LEGACY_READONLY_KEY,
+        defaults={"value": "1",
+                  "description": "Старый реестр «Документы» только для чтения: документы "
+                                 "перенесены в личные дела (hr_personnel_files_import)"})
+
+
+def legacy_state() -> dict:
+    """Для экрана реестра: режим и сколько документов уже лежит в делах."""
+    return {
+        "readonly": legacy_readonly(),
+        "total": Document.objects.count(),
+        "moved": Document.objects.filter(metadata__has_key=MOVED_MARK).count(),
+    }
 
 
 # ── реляционные документы (Document, hr_document) ──────────────────────────

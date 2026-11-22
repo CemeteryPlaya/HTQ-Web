@@ -51,7 +51,8 @@ const FULL: DepthFlag[] = ['view', 'create', 'edit'];
 const ADMIN: DepthFlag[] = ['view', 'create', 'edit', 'delete'];
 const DENY: DepthFlag[] = [];
 
-// 0005 (строки роли) + 0008 (явные запреты на под-узлах). Уровень модуля —
+// 0005 (строки роли) + 0008 (явные запреты на под-узлах) + 0030/0031
+// (личное дело и воинский учёт). Уровень модуля —
 // `legacy_level` по поддереву (delete → admin, create|edit → write,
 // view → read); область — по выдаче: junior/middle — отдел, senior/lead —
 // компания (рекомендация задачи 2, `legacy_roles.py`, решение 1).
@@ -64,6 +65,9 @@ const ROLES: Record<string, Permissions> = {
       'hr.employees.salary': DENY, 'hr.employees.passport': DENY,
       'hr.employees.family': DENY, 'hr.employees.identity': DENY,
       'hr.employees.transfer': DENY,
+      'hr.personnel_file': VIEW, 'hr.employees.military': DENY,
+      'hr.orders': VIEW, 'hr.incentives': VIEW, 'hr.absences': VIEW,
+      'hr.recruitment': VIEW,
     },
   ),
   middle: permissionsOf(
@@ -74,6 +78,9 @@ const ROLES: Record<string, Permissions> = {
       'hr.production_calendar': VIEW,
       'hr.employees.salary': DENY, 'hr.employees.passport': DENY,
       'hr.employees.identity': DENY, 'hr.employees.transfer': DENY,
+      'hr.personnel_file': FULL, 'hr.employees.military': DENY,
+      'hr.orders': FULL, 'hr.incentives': FULL, 'hr.absences': FULL,
+      'hr.recruitment': FULL,
     },
   ),
   senior: permissionsOf(
@@ -85,6 +92,9 @@ const ROLES: Record<string, Permissions> = {
       'hr.identity_requests': VIEW, 'hr.org': ADMIN, 'hr.positions': EDIT,
       'hr.production_calendar': ADMIN, 'hr.reports': VIEW, 'hr.staffing': ADMIN,
       'hr.employees.identity': DENY, 'hr.employees.transfer': EDIT,
+      'hr.personnel_file': FULL, 'hr.employees.military': EDIT,
+      'hr.orders': FULL, 'hr.incentives': FULL, 'hr.absences': FULL,
+      'hr.recruitment': FULL,
     },
   ),
   lead: permissionsOf(
@@ -96,6 +106,9 @@ const ROLES: Record<string, Permissions> = {
       'hr.identity_requests': EDIT, 'hr.org': ADMIN, 'hr.positions': EDIT,
       'hr.production_calendar': ADMIN, 'hr.reports': VIEW, 'hr.staffing': ADMIN,
       'hr.employees.identity': DENY, 'hr.employees.transfer': EDIT,
+      'hr.personnel_file': ADMIN, 'hr.employees.military': EDIT,
+      'hr.orders': ADMIN, 'hr.incentives': ADMIN, 'hr.absences': ADMIN,
+      'hr.recruitment': ADMIN,
     },
   ),
 };
@@ -121,6 +134,11 @@ const NOBODY = permissionsOf({}, {});
 /** Старая таблица `HRLayout.navItems[].levels` — кто видел пункт ДО задачи 10. */
 const LEGACY_LEVELS: Record<string, string[]> = {
   '/hr/employees': ['junior', 'middle', 'senior', 'lead'],
+  // Новый пункт (личное дело): в старой таблице его не было — виден всем
+  // четырём ролям, у которых есть `view` на `hr.personnel_file` (access/0030).
+  '/hr/personnel-files': ['junior', 'middle', 'senior', 'lead'],
+  '/hr/esutd': ['junior', 'middle', 'senior', 'lead'],
+  '/hr/orders': ['junior', 'middle', 'senior', 'lead'],
   // Было `['lead']` (а с задачи 8 — фактически и senior). Старая таблица
   // была НЕВЕРНА: экран `/hr/accounts` зовёт `users/v1/admin/users/` под
   // `users:admin` + `admin=True`, а ни одна из четырёх кадровых ролей не
@@ -128,7 +146,9 @@ const LEGACY_LEVELS: Record<string, string[]> = {
   // никому из четырёх; кому виден — см. отдельный кейс `users:admin` ниже.
   '/hr/accounts': [],
   '/hr/identity-requests': ['senior', 'lead'],
-  '/hr/recruitment': ['middle', 'senior', 'lead'],
+  // Рекрутинг от задачи (22.11): пункт — по `view` на `hr.recruitment`
+  // (access/0034), его несут все четыре роли; junior только смотрит.
+  '/hr/recruitment': ['junior', 'middle', 'senior', 'lead'],
   '/hr/archive': ['senior', 'lead'],
   '/hr/departments': ['middle', 'senior', 'lead'],
   '/hr/positions': ['middle', 'senior', 'lead'],

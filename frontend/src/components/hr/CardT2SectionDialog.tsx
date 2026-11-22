@@ -1,7 +1,7 @@
 /**
  * CardT2SectionDialog — правка ОДНОЙ секции Т-2 карточки сотрудника.
  *
- * Секции («Финансы», «Личные данные», «СРО и охрана труда») закрыты
+ * Секции («Финансы», «Личные данные» с анкетой Т-2) закрыты
  * посекционным RBAC на бэкенде: `hr.card.<section>.view` — читать,
  * `hr.card.<section>.edit` — писать. Кнопку правки показывает вызывающий
  * (HREmployeeCard) по edit-ключу; здесь дублируется только валидация формата,
@@ -27,9 +27,9 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MONEY_RE, SECTION_FIELDS, SECTION_TITLE } from '@/components/hr/cardT2Fields';
+import { T2FieldInput } from '@/components/hr/T2FieldInput';
 
 interface Props {
   employeeId: number;
@@ -106,17 +106,16 @@ export function CardT2SectionDialog({ employeeId, section, values, open, onClose
           <DialogTitle>{t(title.key, title.fallback)}</DialogTitle>
         </DialogHeader>
 
-        <div className="grid gap-4">
+        <div className="grid max-h-[65vh] gap-4 overflow-y-auto pr-1">
           {fields.map((f) => (
             <div key={f.name} className="grid gap-1.5">
               <Label htmlFor={`t2-${f.name}`}>{t(f.labelKey, f.labelFallback)}</Label>
-              <Input
+              <T2FieldInput
                 id={`t2-${f.name}`}
-                type={f.kind === 'date' ? 'date' : 'text'}
-                inputMode={f.kind === 'money' ? 'decimal' : undefined}
+                field={f}
                 value={form[f.name] ?? ''}
-                onChange={(e) => setForm((prev) => ({ ...prev, [f.name]: e.target.value }))}
-                aria-invalid={Boolean(errors[f.name])}
+                onChange={(value) => setForm((prev) => ({ ...prev, [f.name]: value }))}
+                invalid={Boolean(errors[f.name])}
               />
               {errors[f.name] && (
                 <p className="text-xs text-destructive">{errors[f.name]}</p>

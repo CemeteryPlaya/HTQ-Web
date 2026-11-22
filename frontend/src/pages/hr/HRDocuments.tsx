@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FolderInput } from 'lucide-react';
 import api from '@/api/client';
 import { mediaApi } from '@/api/media';
+import { LEGACY_DOCUMENTS_STATE_KEY, fetchLegacyDocumentsState } from '@/api/personnelFile';
 import { PrerequisiteNotice } from '@/components/common/PrerequisiteNotice';
 import HRLayout from '@/components/hr/HRLayout';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -26,6 +29,11 @@ import { reportApiError } from '@/lib/apiError';
  * ::serialize). Имён сотрудника/загрузившего и ссылки на файл бэкенд НЕ
  * отдаёт — id разворачиваются в имена по списку сотрудников, а файл лежит
  * в media (`metadata.media_file_id`).
+ *
+ * Документы сотрудников теперь ведутся в личном деле (вкладка карточки).
+ * Команда выкатки `hr_personnel_files_import` переносит туда этот реестр и
+ * переводит его в режим только чтения (`GET documents/state`): тогда загрузки,
+ * правки и удаления здесь нет, а у перенесённого документа — ссылка на дело.
  */
 interface HRDocument {
   id: number;
@@ -40,6 +48,8 @@ interface HRDocument {
     original_filename?: string;
     description?: string;
     uploaded_by_user_id?: number;
+    /** Метка переноса в личное дело. */
+    personnel_file?: { document_id: string; item_code: string; moved_at: string };
   } | null;
   /** null — грузила платформенная учётка без карточки сотрудника. */
   uploaded_by: number | null;
@@ -65,9 +75,12 @@ const HRDocuments = () => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const permissions = usePermissions();
+  // Реестр после переноса в личные дела — только для чтения (сервер: 409).
+  const legacy = useQuery({ queryKey: LEGACY_DOCUMENTS_STATE_KEY, queryFn: fetchLegacyDocumentsState });
+  const readonly = legacy.data?.readonly ?? false;
   // Удаление стоит под hr:admin на сервере (блок I, рулинг O): кнопка,
   // видимая при write, вела бы в 403 у держателя именной роли.
-  const canDelete = permissions.atLeast('hr', 'admin');
+  const canDelete = permissions.atLeast('hr', 'admin') && !readonly;
 
   const { data: documents, isLoading, error } = useQuery({
     queryKey: ['hr-documents'],
@@ -192,9 +205,27 @@ const HRDocuments = () => {
 
   return (
     <HRLayout title={t('hr.pages.documents.title')} subtitle={t('hr.pages.documents.subtitle')}>
+      {readonly && (
+        <div className="flex flex-wrap items-start gap-3 rounded-2xl border border-sky-500/30 bg-sky-500/5 px-4 py-3 text-sm">
+          <FolderInput className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden />
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="font-medium">
+              {t('hr.pages.documents.readonlyTitle', 'Документы сотрудников теперь ведутся в личном деле')}
+            </p>
+            <p className="text-muted-foreground">
+              {t('hr.pages.documents.readonlyText',
+                'Этот реестр — только для чтения: здесь остаются документы, загруженные до личных дел. В дела перенесено {{moved}} из {{total}}. Новые документы загружайте во вкладку «Личное дело» карточки сотрудника.',
+                { moved: legacy.data?.moved ?? 0, total: legacy.data?.total ?? 0 })}
+            </p>
+          </div>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/hr/personnel-files">{t('hr.pages.documents.toPersonnelFiles', 'Личные дела')}</Link>
+          </Button>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="text-sm text-muted-foreground">{t('hr.common.total')}: {documents?.length || 0}</div>
-        <Dialog
+        {!readonly && <Dialog
           open={dialogOpen}
           onOpenChange={(open) => {
             setDialogOpen(open);
@@ -294,7 +325,7 @@ const HRDocuments = () => {
               </div>
             </div>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
       </div>
 
       <div className="bg-card rounded-2xl border overflow-x-auto">
@@ -327,7 +358,7 @@ const HRDocuments = () => {
                 </TableCell>
                 <TableCell>{new Date(doc.created_at).toLocaleDateString()}</TableCell>
                 <TableCell>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       size="sm"
                       variant="outline"
@@ -336,6 +367,13 @@ const HRDocuments = () => {
                     >
                       {t('hr.common.download')}
                     </Button>
+                    {doc.metadata?.personnel_file && (
+                      <Button asChild size="sm" variant="ghost">
+                        <Link to={`/hr/employees/${doc.employee_id}?tab=personnel-file`}>
+                          {t('hr.pages.documents.inPersonnelFile', 'В личном деле')}
+                        </Link>
+                      </Button>
+                    )}
                     {canDelete && (
                       <Button
                         size="sm"

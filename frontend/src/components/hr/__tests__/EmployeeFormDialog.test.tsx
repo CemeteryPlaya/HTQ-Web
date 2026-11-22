@@ -47,7 +47,6 @@ vi.mock('@/api/hr', () => ({
   fetchCardT2: vi.fn(async () => ({
     financial: { salary: '450000.00', bonus: null, bank_account: null },
     personal: { passport_data: null, inn: null, birth_date: null, birth_place: null, citizenship: 'KZ' },
-    certs: { sro_permit_number: null, sro_permit_expiry: null, safety_cert_number: null, safety_cert_expiry: null },
   })),
   createEmployeeWithCard: vi.fn(async () => ({ id: 99 })),
   updateEmployeeWithCard: vi.fn(async () => ({ id: 42 })),
@@ -129,7 +128,7 @@ describe('EmployeeFormDialog — секции Т-2', () => {
     renderDialog(EMPLOYEE);
 
     fireEvent.click(await screen.findByText(/Финансовые данные/));
-    expect(await screen.findByLabelText(/Оклад/)).toHaveAttribute('readonly');
+    expect(await screen.findByLabelText(/Оклад|Зарплата/)).toHaveAttribute('readonly');
   });
 
   it('шлёт только изменённые секции', async () => {
@@ -173,7 +172,7 @@ describe('EmployeeFormDialog — секции Т-2', () => {
 
     fireEvent.click(await screen.findByText(/Финансовые данные/));
     await act(async () => {
-      fireEvent.change(await screen.findByLabelText(/Оклад/), { target: { value: 'много' } });
+      fireEvent.change(await screen.findByLabelText(/Оклад|Зарплата/), { target: { value: 'много' } });
     });
     save();
 
@@ -255,7 +254,7 @@ describe('EmployeeFormDialog — секции Т-2', () => {
     // мокнут в true), только раскрываем Collapsible.
     fireEvent.click(await screen.findByText(/Финансовые данные/));
     await act(async () => {
-      fireEvent.change(await screen.findByLabelText(/Оклад/), { target: { value: '600000' } });
+      fireEvent.change(await screen.findByLabelText(/Оклад|Зарплата/), { target: { value: '600000' } });
     });
 
     save();
@@ -292,14 +291,14 @@ describe('EmployeeFormDialog — секции Т-2', () => {
     // чем прогрузится карточка.
     await waitFor(() => expect(screen.queryByText('Загрузка…')).not.toBeInTheDocument());
     // Секция «Финансовые данные» пока свёрнута — «Оклад» ещё не в DOM.
-    expect(screen.queryByLabelText(/Оклад/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Оклад|Зарплата/)).not.toBeInTheDocument();
 
     save();
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     // Секция раскрылась — поле «Оклад» из CollapsibleContent теперь в DOM
     // (Radix Collapsible размонтирует закрытое содержимое).
-    expect(await screen.findByLabelText(/Оклад/)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Оклад|Зарплата/)).toBeInTheDocument();
     // И заголовок секции подсвечен бейджем ошибки.
     expect(await screen.findByText('Проверьте поля')).toBeInTheDocument();
   });
@@ -437,5 +436,31 @@ describe('EmployeeFormDialog — досев из аккаунта', () => {
     await waitFor(() => {
       expect(textarea.value).toBe('Своя заметка');
     });
+  });
+});
+
+describe('EmployeeFormDialog — карточка по данным кандидата (рекрутинг)', () => {
+  it('заполняет форму из prefill и отдаёт заведённую карточку в onCreated', async () => {
+    const onCreated = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <EmployeeFormDialog open employee={null} onOpenChange={vi.fn()} onCreated={onCreated}
+            prefill={{ last_name: 'Серикбаев', first_name: 'Нурлан', middle_name: 'Ержанович',
+              email: 'nurlan@example.kz', phone: '+7 701 555 11 22', department_id: 1,
+              position_id: 2, hire_date: '2030-04-01' }} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByDisplayValue('Серикбаев')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('nurlan@example.kz')).toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(mockCreate.mock.calls[0][0]).toMatchObject({
+      last_name: 'Серикбаев', first_name: 'Нурлан', middle_name: 'Ержанович',
+      department_id: 1, position_id: 2, hire_date: '2030-04-01',
+    });
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: 99 }));
   });
 });

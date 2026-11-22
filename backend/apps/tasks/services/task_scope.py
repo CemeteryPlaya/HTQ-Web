@@ -48,6 +48,9 @@ class TaskScope:
     all_departments: bool = False
     #: Доски «Проектов» держателя ``project.board``: ``None``, ``ALL_LINKED`` или ключи.
     board_refs: object = None
+    #: Токен вызывающего — для блоков карточки от хозяина типа задачи
+    #: (``type_handlers.card``): права на свой предмет хозяин проверяет сам.
+    token: object = field(default=None, compare=False, repr=False)
 
 
 def _org(user_id: int) -> tuple[int | None, list[int], dict[int, list[int]]]:
@@ -86,7 +89,7 @@ def _expand(roots, subtrees: dict[int, list[int]]) -> frozenset[int]:
 def build(token, company: str | None, *, resolution=None) -> TaskScope:
     """Расчёт без кэша — для вызовов вне HTTP-запроса."""
     if token.is_elevated:
-        return TaskScope(user_id=token.user_id, elevated=True)
+        return TaskScope(user_id=token.user_id, elevated=True, token=token)
     own, managed, subtrees = _org(token.user_id)
     roots = ([own] if own is not None else []) + managed
     all_departments = "view" in access.flags_for(
@@ -100,6 +103,7 @@ def build(token, company: str | None, *, resolution=None) -> TaskScope:
         managed_subtree=_expand(managed, subtrees),
         all_departments=all_departments,
         board_refs=board_scope.board_refs_for(token, company, resolution=resolution),
+        token=token,
     )
 
 

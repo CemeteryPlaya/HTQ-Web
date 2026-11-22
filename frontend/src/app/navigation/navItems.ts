@@ -14,6 +14,7 @@
  * деталь оформления.
  */
 import {
+  Calculator,
   Calendar,
   CheckSquare,
   FileSignature,
@@ -31,7 +32,8 @@ import {
 
 /** Какое право нужно, чтобы раздел был виден. */
 export type NavRequirement =
-  'always' | 'editor' | 'hr' | 'tasks' | 'department' | 'messenger' | 'mail' | 'bpp' | 'tender' | 'contracts';
+  'always' | 'editor' | 'hr' | 'tasks' | 'department' | 'messenger' | 'mail' | 'bpp' | 'tender' | 'payroll'
+  | 'contracts';
 
 export interface NavItem {
   /** Стабильный ключ для React и тестов. */
@@ -59,6 +61,8 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'bpp', href: '/bpp', icon: ShoppingCart, labelKey: 'bpp.nav.title', labelFallback: 'Закупки и оплаты', requires: 'bpp' },
   // Тендерный модуль: раздел со своим левым меню (`features/tender/TenderLayout`).
   { id: 'tender', href: '/tender', icon: Gavel, labelKey: 'tender.nav.title', labelFallback: 'Тендеры', requires: 'tender' },
+  // «Начисления» — экран бухгалтера (`apps.payroll`): кадровые документы с деньгами.
+  { id: 'payroll', href: '/payroll', icon: Calculator, labelKey: 'payroll.nav.title', labelFallback: 'Начисления', requires: 'payroll' },
   { id: 'employees', href: '/hr/employees', icon: Users, labelKey: 'profile.sidebar.employees', labelFallback: 'Сотрудники', requires: 'hr', inBottomNav: true },
   { id: 'files', href: '/files', icon: FolderOpen, labelKey: 'nav.files', labelFallback: 'Файлы', requires: 'department', inBottomNav: true },
   { id: 'news', href: '/news', icon: Newspaper, labelKey: 'header.news', labelFallback: 'Новости', requires: 'always' },
@@ -76,6 +80,8 @@ export interface NavAbilities {
   hasBpp: boolean;
   /** `tender:read` — раздел «Тендеры» (гейт маршрута `/tender/*` тот же). */
   hasTender?: boolean;
+  /** `payroll:read` — экран «Начисления» (гейт маршрута `/payroll` тот же). */
+  hasPayroll?: boolean;
   /**
    * Раздел «Договоры» заморожен после переноса в БЗО (A6.2). Тогда пункт
    * «Договоры» уходит из шапки в меню «Закупок и оплат» как «Архив
@@ -96,6 +102,7 @@ const allowed = (item: NavItem, a: NavAbilities): boolean => {
     case 'mail': return a.hasMail;
     case 'bpp': return a.hasBpp;
     case 'tender': return Boolean(a.hasTender);
+    case 'payroll': return Boolean(a.hasPayroll);
     case 'contracts': return !(a.contractsFrozen && a.hasBpp);
     default: return false;
   }

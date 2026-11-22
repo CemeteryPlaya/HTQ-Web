@@ -21,11 +21,27 @@ from __future__ import annotations
 from typing import Any
 
 from apps.hr.models import EmployeeGroups
+from htqweb.http import ApiError
 
 _LISTS = ("education", "experience", "relatives")
 
 
+class TrainingsMoved(ApiError):
+    """Старый экран прислал обучение в анкете — с этапа C учёта (22.11) оно
+    ведётся моделью ``Training``, и молча выбросить введённое нельзя."""
+
+    status_code = 409
+    detail = ("Повышение квалификации и обучение ведутся в разделе «Обучение» личного "
+              "дела — обновите страницу и внесите их там")
+
+    def __init__(self) -> None:
+        super().__init__(self.detail)
+
+
 def read(employee_id: int) -> dict[str, list]:
+    """Образование, стаж до приёма, семья. Обучения здесь больше нет (этап C):
+    ключ ``trainings`` в ``data`` остаётся только источником переноса
+    (``hr/0047``) и в ответ не идёт."""
     row = EmployeeGroups.objects.filter(employee_id=employee_id).first()
     if row is None:
         return {k: [] for k in _LISTS}
@@ -34,6 +50,8 @@ def read(employee_id: int) -> dict[str, list]:
 
 
 def replace(employee_id: int, groups: dict[str, Any]) -> dict[str, list]:
+    if groups.get("trainings"):
+        raise TrainingsMoved()
     row, _created = EmployeeGroups.objects.get_or_create(employee_id=employee_id)
     data = dict(row.data or {})
     for k in _LISTS:

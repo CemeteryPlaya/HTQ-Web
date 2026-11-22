@@ -66,6 +66,14 @@ describe('navItems', () => {
     expect(bottomNavItems({ ...PLAIN, hasTender: true }).map((i) => i.id)).not.toContain('tender');
   });
 
+  it('«Начисления» видны только при payroll:read и ведут на /payroll', () => {
+    expect(visibleNavItems(FULL).map((i) => i.id)).not.toContain('payroll');
+    const payroll = visibleNavItems({ ...PLAIN, hasPayroll: true }).find((i) => i.id === 'payroll');
+    expect(payroll?.href).toBe('/payroll');
+    expect(payroll?.labelKey).toBe('payroll.nav.title');
+    expect(payroll?.labelFallback).toBe('Начисления');
+  });
+
   it('«Договоры» заморожены и есть bpp:read — пункт уходит из шапки в «Закупки и оплаты» (A6.2)', () => {
     const ids = visibleNavItems({ ...PLAIN, hasBpp: true, contractsFrozen: true }).map((i) => i.id);
     expect(ids).not.toContain('contracts');

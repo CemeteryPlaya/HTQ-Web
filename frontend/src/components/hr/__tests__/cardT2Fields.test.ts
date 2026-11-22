@@ -9,11 +9,12 @@ import {
 } from '@/components/hr/cardT2Fields';
 
 describe('emptyT2Form', () => {
-  it('заводит все поля всех трёх секций пустыми строками', () => {
+  it('заводит все поля обеих секций пустыми строками', () => {
+    // Секции «СРО и охрана труда» больше нет: колонки сняты hr/0016.
     const form = emptyT2Form();
-    expect(Object.keys(form).sort()).toEqual(['certs', 'financial', 'personal']);
+    expect(Object.keys(form).sort()).toEqual(['financial', 'personal']);
     expect(form.financial).toEqual({ salary: '', bonus: '', bank_account: '' });
-    expect(form.certs.sro_permit_expiry).toBe('');
+    expect(form.personal.id_doc_kind).toBe('');
   });
 });
 
@@ -28,9 +29,15 @@ describe('t2FormFromServer', () => {
   });
 
   it('секция, которой нет в ответе (нет права view), остаётся пустой', () => {
-    const form = t2FormFromServer({ certs: { sro_permit_number: 'СРО-7', sro_permit_expiry: null, safety_cert_number: null, safety_cert_expiry: null } });
+    const form = t2FormFromServer({
+      personal: {
+        passport_data: null, inn: '900101300123', birth_date: null, birth_place: null,
+        citizenship: null, gender: 'female',
+      },
+    });
     expect(form.financial.salary).toBe('');
-    expect(form.certs.sro_permit_number).toBe('СРО-7');
+    expect(form.personal.inn).toBe('900101300123');
+    expect(form.personal.gender).toBe('female');
   });
 
   it('undefined даёт пустую форму', () => {
@@ -58,11 +65,10 @@ describe('buildCardT2Payload', () => {
     const initial = emptyT2Form();
     const form = structuredClone(initial);
     form.financial.salary = '450000';
-    form.certs.sro_permit_number = 'СРО-7';
 
-    const payload = buildCardT2Payload(form, initial, ['financial', 'personal', 'certs']);
+    const payload = buildCardT2Payload(form, initial, ['financial', 'personal']);
 
-    expect(Object.keys(payload!).sort()).toEqual(['certs', 'financial']);
+    expect(Object.keys(payload!).sort()).toEqual(['financial']);
   });
 
   it('не отдаёт секцию, которой нет в списке разрешённых, даже если она изменена', () => {
@@ -70,7 +76,17 @@ describe('buildCardT2Payload', () => {
     const form = structuredClone(initial);
     form.financial.salary = '450000';
 
-    expect(buildCardT2Payload(form, initial, ['certs'])).toBeUndefined();
+    expect(buildCardT2Payload(form, initial, ['personal'])).toBeUndefined();
+  });
+
+  it('выбор из списка уходит кодом, «не указано» — null', () => {
+    const initial = emptyT2Form();
+    const form = structuredClone(initial);
+    form.personal.gender = 'male';
+
+    const payload = buildCardT2Payload(form, initial, ['personal'])!;
+    expect(payload.personal!.gender).toBe('male');
+    expect(payload.personal!.marital_status).toBeNull();
   });
 
   it('пустое поле уходит null, а не пустой строкой', () => {
@@ -118,6 +134,6 @@ describe('validateT2Money', () => {
   it('не смотрит на секции вне списка разрешённых', () => {
     const form = emptyT2Form();
     form.financial.salary = 'много';
-    expect(validateT2Money(form, ['certs'])).toEqual({});
+    expect(validateT2Money(form, ['personal'])).toEqual({});
   });
 });

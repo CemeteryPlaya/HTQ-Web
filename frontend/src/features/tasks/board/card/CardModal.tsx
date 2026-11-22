@@ -32,6 +32,7 @@ import { priorityHex, priorityLabel, TASK_PRIORITY_ORDER } from '@/lib/tasks/pri
 import { canTransition } from '@/lib/tasks/transitions';
 import { cn } from '@/lib/utils';
 import type { Task, TaskHomeBoard, TaskStatus } from '@/types/tasks';
+import { RecruitmentExtension } from '@/features/hr/recruitment/card/RecruitmentCardBlocks';
 
 import { swatchStyle } from '../boardColors';
 import { dueTone, useColumnTitle } from '../boardUtils';
@@ -334,6 +335,10 @@ function CardBody({ task, columns, onMove }: { task: Task } & Pick<CardModalProp
             </DropdownMenu>
           </Section>
         </div>
+
+        {/* Блок хозяина типа задачи: заявка на подбор, собеседование, выход
+            сотрудника (рекрутинг, 22.11). Данные и права — от сервера. */}
+        {task.extension && <RecruitmentExtension extension={task.extension} taskId={task.id} />}
 
         <FieldsBlock task={task} canEdit={soft} />
 

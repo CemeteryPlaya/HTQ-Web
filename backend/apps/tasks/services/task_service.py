@@ -57,6 +57,7 @@ from . import roadmap_service
 from . import site_service
 from . import task_notify
 from . import task_scope
+from . import type_handlers
 from .automation import context as automation_context
 from .automation import events as automation
 from .automation.context import Event
@@ -402,11 +403,25 @@ def claim(task_id: int, request) -> Task:
     if not in_own_department(task, scope):
         raise DomainError("task_claim_forbidden",
                           "Взять в работу можно только задачу своего отдела", status=403)
+    return _claim_locked(task, scope.user_id)
+
+
+@transaction.atomic
+def claim_internal(task_id: int, user_id: int) -> Task:
+    """«Взять в работу» от хозяина типа (рекрутер в «Рекрутинге»): права на
+    свой предмет хозяин проверил сам, правило «свой отдел» здесь не действует."""
+    task = Task.objects.select_for_update().filter(pk=task_id, is_deleted=False).first()
+    if task is None:
+        raise Http404("Task not found")
+    return _claim_locked(task, user_id)
+
+
+def _claim_locked(task: Task, user_id: int) -> Task:
+    """Тело «Взять в работу» по заблокированной строке."""
     if (task.assignee_id is not None or task.assignees.exists()
             or task.status not in (Status.BACKLOG, Status.TODO)):
         raise DomainError("task_claim_unavailable",
                           "Задачу уже взяли в работу", status=409)
-    user_id = scope.user_id
     # «Взять в работу» — шаг процесса, как кнопка: запреты доски держат только
     # ручной перенос между колонками (решение L-02, спецификация логики §5).
     TaskAssignee.objects.create(task=task, user_id=user_id, role=AssigneeRole.PRIMARY,
@@ -418,10 +433,39 @@ def claim(task_id: int, request) -> Task:
     _log(task, user_id, "claim", None, user_id)
     _log(task, user_id, "assignee_id", None, user_id)
     _log(task, user_id, "status", old_status, task.status)
+    type_handlers.status_changed(task, old_status, user_id)
     task_notify.claimed(task, user_id)
     automation.emit(Event("assignee_added", task.pk, user_id, {"user_id": user_id}),
                     Event("moved", task.pk, user_id, {"from": old_status, "to": task.status}))
     return task
+
+
+@transaction.atomic
+def move_internal(task_id: int, target: str, actor_id: int | None = None) -> bool:
+    """Перенос задачи хозяином типа (``tasks.interface.move_task``).
+
+    Идёт по рёбрам ``TRANSITIONS`` (``type_handlers.transition_path``), но для
+    людей это одна правка: одна строка журнала, одно уведомление и одно
+    событие ``moved``. Запреты доски не проверяются — как у переносов
+    автоматизации. Уже в нужной колонке — ``False``, ничего не пишется."""
+    task = Task.objects.select_for_update().filter(pk=task_id, is_deleted=False).first()
+    if task is None or task.status == target:
+        return False
+    path = type_handlers.transition_path(task.status, target)
+    if path is None:
+        raise ValueError(f"Cannot move task from {task.status} to {target}")
+    old_status = task.status
+    for step in path:
+        task.apply_transition(step)
+    task.save()
+    _log(task, actor_id, "status", old_status, task.status)
+    type_handlers.status_changed(task, old_status, actor_id)
+    task_notify.status_changed(task, actor_id, task.status)
+    events = [Event("moved", task.pk, actor_id, {"from": old_status, "to": task.status})]
+    if subtasks := subtasks_event(task, old_status, actor_id):
+        events.append(subtasks)
+    automation.emit(*events)
+    return True
 
 
 def can_progress(task: Task, scope) -> bool:
@@ -522,10 +566,39 @@ def _due_event(task: Task, actor_id: int | None, old, new):
 
 
 @transaction.atomic
+def _prepare_owned(data, handler, user_id: int | None, scope):
+    """Тип с хозяином (``type_handlers``): из окна — только ``creatable``, блок
+    ``extension`` проверяет хозяин и называет отдел и срок задачи."""
+    if handler is None:
+        if data.extension is not None:
+            raise DomainError("task_extension_unexpected",
+                              "У задачи этого типа нет дополнительного блока", status=422)
+        return data, None
+    if scope is not None and not handler.creatable:
+        raise DomainError("task_type_managed",
+                          f"Задачу «{handler.label}» ставит сама система", status=422)
+    if handler.prepare is None:
+        return data, None
+    if data.extension is None:
+        raise DomainError("task_extension_required",
+                          f"Заполните блок «{handler.label}»", status=422)
+    prepared = handler.prepare(data.extension, user_id) or {}
+    update = {}
+    if prepared.get("department_id") is not None:
+        update.update(department_id=prepared["department_id"], department_ids=[])
+    if prepared.get("due_date") is not None and data.due_date is None:
+        update["due_date"] = prepared["due_date"]
+    return (data.model_copy(update=update) if update else data), prepared.get("data")
+
+
+@transaction.atomic
 def create_task(data, user_id: int | None = None, *, scope=None) -> Task:
     """``scope`` — ``TaskScope`` вызывающего: правила отдела, автора,
     начального статуса и родителя (канбан K1.5). ``None`` — внутренний вызов
-    без проверок."""
+    без проверок. Тип с хозяином — ``type_handlers``: его колбэки идут в этой
+    же транзакции, и ошибка хозяина откатывает задачу."""
+    handler = type_handlers.for_input(data.task_type_id, data.task_type)
+    data, owned = _prepare_owned(data, handler, user_id, scope)
     due_date = data.due_date
     if data.estimated_working_days and data.start_date:
         # A computed deadline wins over a client-sent one, as in the original.
@@ -547,7 +620,16 @@ def create_task(data, user_id: int | None = None, *, scope=None) -> Task:
     origin = None
     reporter_id = data.reporter_id or user_id
     if scope is not None:
-        origin = department_rules.origin_for_create(scope, dept_ids)
+        try:
+            origin = department_rules.origin_for_create(scope, dept_ids)
+        except DomainError as exc:
+            # Отдел задачи назначил хозяин типа: «только в свой отдел» здесь
+            # непонятно — у хозяина своё объяснение («ставит руководитель»).
+            if (handler is not None and handler.forbidden_message
+                    and exc.code == "task_department_forbidden"):
+                raise DomainError(exc.code, handler.forbidden_message,
+                                  status=exc.status) from exc
+            raise
         if origin is not None and crew:
             # У получателя задача появляется без исполнителя (K-08): назначить
             # людей чужого отдела отправитель не вправе.
@@ -625,6 +707,11 @@ def create_task(data, user_id: int | None = None, *, scope=None) -> Task:
          for uid, role in crew]
     )
 
+    # Хозяин типа заводит свой предмет (вакансию) до уведомлений и правил
+    # доски: они видят задачу уже со всем, что к ней относится.
+    if handler is not None and handler.created is not None:
+        handler.created(task.pk, owned, user_id)
+
     task_notify.assignees_added(
         task, user_id, [uid for uid, _role in crew],
         primary_id=next((uid for uid, role in crew if role == AssigneeRole.PRIMARY), None))
@@ -666,6 +753,14 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
     slug = changes.pop("task_type", None)
     if slug is not None and "task_type_id" not in changes:
         changes["task_type_id"] = resolve_task_type_id(None, slug)
+    if changes.get("task_type_id", task.task_type_id) != task.task_type_id:
+        # Тип с хозяином — ключ его предмета: задача-заявка без типа потеряла
+        # бы вакансию, а обычная задача с типом «Подбор» — получила бы пустую.
+        locked = (type_handlers.for_type_id(task.task_type_id)
+                  or type_handlers.for_type_id(changes["task_type_id"]))
+        if locked is not None:
+            raise DomainError("task_type_locked",
+                              f"Тип «{locked.label}» у задачи не меняется", status=422)
 
     # Setting the multi-department set also realigns the primary, unless the
     # caller set it explicitly in the same request.
@@ -766,6 +861,10 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
             TaskDepartmentLink.objects.update_or_create(
                 task=task, department_id=department_id,
                 defaults={"kind": DepartmentLinkKind.MEMBER})
+
+    # Хозяин типа узнаёт о смене статуса в этой же транзакции.
+    if status_changed:
+        type_handlers.status_changed(task, old_status, user_id)
 
     # Уведомления — после всех правок: получатели — участники уже
     # изменённой задачи (K-29).
@@ -872,13 +971,16 @@ def _sync_primary_assignee(task: Task, new_primary_id: int | None, *,
             seen_at=timezone.now() if new_primary_id == actor_id else None)
 
 
-def delete_task(task_id: int) -> None:
-    """Soft delete — the row stays for history and the ETL."""
-    updated = Task.objects.filter(pk=task_id, is_deleted=False).update(
-        is_deleted=True, updated_at=timezone.now()
-    )
-    if not updated:
+@transaction.atomic
+def delete_task(task_id: int, actor_id: int | None = None) -> None:
+    """Soft delete — the row stays for history and the ETL. Хозяин типа
+    узнаёт об удалении в этой же транзакции (заявка на подбор — вакансия
+    закрывается)."""
+    task = Task.objects.select_for_update().filter(pk=task_id, is_deleted=False).first()
+    if task is None:
         raise Http404("Task not found")
+    Task.objects.filter(pk=task_id).update(is_deleted=True, updated_at=timezone.now())
+    type_handlers.deleted(task, actor_id)
 
 
 def available_transitions(task: Task) -> list[str]:

@@ -37,6 +37,24 @@ class EmailAlreadyInUse(Exception):
     """409 {"detail": "Email already in use"}."""
 
 
+class PersonnelNumberTaken(Exception):
+    """409: табельный номер уже у другого сотрудника."""
+
+    def __init__(self, number: str) -> None:
+        self.detail = f"Табельный номер «{number}» уже занят другим сотрудником"
+        super().__init__(self.detail)
+
+
+def _assert_personnel_number_free(number: str | None, *, exclude_id: int | None = None) -> None:
+    if not number:
+        return
+    qs = Employee.objects.filter(personnel_number=number)
+    if exclude_id is not None:
+        qs = qs.exclude(pk=exclude_id)
+    if qs.exists():
+        raise PersonnelNumberTaken(number)
+
+
 def _assert_department_exists(department_id: int) -> None:
     if not Department.objects.filter(id=department_id).exists():
         raise DepartmentNotFound
@@ -167,6 +185,7 @@ def create_employee(data, *, changed_by_id: int) -> Employee:
     _assert_position_exists(data.position_id)
     if _email_taken(data.email):
         raise EmailAlreadyInUse
+    _assert_personnel_number_free(data.personnel_number)
     if data.user_id is not None:
         # ``user_id`` приходит прямо из тела запроса и до сих пор писался в
         # модель как есть: несуществующая учётка проходила молча, а занятая
@@ -223,6 +242,10 @@ def update_employee(id: int, data, *, changed_by_id: int,
         _assert_position_exists(patch["position_id"])
     if "email" in patch and patch["email"] != employee.email and _email_taken(patch["email"]):
         raise EmailAlreadyInUse
+    if "personnel_number" in patch:
+        # Пустая строка — «снять номер»: в базе незаданный номер — NULL.
+        patch["personnel_number"] = patch["personnel_number"] or None
+        _assert_personnel_number_free(patch["personnel_number"], exclude_id=employee.pk)
 
     old_values = {field: getattr(employee, field) for field in patch}
     for field, value in patch.items():
