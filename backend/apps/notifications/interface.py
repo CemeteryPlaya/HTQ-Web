@@ -30,6 +30,20 @@ def unread_pairs(*, target_type: str, target_ids: list[str], recipient_ids: list
                                recipient_ids=recipient_ids, company_slug=company_slug)
 
 
+def mark_read_for_target(*, event: str, target_type: str, target_id: str,
+                         company_slug: str | None, recipient_ids: list[int] | None = None,
+                         exclude_recipient_ids: list[int] | tuple = ()) -> int:
+    """Погасить непрочитанные уведомления ``event`` о цели (``target_type``,
+    ``target_id``) в компании: у ``recipient_ids`` (``None`` — у всех), кроме
+    ``exclude_recipient_ids``. Так signoff гасит «ждёт вашего согласования»,
+    когда решать уже нечего (M-05)."""
+    require_service("notifications")
+    return center.mark_read_for_target(
+        event=event, target_type=target_type, target_id=target_id,
+        company_slug=company_slug, recipient_ids=recipient_ids,
+        exclude_recipient_ids=exclude_recipient_ids)
+
+
 def latest(user_id: int, *, company_slug: str | None, limit: int = 50) -> list[dict]:
     require_service("notifications")
     return center.latest(user_id, company_slug=company_slug, limit=limit)

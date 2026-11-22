@@ -33,8 +33,27 @@ def serialize(row: Notification) -> dict:
 def _enqueue(delivery_ids: list[int]) -> None:
     from apps.notifications.tasks import deliver
 
-    for delivery_id in delivery_ids:
-        deliver.delay(delivery_id)
+    for index, delivery_id in enumerate(delivery_ids):
+        try:
+            deliver.delay(delivery_id)
+        except Exception as exc:
+            # Хук коммита: действие пользователя УЖЕ записано, и сбой брокера
+            # (kombu, Redis) здесь превращал бы его в 500, а повтор — в 409
+            # «уже решено» (H-01). Строки ``Delivery`` остаются в outbox
+            # ``pending``; остальные id не пробуем — брокер тот же.
+            fallback("notifications.center.enqueue_failed", None,
+                     reason="доставка уведомления не поставлена в очередь", exc=exc,
+                     delivery_ids=delivery_ids[index:])
+            return
+
+
+def _after_commit(delivery_ids: list[int], rows: list[Notification]) -> None:
+    """Постановка доставки и мгновенный показ — независимо друг от друга:
+    сбой брокера (в strict он поднимается наружу) не отменяет показ."""
+    try:
+        _enqueue(delivery_ids)
+    finally:
+        _realtime(rows)
 
 
 def _realtime(rows: list[Notification]) -> None:
@@ -92,7 +111,7 @@ def notify(*, recipients, event, title, text="", url="", company_slug=None,
         for channel, enabled in ((Channel.EMAIL, prefs.email), (Channel.TELEGRAM, prefs.telegram)):
             if deliver and enabled:
                 deliveries.append(Delivery.objects.create(notification=row, channel=channel).id)
-    transaction.on_commit(lambda: (_enqueue(deliveries), _realtime([r for r in rows])))
+    transaction.on_commit(lambda: _after_commit(deliveries, rows))
     return [str(r.id) for r in rows]
 
 
@@ -106,6 +125,23 @@ def unread_pairs(*, target_type: str, target_ids: list[str], recipient_ids: list
         target_type=target_type, target_id__in=[str(i) for i in target_ids],
         recipient_id__in=recipient_ids, is_read=False,
     ).values_list("target_id", "recipient_id"))
+
+
+def mark_read_for_target(*, event: str, target_type: str, target_id: str,
+                         company_slug: str | None, recipient_ids=None,
+                         exclude_recipient_ids=()) -> int:
+    """Погасить непрочитанные уведомления вида ``event`` о цели в компании.
+
+    ``recipient_ids=None`` — у всех получателей; ``exclude_recipient_ids`` —
+    кроме этих (им цель всё ещё актуальна). Возвращает число погашенных."""
+    rows = Notification.objects.filter(
+        event=event, target_type=target_type or "", target_id=str(target_id or ""),
+        company_slug=company_slug or "", is_read=False)
+    if recipient_ids is not None:
+        rows = rows.filter(recipient_id__in=[int(r) for r in recipient_ids])
+    if exclude_recipient_ids:
+        rows = rows.exclude(recipient_id__in=[int(r) for r in exclude_recipient_ids])
+    return rows.update(is_read=True, read_at=timezone.now())
 
 
 def _feed(user_id: int, company_slug: str | None):
