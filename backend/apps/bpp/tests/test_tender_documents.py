@@ -305,3 +305,21 @@ def test_later_acceptance_moves_its_own_planned_date(zz):
     inv = Invoice.objects.get(pk=ref.doc_id)
     assert inv.due_date == inv.planned_pay_date == refdata.add_bank_days(last, 14)
 
+
+
+def test_repeated_acceptance_without_changes_does_not_touch_the_invoice(zz):
+    """Тендер шлёт отметку на каждое изменение приёмок поставщика; если для
+    счёта ничего не поменялось (частичная приёмка — «не принят», как и был),
+    версия счёта и журнал не трогаются — правка БУХ не получит ложный 409."""
+    from apps.bpp.models import AuditLog
+
+    [ref] = _handover(zz, _doc(zz, payment="postpay", days=14))
+    actor = bpp.TenderActor(user_id=s.SN)
+    before = Invoice.objects.get(pk=ref.doc_id)
+    marks = AuditLog.objects.filter(action="acceptance_marked").count()
+    bpp.set_acceptance([ref.doc_id], received_at=None, originals_at=None, originals_to="",
+                       actor=actor)
+    after = Invoice.objects.get(pk=ref.doc_id)
+    assert after.version == before.version
+    assert AuditLog.objects.filter(action="acceptance_marked").count() == marks
+    assert read.awaiting_receipt(after)

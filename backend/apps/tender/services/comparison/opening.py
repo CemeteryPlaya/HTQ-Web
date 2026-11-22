@@ -25,6 +25,7 @@ from apps.tender.services.portal.actor import portal_actor
 from apps.tender.services.tenders import tenders
 from apps.tender.services.tenders.ctx import Ctx
 from htqweb.errors import DomainError
+from htqweb.platform_time import platform_today
 
 
 def is_opened(tender: Tender) -> bool:
@@ -61,7 +62,7 @@ def open_tender(ctx: Ctx | None, tender_id, *, expected_version: int | None = No
                                    updated_at=now)
     submitted = live.filter(status=InvitationStatus.SUBMITTED).count()
     tender.opened_at = now
-    tender.rate_date = timezone.localdate(now)
+    tender.rate_date = platform_today(now)          # курс НБРК — на дату вскрытия по Алматы
     if submitted == 0:
         tender.status = TenderStatus.FAILED
         tenders._touch(tender, actor_id)

@@ -16,6 +16,7 @@ from apps.core.services import ServiceDisabled
 from apps.hr import interface
 from apps.hr.models import Department, Position, SubstitutionKind
 from apps.hr.services import substitution_service as svc
+from htqweb.platform_time import platform_today
 
 TODAY = dt.date(2026, 9, 16)
 
@@ -50,7 +51,18 @@ def test_primary_comes_first(matrix):
 
 def test_date_defaults_to_today(matrix):
     assert interface.substitutes_for(matrix["ceo"].id) == \
-        interface.substitutes_for(matrix["ceo"].id, timezone.localdate())
+        interface.substitutes_for(matrix["ceo"].id, platform_today())
+
+
+def test_default_today_is_almaty_not_utc(matrix, monkeypatch):
+    """M-02: правило «с 17.09» в 01:00 по Алматы 17.09 (в UTC ещё 16.09)."""
+    svc.create(position_id=matrix["ops"].id, substitute_position_id=matrix["cfo"].id,
+               kind=SubstitutionKind.PRIMARY, basis="Приказ ГД", note=None,
+               valid_from=dt.date(2026, 9, 17), valid_to=None)
+    monkeypatch.setattr(timezone, "now",
+                        lambda: dt.datetime(2026, 9, 16, 20, 0, tzinfo=dt.timezone.utc))
+    assert [r["position_id"] for r in interface.substitutes_for(matrix["ops"].id)] == [
+        matrix["cfo"].id]
 
 
 def test_position_without_rules_returns_empty_list(matrix):

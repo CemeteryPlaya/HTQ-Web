@@ -40,6 +40,7 @@ from apps.tender.models import TenderRequest, TenderRequestItem
 from apps.tender.tests import helpers as h
 from apps.tender.tests.stage5 import _lines, send
 from apps.tender.tests.test_award_signoff import decide, route, td_position
+from htqweb.platform_time import platform_today
 from htqweb.tenancy.db import use_company
 
 pytestmark = pytest.mark.django_db
@@ -240,7 +241,7 @@ def _receive(world, key: str, kind: str, rows) -> str:
     by_name = {**{a["name"]: a["award_id"] for a in awards["lines"]},
                **{a["kind"]: a["award_id"] for a in awards["extras"]}}
     receipt = ok(h.call("post", f"tenders/{world.tender_id}/receipts", world.slug, h.SN, {
-        "invitation_id": world.inv[key], "received_at": str(timezone.localdate()),
+        "invitation_id": world.inv[key], "received_at": str(platform_today()),
         "kind": kind, "lines": [{"award_id": by_name[name], "qty": qty} for name, qty in rows]}),
         201)
     return receipt["id"]
@@ -294,7 +295,7 @@ def test_request_to_closed_tender_through_real_bpp(world):
     assert stages(world) == {"A": "awaiting_final_payment", "B": "received"}
     with use_company(world.slug):
         b_goods.refresh_from_db()
-        assert b_goods.received_at == timezone.localdate()     # приёмка — на счёте БЗО
+        assert b_goods.received_at == platform_today()     # приёмка — на счёте БЗО
 
         _close(world, b_goods)
         _close(world, b_deliv)

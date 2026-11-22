@@ -58,6 +58,7 @@ from apps.tender.models import (
 from apps.tender.services.core.errors import check_version
 from apps.tender.services.tenders import schemes
 from htqweb.errors import DomainError
+from htqweb.platform_time import platform_today
 
 from . import access
 from .actor import portal_actor
@@ -586,7 +587,7 @@ def _check_complete(offer: Offer, tender: Tender, inv: Invitation) -> None:
             raise _bad(f"lines[{index}].price", "укажите цену за единицу")
         if line.qty is None:
             raise _bad(f"lines[{index}].qty", "укажите количество")
-    if offer.valid_until is None or offer.valid_until < timezone.localdate():
+    if offer.valid_until is None or offer.valid_until < platform_today():
         raise _bad("valid_until", "срок действия предложения — не раньше сегодняшнего дня")
     for extra in offer.extras.order_by("kind"):
         if extra.amount is None and not extra.included_in_price:

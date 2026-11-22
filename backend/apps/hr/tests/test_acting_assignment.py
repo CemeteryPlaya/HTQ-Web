@@ -99,7 +99,22 @@ def test_default_date_is_today(org, monkeypatch):
 
     acting = _person(org, "acting")
     _acting(org, acting)
-    monkeypatch.setattr(timezone, "localdate", lambda *a, **k: DAY)
+    monkeypatch.setattr(timezone, "now",
+                        lambda: dt.datetime(2026, 10, 5, 12, 0, tzinfo=dt.timezone.utc))
+
+    assert interface.resolve_position_users([org["cfo"].pk]) == {
+        org["cfo"].pk: [acting.user_id]}
+
+
+def test_default_date_is_today_in_almaty_not_utc(org, monkeypatch):
+    """M-02: 01:00 по Алматы 01.10 — в UTC ещё 30.09; приказ «с 01.10» уже
+    действует."""
+    from django.utils import timezone
+
+    acting = _person(org, "acting")
+    _acting(org, acting)                                 # с DAY = 01.10
+    monkeypatch.setattr(timezone, "now",
+                        lambda: dt.datetime(2026, 9, 30, 20, 0, tzinfo=dt.timezone.utc))
 
     assert interface.resolve_position_users([org["cfo"].pk]) == {
         org["cfo"].pk: [acting.user_id]}

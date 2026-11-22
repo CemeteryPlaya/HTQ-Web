@@ -5,17 +5,28 @@
 допустима; всего — не больше выбранного, иначе 422 ``E-TND-13``), СМР —
 «Работы приняты» строкой выбора СМР. Сканы накладной, акта и счёт-фактуры
 и фото — файлы владельца ``tender.receipt`` на панели файлов после создания.
-«Оригиналы переданы в бухгалтерию» (дата, кому) — правкой приёмки.
+«Оригиналы переданы в бухгалтерию» (дата, кому) — правкой приёмки. «Сегодня»
+— по Алматы (``platform_today``), а не дата UTC (M-02).
+
+Принимают только по согласованному документу БЗО (счёт «К оплате» и далее
+или договор «Действует»/«Исполнен»): документ передачи части ещё черновик, на
+рассмотрении или на доработке — 409 ``E-STS-01`` с номерами документов, как у
+«Закрыть остаток».
 
 После каждого изменения на счета поставщика в БЗО уходит отметка приёмки
-(``bpp.set_acceptance``: последняя действующая дата; у счёта «после приёмки»
-— срок оплаты), а тендер «Документы в БЗО» становится «Поставка». Ошибочная
-приёмка отменяется датой с комментарием: количество к получению и дата на
-счёте пересчитываются по оставшимся.
+(``bpp.set_acceptance``), а тендер «Документы в БЗО» становится «Поставка».
+Отметка — по документу передачи (поставщик × часть заявки): «Товар принят» с
+датой последней приёмки счёт получает, только когда принято ВСЁ по строкам
+его документа (товар по количеству, СМР — «Работы приняты»; у документа
+доставки — весь товар поставщика). Пока принята часть, счёт остаётся «ждёт
+приёмки» — иначе срок оплаты «после приёмки» пошёл бы на всю сумму (M-01).
+Ошибочная приёмка отменяется датой с комментарием: количество к получению и
+дата на счёте пересчитываются по оставшимся.
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -28,6 +39,7 @@ from apps.tender.services.core import audit
 from apps.tender.services.tenders import tenders
 from apps.tender.services.tenders.ctx import Ctx, bad
 from htqweb.errors import DomainError
+from htqweb.platform_time import platform_today
 
 from . import closing, stages
 
@@ -52,7 +64,7 @@ def _date(value, field: str) -> date:
             out = date.fromisoformat(str(value))
         except (TypeError, ValueError):
             raise bad(field, "дата — ГГГГ-ММ-ДД") from None
-    if out > timezone.localdate():
+    if out > platform_today():                # «сегодня» людей (Алматы), M-02
         raise bad(field, "дата приёмки — не позже сегодняшней")
     return out
 
@@ -68,16 +80,65 @@ def out(receipt: Receipt) -> dict:
                       for line in receipt.lines.all()]}
 
 
+def _key(invitation_id, part_id) -> str:
+    """Ключ документа передачи — тот же, что у ``handover`` (поставщик × часть)."""
+    return f"{invitation_id}:{part_id}"
+
+
+def _require_approved(tender, invitation_id: str, rows) -> None:
+    """Приёмка — только по согласованным документам частей, чьи строки она
+    принимает. Часть, по которой документ не передавался (всё «в цене»), не
+    проверяется — документа у неё нет."""
+    by_key = stages.documents_by_key(tender)
+    handed = {_key(invitation_id, part_id) for part_id in tender.handovers.filter(
+        invitation_id=invitation_id).values_list("part_id", flat=True)}
+    pending: list[str] = []
+    for key in dict.fromkeys(_key(invitation_id, award.part_id) for award, _qty in rows):
+        docs = by_key.get(key, [])
+        if not docs and key not in handed:
+            continue
+        if not stages.is_approved(docs):
+            live = [d for d in docs if d.status not in stages.DEAD]
+            pending += [d.number for d in (live or docs)]
+    if pending:
+        raise DomainError("E-STS-01", "Сначала согласуйте документы поставщика: "
+                                      f"{', '.join(pending)} — приёмку отмечают по "
+                                      f"согласованным.", status=409,
+                          details={"documents": pending})
+
+
 def sync_acceptance(tender, invitation_id, actor_id: int) -> None:
-    """Последняя действующая приёмка поставщика — на его счета в БЗО."""
-    live = (Receipt.objects.filter(tender=tender, invitation_id=invitation_id,
-                                   cancelled_at__isnull=True).order_by("-received_at"))
-    latest = live.first()
-    originals = live.exclude(originals_at=None).order_by("-originals_at").first()
-    invoices = [d.doc_id for d in stages.supplier_documents(tender).get(str(invitation_id), [])
-                if d.doc_type == "invoice" and d.status not in stages.DEAD]
-    if invoices:
-        bpp.set_acceptance(invoices, received_at=latest.received_at if latest else None,
+    """Приёмки поставщика — на его счета в БЗО, по документу передачи (M-01):
+    дата последней приёмки — только когда принято всё по строкам документа,
+    иначе ``received_at=None`` («ждёт приёмки»)."""
+    live = list(Receipt.objects.filter(tender=tender, invitation_id=invitation_id,
+                                       cancelled_at__isnull=True).prefetch_related("lines"))
+    originals = max((r for r in live if r.originals_at), key=lambda r: r.originals_at,
+                    default=None)
+    received: dict = defaultdict(Decimal)
+    last_at: dict = {}
+    for receipt in live:
+        for line in receipt.lines.all():
+            received[line.award_id] += line.qty
+            if line.award_id not in last_at or receipt.received_at > last_at[line.award_id]:
+                last_at[line.award_id] = receipt.received_at
+    awards = list(tender.awards.select_related("extra").filter(offer__invitation_id=invitation_id))
+    goods = [a for a in awards if a.line_id]
+    to_receive = [a for a in awards if stages.needs_receipt(a)]
+    for key, docs in stages.documents_by_key(tender).items():
+        if key.split(":", 1)[0] != str(invitation_id):
+            continue
+        invoices = [d.doc_id for d in docs if d.doc_type == "invoice"
+                    and d.status not in stages.DEAD]
+        if not invoices:
+            continue
+        part_id = key.split(":", 1)[1]
+        group = [a for a in to_receive if str(a.part_id) == part_id and a.amount > 0]
+        # Документ без принимаемых строк (доставка) принимается вместе с товаром.
+        group = group or goods or to_receive
+        done = bool(group) and all(received[a.pk] >= a.qty for a in group)
+        dates = [last_at[a.pk] for a in group if a.pk in last_at]
+        bpp.set_acceptance(invoices, received_at=max(dates) if done and dates else None,
                            originals_at=originals.originals_at if originals else None,
                            originals_to=originals.originals_to if originals else "",
                            actor=bpp.TenderActor(user_id=actor_id))
@@ -123,6 +184,7 @@ def create(ctx: Ctx, tender_id, data: dict) -> dict:
         rows.append((award, qty))
     if not rows:
         raise bad("lines", "отметьте, что принято")
+    _require_approved(tender, invitation_id, rows)
     receipt = Receipt.objects.create(
         tender=tender, invitation_id=invitation_id, kind=kind,
         received_at=_date(data.get("received_at"), "received_at"),

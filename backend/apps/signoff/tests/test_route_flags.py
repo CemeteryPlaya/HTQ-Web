@@ -11,7 +11,6 @@ import datetime as dt
 
 import pytest
 from django.test import Client
-from django.utils import timezone
 
 from apps.hr.models import ActingAssignment, Department, Employee, Position
 from apps.signoff.models import (
@@ -39,6 +38,7 @@ from apps.signoff.tests.helpers import (
     user_token,
 )
 from apps.signoff.tests.testapp import hooks
+from htqweb.platform_time import platform_today
 
 pytestmark = pytest.mark.django_db
 
@@ -85,7 +85,7 @@ def _second_holder(position_owner, username: str):
 
 
 def _acting(position_owner, user, *, days: int = 7):
-    today = timezone.localdate()
+    today = platform_today()
     ActingAssignment.objects.create(
         position=Position.objects.get(pk=position_owner.pk),
         employee=Employee.objects.get(user_id=user.pk),
