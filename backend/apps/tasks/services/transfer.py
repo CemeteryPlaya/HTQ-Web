@@ -56,7 +56,8 @@ def _notify_target_head(task: Task, department_id: int, actor_id: int) -> None:
                          expected=True, exc=exc)
     head = heads.get(department_id)
     if head is not None and head != actor_id:
-        task_service._notify(head, actor_id, task, f"task_transferred:{task.key}")
+        task_service._notify(head, actor_id, task,
+                             task_service.notice_title("task_transferred", task))
 
 
 @transaction.atomic

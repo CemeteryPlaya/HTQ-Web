@@ -953,9 +953,7 @@ def roadmap_daily_reports(request, roadmap_id: int):
         date_to = _date_param(request, "date_to")
     except _ParamError as exc:
         return exc.response
-    employee_scope, department_ids = roadmap_service.scope_for(request)
-    roadmap_service.get_roadmap(roadmap_id, employee_scope=employee_scope,
-                                department_ids=department_ids)
+    roadmap_service.get_roadmap(roadmap_id, **roadmap_service.visibility(request))
     reports = daily_report_service.list_reports(
         roadmap_id=roadmap_id, date_from=date_from, date_to=date_to)
     # Пакет виден — не значит, что видна каждая его задача (итоговое ревью
@@ -976,28 +974,31 @@ def roadmap_daily_reports(request, roadmap_id: int):
 # объекту целиком, и правило на чтение и на запись здесь одно.
 # ─────────────────────────────────────────────────────────────────────────
 
-def _staff_project(request, project_id: int):
-    """Проект, чью численность вызывающий вправе смотреть и вести.
+def _staff_project(request, project_id: int, *, write: bool = False):
+    """Проект, чью численность вызывающий вправе смотреть (``write=False``)
+    или вести (``write=True``).
 
-    Два гейта, в этом порядке — буквально как в ``_project_for_write``:
+    Два гейта, в этом порядке:
 
-    * ``get_project`` со scope вернёт ``Http404`` на проект вне области
-      видимости — тот же контракт «404, а не 403», что у задач, чтобы
-      нельзя было перечислять проекты чужих отделов;
-    * владение: внутри своей области обычный сотрудник ведёт численность
-      только своего проекта. Чужой — акт руководства.
-
-    Один helper на чтение и на запись намеренно: правило здесь буквально
-    одно, и двум копиям было бы нечему соответствовать, кроме друг друга.
+    * ``get_project`` с видимостью досок (``project_service.visibility``, та
+      же, что у ``projects/<id>``) вернёт ``Http404`` на проект вне неё —
+      контракт «404, а не 403», что у задач, чтобы нельзя было перечислять
+      проекты чужих отделов;
+    * право: вести численность — владелец проекта и администратор;
+      смотреть — ещё и руководство, держатель «Доски задач проекта» на
+      досках своих «Проектов» (ревью связности 22.11, H-04: ТД, ОД, ГД и ПМ
+      открывали доску и получали 404 на её численность). Узел — только
+      чтение, поэтому запись ему не открывается.
     """
-    employee_scope, department_ids = project_service.scope_for(request)
+    scope = task_scope.for_request(request)
     project = project_service.get_project(
-        project_id, employee_scope=employee_scope, department_ids=department_ids)
-    if not (request.token.is_elevated
-            or project.owner_id == request.token.user_id):
-        raise PermissionDenied(
-            "Only the project owner (or admin) can see project staffing")
-    return project
+        project_id, **project_service.visibility_for(scope))
+    if scope.elevated or project.owner_id == request.token.user_id:
+        return project
+    if not write and board_scope.covers(scope.board_refs, project.project_ref):
+        return project
+    raise PermissionDenied(
+        "Only the project owner (or admin) can see project staffing")
 
 
 @api_view(methods=("GET",), module="tasks", level="read")
@@ -1010,10 +1011,9 @@ def staff_report_projects(request):
     ``is_staff``/``is_superuser``), поэтому роут-гейт фронта шире
     серверного правила, и сузить список должен сервер.
     """
-    employee_scope, department_ids = project_service.scope_for(request)
     projects = [
         project for project in project_service.list_projects(
-            employee_scope=employee_scope, department_ids=department_ids)
+            **project_service.visibility(request))
         if request.token.is_elevated
         or project.owner_id == request.token.user_id]
     return project_service.build_responses(projects)
@@ -1056,7 +1056,7 @@ def _list_project_staff_reports(request, project_id: int):
 @api_view(methods=("POST",), body=schemas.ProjectStaffReportCreate, status=201, module="tasks", level="write")
 def _create_project_staff_report(request, project_id: int,
                                  data: schemas.ProjectStaffReportCreate):
-    project = _staff_project(request, project_id)
+    project = _staff_project(request, project_id, write=True)
     try:
         report = staff_report_service.create_report(
             project.id, data.model_dump(), author_id=request.token.user_id)
@@ -1074,10 +1074,11 @@ def project_staff_reports(request, project_id: int):
     return _method_not_allowed(request)
 
 
-def _staff_report_for_action(request, report_id: int):
-    """Отчёт, который вызывающий вправе открыть, — вместе с проверкой прав."""
+def _staff_report_for_action(request, report_id: int, *, write: bool = False):
+    """Отчёт, который вызывающий вправе открыть (``write`` — и править), —
+    вместе с проверкой прав."""
     report = staff_report_service.get_report(report_id)
-    _staff_project(request, report.project_id)
+    _staff_project(request, report.project_id, write=write)
     return report
 
 
@@ -1091,7 +1092,7 @@ def _get_staff_report(request, report_id: int):
 @api_view(methods=("PATCH",), body=schemas.ProjectStaffReportUpdate, module="tasks", level="write")
 def _update_staff_report(request, report_id: int,
                          data: schemas.ProjectStaffReportUpdate):
-    _staff_report_for_action(request, report_id)
+    _staff_report_for_action(request, report_id, write=True)
     changes = data.model_dump(exclude_unset=True)
     if changes.get("lines") is not None:
         changes["lines"] = [dict(row) for row in changes["lines"]]
@@ -1106,7 +1107,7 @@ def _update_staff_report(request, report_id: int,
 
 @api_view(methods=("DELETE",), status=204, module="tasks", level="write")
 def _delete_staff_report(request, report_id: int):
-    _staff_report_for_action(request, report_id)
+    _staff_report_for_action(request, report_id, write=True)
     staff_report_service.delete_report(report_id)
     return _no_content()
 
@@ -1653,10 +1654,8 @@ def project_sites(request, project_id: int):
 
 @api_view(methods=("GET",), module="tasks", level="read")
 def _list_projects(request):
-    employee_scope, department_ids = project_service.scope_for(request)
     return project_service.build_responses(project_service.list_projects(
-        employee_scope=employee_scope, department_ids=department_ids,
-        refs=board_scope.refs_for_request(request),
+        **project_service.visibility(request),
         project_ref=request.GET.get("project_ref", "").strip() or None))
 
 
@@ -1688,10 +1687,8 @@ def projects_collection(request):
 
 @api_view(methods=("GET",), module="tasks", level="read")
 def _get_project(request, project_id: int):
-    employee_scope, department_ids = project_service.scope_for(request)
     return project_service.build_response(project_service.get_project(
-        project_id, employee_scope=employee_scope,
-        department_ids=department_ids, refs=board_scope.refs_for_request(request)))
+        project_id, **project_service.visibility(request)))
 
 
 def _project_for_write(request, project_id: int):
@@ -1765,14 +1762,12 @@ def _list_roadmaps(request):
         block_id = _int_param(request, "block_id")
     except _ParamError as exc:
         return exc.response
-    employee_scope, department_ids = roadmap_service.scope_for(request)
     return [schemas.RoadmapResponse.model_validate(row)
             for row in roadmap_service.build_responses(
                 roadmap_service.list_roadmaps(
-                    employee_scope=employee_scope, department_ids=department_ids,
+                    **roadmap_service.visibility(request),
                     project_id=project_id, site_id=site_id, block_id=block_id,
-                    status=_str_param(request, "status"),
-                    refs=board_scope.refs_for_request(request)))]
+                    status=_str_param(request, "status")))]
 
 
 @api_view(methods=("POST",), body=schemas.RoadmapCreate, status=201, admin=True, module="tasks", level="admin")
@@ -1817,11 +1812,9 @@ def _roadmap_for_write(request, roadmap_id: int):
 
 @api_view(methods=("GET",), module="tasks", level="read")
 def _get_roadmap(request, roadmap_id: int):
-    employee_scope, department_ids = roadmap_service.scope_for(request)
     return schemas.RoadmapResponse.model_validate(
         roadmap_service.build_response(roadmap_service.get_roadmap(
-            roadmap_id, employee_scope=employee_scope,
-            department_ids=department_ids)))
+            roadmap_id, **roadmap_service.visibility(request))))
 
 
 @api_view(methods=("PATCH",), body=schemas.RoadmapUpdate, module="tasks", level="write")
@@ -1866,10 +1859,7 @@ def roadmap_detail(request, roadmap_id: int):
 @api_view(methods=("GET",), module="tasks", level="read")
 def roadmap_tasks(request, roadmap_id: int):
     """Плоский список задач пакета — дерево строит UI, как и у проектов."""
-    employee_scope, department_ids = roadmap_service.scope_for(request)
-    roadmap_service.get_roadmap(roadmap_id, employee_scope=employee_scope,
-                                department_ids=department_ids,
-                                refs=board_scope.refs_for_request(request))
+    roadmap_service.get_roadmap(roadmap_id, **roadmap_service.visibility(request))
     # Видеть роудмап — не значит видеть каждую его задачу: та же видимость,
     # что у плоского списка (см. project_tasks).
     tasks = task_service.list_tasks(
@@ -1881,9 +1871,10 @@ def roadmap_tasks(request, roadmap_id: int):
 @api_view(methods=("GET",), module="tasks", level="read")
 def roadmap_metrics(request, roadmap_id: int):
     """План против факта по трём осям доски: срок, люди, техника."""
-    employee_scope, department_ids = roadmap_service.scope_for(request)
+    # Свёртка по ВСЕМ задачам пакета — числа, без строк задач (как
+    # ``task_count``/``progress`` в списке пакетов).
     roadmap = roadmap_service.get_roadmap(
-        roadmap_id, employee_scope=employee_scope, department_ids=department_ids)
+        roadmap_id, **roadmap_service.visibility(request))
     return schemas.RoadmapMetricsResponse.model_validate(
         roadmap_service.roadmap_metrics(roadmap))
 
@@ -1891,14 +1882,11 @@ def roadmap_metrics(request, roadmap_id: int):
 @api_view(methods=("GET",), module="tasks", level="read")
 def project_tasks(request, project_id: int):
     """Flat task list for a project — the UI builds the tree itself."""
-    employee_scope, department_ids = project_service.scope_for(request)
     # 404s first if the project is out of scope, so this cannot be used to
     # enumerate tasks of a project the caller may not see. Доска своего
     # «Проекта» (``board_scope``) — в зоне видимости; задачи внутри — ниже,
     # по своим правилам.
-    project_service.get_project(project_id, employee_scope=employee_scope,
-                                department_ids=department_ids,
-                                refs=board_scope.refs_for_request(request))
+    project_service.get_project(project_id, **project_service.visibility(request))
     # Seeing the project is NOT seeing every task in it: narrowing by
     # department alone still handed over tasks the caller has no part in.
     # Same visibility as the flat list endpoint (держатель «Доски задач
@@ -1934,10 +1922,7 @@ def _read_resource_target(request, task_id: int | None,
     if task_id is not None:
         task_service.load_for_action(task_id, request)
     else:
-        employee_scope, department_ids = roadmap_service.scope_for(request)
-        roadmap_service.get_roadmap(roadmap_id, employee_scope=employee_scope,
-                                    department_ids=department_ids,
-                                    refs=board_scope.refs_for_request(request))
+        roadmap_service.get_roadmap(roadmap_id, **roadmap_service.visibility(request))
 
 
 @api_view(methods=("GET",), module="tasks", level="read")
@@ -2198,9 +2183,9 @@ def project_plan_fact(request, project_id: int):
         on = _date_param(request, "date") or timezone.localdate()
     except _ParamError as exc:
         return exc.response
-    employee_scope, department_ids = project_service.scope_for(request)
+    # Дерево до пакетов работ — свёртки, строк задач в ответе нет.
     project = project_service.get_project(
-        project_id, employee_scope=employee_scope, department_ids=department_ids)
+        project_id, **project_service.visibility(request))
     return schemas.PlanFactNode.model_validate(
         plan_fact_service.project_plan_fact(project, on))
 
@@ -2212,9 +2197,8 @@ def roadmap_plan_fact(request, roadmap_id: int):
         on = _date_param(request, "date") or timezone.localdate()
     except _ParamError as exc:
         return exc.response
-    employee_scope, department_ids = roadmap_service.scope_for(request)
     roadmap = roadmap_service.get_roadmap(
-        roadmap_id, employee_scope=employee_scope, department_ids=department_ids)
+        roadmap_id, **roadmap_service.visibility(request))
     return schemas.PlanFactNode.model_validate(
         plan_fact_service.roadmap_plan_fact(
             roadmap, on, scope=task_scope.for_request(request)))

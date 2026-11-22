@@ -170,7 +170,8 @@ def test_status_change_journals_and_notifies_like_patch(org):
                       **as_user(HEAD_IT)).status_code == 200
     assert _journal(moved) == [("status", "in_progress", "in_review", HEAD_IT)]
     assert _notes(moved) == _notes(patched) == [
-        (EMP_DEV, HEAD_IT, "tasks.task", "status_changed:<key>")]
+        (EMP_DEV, HEAD_IT, "tasks.task",
+         "Статус задачи <key> изменён: В работе → На ревью")]
     assert Task.objects.get(pk=moved.pk).status == Status.IN_REVIEW
 
 

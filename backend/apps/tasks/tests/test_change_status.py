@@ -78,7 +78,8 @@ def test_patch_status_notifies_primary_assignee(org):
     _patch(task.pk, {"status": "in_progress"})
     rows = list(Notification.objects.filter(target_type="task", target_id=str(task.pk))
                 .values_list("recipient_id", "actor_id", "title"))
-    assert rows == [(EMP_DEV, EMP_IT, f"status_changed:{task.key}")]
+    assert rows == [(EMP_DEV, EMP_IT,
+                     f"Статус задачи {task.key} изменён: К выполнению → В работе")]
 
 
 def test_patch_with_other_fields_journals_status_once(org):

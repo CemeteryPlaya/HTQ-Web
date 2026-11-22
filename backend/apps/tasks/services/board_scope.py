@@ -42,6 +42,14 @@ def refs_for_request(request):
     return for_request(request).board_refs
 
 
+def covers(refs, project_ref: str | None) -> bool:
+    """Доска с этой ссылкой на «Проект» — среди досок держателя (то же
+    правило, что ``board_q``, для одной уже загруженной доски)."""
+    if not project_ref or refs is None:
+        return False
+    return refs == ALL_LINKED or project_ref in refs
+
+
 def board_q(refs, prefix: str = "") -> Q | None:
     """Условие «доска одного из этих «Проектов»» для ``Project`` (``prefix``
     пуст) или для строк со ссылкой на доску (``prefix="project__"``)."""

@@ -569,19 +569,59 @@ def mark_seen(task_id: int, request) -> None:
                                 seen_at__isnull=True).update(seen_at=timezone.now())
 
 
+#: Названия статусов для текста уведомлений — те же, что у фронта
+#: (``tasks.status.*`` русской локали).
+STATUS_TITLES = {
+    Status.BACKLOG: "Бэклог",
+    Status.TODO: "К выполнению",
+    Status.IN_PROGRESS: "В работе",
+    Status.IN_REVIEW: "На ревью",
+    Status.BLOCKED: "Заблокирована",
+    Status.DONE: "Готова",
+    Status.CANCELLED: "Отменена",
+}
+
+
+def _status_title(status) -> str:
+    return STATUS_TITLES.get(status, str(status))
+
+
+def notice_title(kind: str, task: Task, **extra) -> str:
+    """Заголовок уведомления о задаче — готовая русская фраза (ревью связности
+    22.11, H-15): раньше в ``title`` уходил код ``<kind>:<ключ>``, и
+    колокольчик показывал его как есть. Вид события фронт берёт из машинных
+    полей (``event``, ``target_type``), а не из текста."""
+    key, summary = task.key, task.summary
+    if kind == "status_changed":
+        return (f"Статус задачи {key} изменён: {_status_title(extra['old'])}"
+                f" → {_status_title(extra['new'])}")
+    texts = {
+        "task_assigned": f"Вам назначена задача {key}: {summary}",
+        "task_supervisor_set": f"Вы назначены руководителем задачи {key}: {summary}",
+        "task_delegated": f"Вам делегирована задача {key}: {summary}",
+        "task_transferred": f"В ваш отдел передана задача {key}: {summary}",
+    }
+    return texts[kind]
+
+
 def _notify(recipient_id: int, actor_id: int | None, task: Task,
-            verb: str) -> None:
+            title: str) -> None:
     """Best-effort notification. The original swallowed every failure here
     so a notification problem could never fail the mutation that caused it —
-    kept, but logged rather than silently passed."""
+    kept, but logged rather than silently passed.
+
+    Себя не уведомляем (ревью связности 22.11, M-24): о собственном
+    действии человек знает и так. Без актора (фон) — уведомляем."""
+    if actor_id is not None and recipient_id == actor_id:
+        return
     try:
         # Лента — в центре уведомлений (A1.5), только колокольчик, как было.
         notifications.notify(
-            recipients=[recipient_id], event="tasks.task", title=verb,
+            recipients=[recipient_id], event="tasks.task", title=title,
             company_slug=current_company_or_none(), target_type="task",
             target_id=str(task.id), actor_id=actor_id, deliver=False)
     except Exception:
-        logger.exception("tasks: failed to write notification %r", verb)
+        logger.exception("tasks: failed to write notification %r", title)
 
 
 def _log(task: Task, actor_id: int | None, field_name: str,
@@ -697,7 +737,7 @@ def create_task(data, user_id: int | None = None, *, scope=None) -> Task:
     )
 
     for uid, _role in crew:
-        _notify(uid, user_id, task, f"task_assigned:{task.key}")
+        _notify(uid, user_id, task, notice_title("task_assigned", task))
 
     return task
 
@@ -804,7 +844,7 @@ def update_task(task_id: int, data, user_id: int | None = None, *,
         _sync_primary_assignee(task, changes["assignee_id"], user_id)
         if changes["assignee_id"]:
             _notify(changes["assignee_id"], user_id, task,
-                    f"task_assigned:{task.key}")
+                    notice_title("task_assigned", task))
 
     if label_ids is not None:
         task.labels.set(Label.objects.filter(id__in=label_ids))
@@ -840,7 +880,8 @@ def change_status(task: Task, target: str, actor_id: int | None) -> None:
         raise ValueError(str(exc)) from exc
     _log(task, actor_id, "status", old_status, task.status)
     if task.assignee_id:
-        _notify(task.assignee_id, actor_id, task, f"status_changed:{task.key}")
+        _notify(task.assignee_id, actor_id, task,
+                notice_title("status_changed", task, old=old_status, new=task.status))
 
 
 def _check_update(task: Task, changes: dict, department_ids, scope) -> None:
@@ -936,7 +977,7 @@ def replace_assignees(task_id: int, assignments: list,
             # Только новые строки получают признак; смена роли выше — нет.
             TaskAssignee.objects.create(task=task, user_id=a.user_id, role=a.role,
                                         seen_at=assignee_seen_at(a.user_id, actor_id))
-            _notify(a.user_id, actor_id, task, f"task_assigned:{task.key}")
+            _notify(a.user_id, actor_id, task, notice_title("task_assigned", task))
 
     primary = next((a.user_id for a in assignments
                     if a.role == AssigneeRole.PRIMARY), None)
@@ -960,7 +1001,8 @@ def set_supervisor(task_id: int, supervisor_id: int | None,
     task.supervisor_id = supervisor_id
     task.save(update_fields=["supervisor_id", "updated_at"])
     if supervisor_id:
-        _notify(supervisor_id, actor_id, task, f"task_supervisor_set:{task.key}")
+        _notify(supervisor_id, actor_id, task,
+                notice_title("task_supervisor_set", task))
     return task
 
 
@@ -975,7 +1017,7 @@ def add_delegate(task_id: int, user_id: int, granted_by: int | None) -> Task:
     TaskDelegate.objects.create(task=task, user_id=user_id,
                                 granted_by_id=granted_by)
     _log(task, granted_by, "delegates", None, f"+{user_id}")
-    _notify(user_id, granted_by, task, f"task_delegated:{task.key}")
+    _notify(user_id, granted_by, task, notice_title("task_delegated", task))
     return task
 
 

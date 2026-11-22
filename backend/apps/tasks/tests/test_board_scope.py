@@ -22,12 +22,12 @@ pytestmark = pytest.mark.django_db
 ME = 7
 
 
-def _board(code: str, *, member: int | None = None):
+def _board(code: str, *, member: int | None = None, owner: bool = True):
     platform = Platform.objects.create(code=code, name=f"Объект {code}", country_code="KZ",
                                        manager_user_id=member)
     if member:
         ProjectMember.objects.create(project=platform, user_id=member)
-    board = Board.objects.create(name=f"Доска {code}", owner_id=member,
+    board = Board.objects.create(name=f"Доска {code}", owner_id=member if owner else None,
                                  project_ref=str(platform.pk))
     return platform, board
 
@@ -41,8 +41,9 @@ def test_holder_sees_boards_of_his_projects_and_only_reads_them():
     mine_platform, mine = _board("П-1", member=ME)
     _, other = _board("П-2")
     client = Client()
-    # Без узла — прежнее правило (по отделу; отдела у сотрудника нет).
-    assert _ids(client.get(f"{BASE}/projects/", **auth())) == set()
+    # Без узла — по отделу (отдела у сотрудника нет) и владельцу: свою доску
+    # владелец видит и без узла (ревью связности 22.11, H-05).
+    assert _ids(client.get(f"{BASE}/projects/", **auth())) == {mine.pk}
 
     assign(COMPANY, ME, "project.board", "view")
     assert _ids(client.get(f"{BASE}/projects/", **auth())) == {mine.pk}
@@ -74,7 +75,9 @@ def test_project_ref_finds_the_board_of_one_project():
 
 
 def test_roadmaps_of_his_board_are_listed():
-    _, board = _board("П-1", member=ME)
+    # Не владелец: проверяется путь через узел (владельца — H-05,
+    # ``test_project_board_children.py``).
+    _, board = _board("П-1", member=ME, owner=False)
     block = SiteBlock.objects.create(site=Site.objects.create(name="Сазаган", code="SZG"),
                                      name="Блок 1")
     roadmap = Roadmap.objects.create(project=board, site_block=block, name="Каркас")
