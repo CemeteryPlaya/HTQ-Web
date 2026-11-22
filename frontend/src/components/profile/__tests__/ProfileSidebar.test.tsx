@@ -322,3 +322,53 @@ describe('ProfileSidebar — блок «Подтверждения»', () => {
     }
   });
 });
+
+// H-08: пункт «Сводка группы» — ровно гейт маршрута /holding
+// (`hr:read` ИЛИ узел `bpp.holding`), не «администратор или кадровик».
+describe('ProfileSidebar — пункт «Сводка группы»', () => {
+  const setRights = (nextLevels: Record<string, string>, nextNodes: Record<string, string[]> = {}) => {
+    const savedLevels = { ...levels };
+    const savedNodes = { ...nodes };
+    Object.keys(levels).forEach((k) => delete levels[k]);
+    Object.assign(levels, nextLevels);
+    Object.keys(nodes).forEach((k) => delete nodes[k]);
+    Object.assign(nodes, nextNodes);
+    return () => {
+      Object.keys(levels).forEach((k) => delete levels[k]);
+      Object.assign(levels, savedLevels);
+      Object.keys(nodes).forEach((k) => delete nodes[k]);
+      Object.assign(nodes, savedNodes);
+    };
+  };
+
+  it('ФД без кадровых прав, но с узлом bpp.holding — пункт есть', () => {
+    const restore = setRights({ bpp: 'read' }, { 'bpp.holding': ['view'] });
+    try {
+      const { container } = renderSidebar();
+      expect(container.querySelector('a[href="/holding"]')).not.toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it('кадровое чтение — пункт есть', () => {
+    const restore = setRights({ hr: 'read' });
+    try {
+      const { container } = renderSidebar();
+      expect(container.querySelector('a[href="/holding"]')).not.toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it('администратор платформы без hr и без узла — пункта нет: маршрут его не пустит', () => {
+    const restore = setRights({ users: 'admin' });
+    try {
+      const { container } = renderSidebar();
+      expect(container.querySelector('a[href="/admin/users"]')).not.toBeNull();
+      expect(container.querySelector('a[href="/holding"]')).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+});

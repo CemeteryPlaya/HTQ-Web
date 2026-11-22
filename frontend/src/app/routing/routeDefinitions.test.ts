@@ -117,9 +117,11 @@ describe('routeDefinitions', () => {
         expect(unknown).toEqual([]);
     });
 
-    it('сводка группы закрыта гейтом кадрового модуля', () => {
+    it('сводка группы: кадровое чтение ИЛИ узел bpp.holding (H-08)', () => {
         const byPath = new Map(protectedRoutes.map((r) => [r.path, r]));
-        expect(byPath.get('/holding')?.requires).toEqual({ module: 'hr', level: 'read' });
+        expect(byPath.get('/holding')?.requires).toEqual({
+            module: 'hr', level: 'read', orNode: { node: 'bpp.holding', flag: 'view' },
+        });
         expect(byPath.get('/holding')?.requiresAuth).toBe(true);
     });
 

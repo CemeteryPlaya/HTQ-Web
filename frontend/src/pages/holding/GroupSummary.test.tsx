@@ -1,19 +1,21 @@
 /**
- * Сводка группы (блок H, задача 5). Обе ручки-читатели — `hr/v1/holding/headcount`
- * и `tasks/v1/holding/projects` — уже готовы (задачи 3 и 4); экран их сводит в
- * одну таблицу по компании плюс строку «Итого по группе». Бюджеты и
- * согласования подключит второй разработчик — здесь только заглушки.
+ * Сводка группы (блок H, задача 5; H-08). Три ручки-читателя —
+ * `hr/v1/holding/headcount`, `tasks/v1/holding/projects` и раздел БЗО
+ * `bpp/v1/holding/summary` — каждая отвечает за свой блок.
  *
  * Проверяем то, что отличает этот экран от обычного списка:
  * - слияние двух независимых списков компаний по `company_slug`, а не по
  *   позиции — у ручек он может не совпадать;
- * - 403 и 503 — РАЗНЫЕ состояния (разный текст, оба видны рецензенту без
- *   поддомена холдинга и во время `migrate_companies`);
+ * - ошибка одной ручки НЕ закрывает экран: 403 от `tasks` у ФД (нет
+ *   `tasks:admin`) прятал и численность, и раздел БЗО (H-08);
+ * - нет права на блок — запроса нет вовсе;
+ * - 403 — короткая строка «нет доступа к разделу», 503 и сбои — строка с
+ *   кнопкой «Повторить»;
  * - `reports_last_date: null` — прочерк, а не сегодняшняя дата и не ноль;
- * - плитки-заглушки подписаны ровно текстом «данные подключит второй
- *   разработчик», чтобы их нельзя было принять за настоящий ноль.
+ * - никаких заглушек «данные подключит второй разработчик».
  */
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -22,11 +24,25 @@ import GroupSummary from './GroupSummary';
 
 const headcount = vi.fn();
 const projects = vi.fn();
+const bppSummary = vi.fn();
 vi.mock('@/api/holding', () => ({
   holdingApi: {
     headcount: () => headcount(),
     projects: () => projects(),
   },
+}));
+vi.mock('@/features/bpp/holding/api', () => ({
+  bppHoldingApi: { summary: () => bppSummary() },
+}));
+
+const ORDER = ['none', 'read', 'write', 'admin'];
+let levels: Record<string, string> = {};
+let nodes: Record<string, string[]> = {};
+vi.mock('@/hooks/usePermissions', () => ({
+  usePermissions: () => ({
+    atLeast: (m: string, req: string) => ORDER.indexOf(levels[m] ?? 'none') >= ORDER.indexOf(req),
+    can: (node: string, flag: string) => (nodes[node] ?? []).includes(flag),
+  }),
 }));
 
 vi.mock('@/components/Header', () => ({ Header: () => null }));
@@ -53,10 +69,38 @@ const PROJECTS_OK = {
   totals: { projects_active: 3, sites_active: 2, tasks_open: 17, tasks_overdue: 4 },
 };
 
+const BPP_OK = {
+  companies: [{
+    company_slug: 'hi-tech-group', company_name: 'Hi-Tech Group LTD', budgets: 2, budgets_other_currency: 0,
+    limit_kzt: '1500000.00',
+    invoices_to_pay: { count: 2, amount_kzt: '150.00' },
+    invoices_paid: { count: 3, amount_kzt: '50.00' },
+    agreements_active: 4,
+  }],
+  totals: {
+    budgets: 2, limit_kzt: '1500000.00',
+    invoices_to_pay: { count: 2, amount_kzt: '150.00' },
+    invoices_paid: { count: 3, amount_kzt: '50.00' },
+    agreements_active: 4,
+  },
+};
+
+const FORBIDDEN = { response: { status: 403, data: { detail: 'Forbidden' } } };
+
+// Форма реальной 5xx, а НЕ сырой axios-ответ: `api/client.ts` сворачивает
+// любой ответ со status >= 500 в `Error` с `status` и `isServerError` — поля
+// `response` у него нет (см. шапку `lib/apiError.ts`).
+const serverError = (status: number, message: string) =>
+  Object.assign(new Error(message), { status, isServerError: true });
+
 describe('GroupSummary', () => {
   beforeEach(() => {
     headcount.mockReset();
     projects.mockReset();
+    bppSummary.mockReset();
+    // Кадровик холдинга с правом на работы — оба блока.
+    levels = { hr: 'read', tasks: 'admin' };
+    nodes = {};
   });
 
   it('рисует строку на компанию и строку «Итого по группе»', async () => {
@@ -69,18 +113,13 @@ describe('GroupSummary', () => {
     expect(within(table).getByText(/Итого по группе/)).toBeInTheDocument();
   });
 
-  it('плитки «Бюджеты» и «Согласования» подписаны отдельным разработчиком, а не нулём', async () => {
+  it('заглушек «второй разработчик» нет — ни бюджетов, ни согласований', async () => {
     headcount.mockResolvedValue({ data: HEADCOUNT_OK });
     projects.mockResolvedValue({ data: PROJECTS_OK });
     renderWithProviders(<GroupSummary />);
 
     await screen.findByTestId('holding-summary-table');
-    const stubs = screen.getAllByText(/данные подключит второй разработчик/i);
-    // Ровно две плитки-заглушки: «Бюджеты» и «Согласования».
-    expect(stubs).toHaveLength(2);
-    expect(screen.getByText('Бюджеты')).toBeInTheDocument();
-    expect(screen.getByText('Согласования')).toBeInTheDocument();
-    // Заглушка не прикидывается загрузкой и не показывает нулей.
+    expect(screen.queryByText(/второй разработчик/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/^0$/)).not.toBeInTheDocument();
   });
 
@@ -88,10 +127,7 @@ describe('GroupSummary', () => {
     headcount.mockResolvedValue({ data: HEADCOUNT_OK });
     projects.mockResolvedValue({
       data: {
-        companies: [{
-          ...PROJECTS_OK.companies[0],
-          reports_last_date: null,
-        }],
+        companies: [{ ...PROJECTS_OK.companies[0], reports_last_date: null }],
         totals: PROJECTS_OK.totals,
       },
     });
@@ -106,7 +142,6 @@ describe('GroupSummary', () => {
   });
 
   it('пока грузится — скелет, а не нули', () => {
-    // Промисы намеренно не резолвятся — застаём экран в состоянии загрузки.
     headcount.mockReturnValue(new Promise(() => {}));
     projects.mockReturnValue(new Promise(() => {}));
     renderWithProviders(<GroupSummary />);
@@ -116,66 +151,94 @@ describe('GroupSummary', () => {
     expect(screen.queryByText(/^0$/)).not.toBeInTheDocument();
   });
 
-  it('403 от ручки hr рисует объяснение «доступно только на поддомене холдинга», а не пустую таблицу', async () => {
+  it('H-08: ФД — 403 от работ не прячет ни численность, ни раздел БЗО', async () => {
+    nodes = { 'bpp.holding': ['view'] };
+    headcount.mockResolvedValue({ data: HEADCOUNT_OK });
+    projects.mockRejectedValue(FORBIDDEN);
+    bppSummary.mockResolvedValue({ data: BPP_OK });
+    renderWithProviders(<GroupSummary />);
+
+    const table = await screen.findByTestId('holding-summary-table');
+    expect(within(table).getAllByText('12 / 13').length).toBeGreaterThan(0);
+    // Колонок работ нет вовсе — не прочерки, будто у компаний нет проектов.
+    expect(within(table).queryByText('Активные проекты')).not.toBeInTheDocument();
+    // Короткая строка про недоступный раздел, по-человечески, без «Forbidden».
+    const notice = screen.getByTestId('holding-tasks-forbidden');
+    expect(notice).toHaveTextContent('Нет доступа к разделу «Работы по проектам».');
+    expect(notice).not.toHaveTextContent('Forbidden');
+    expect(await screen.findByTestId('bpp-holding-section')).toBeInTheDocument();
+  });
+
+  it('нет права на работы — запроса нет и строки об отказе тоже', async () => {
+    levels = { hr: 'read', tasks: 'write' };
+    headcount.mockResolvedValue({ data: HEADCOUNT_OK });
+    renderWithProviders(<GroupSummary />);
+
+    await screen.findByTestId('holding-summary-table');
+    expect(projects).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('holding-tasks-forbidden')).not.toBeInTheDocument();
+  });
+
+  it('ФД без кадровых прав — только раздел БЗО, кадровую ручку не спрашиваем', async () => {
+    levels = { bpp: 'read' };
+    nodes = { 'bpp.holding': ['view'] };
+    bppSummary.mockResolvedValue({ data: BPP_OK });
+    renderWithProviders(<GroupSummary />);
+
+    expect(await screen.findByTestId('bpp-holding-section')).toBeInTheDocument();
+    expect(headcount).not.toHaveBeenCalled();
+    expect(projects).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('holding-summary-table')).not.toBeInTheDocument();
+  });
+
+  it('403 с человеческим объяснением сервера показывает его рядом с названием раздела', async () => {
     headcount.mockRejectedValue({
       response: { status: 403, data: { detail: 'Сводка по группе доступна только на поддомене холдинга' } },
     });
     projects.mockResolvedValue({ data: PROJECTS_OK });
     renderWithProviders(<GroupSummary />);
 
-    expect(await screen.findByText(/доступн[а-я]* только на поддомене холдинга/)).toBeInTheDocument();
-    expect(screen.queryByTestId('holding-summary-table')).not.toBeInTheDocument();
+    const notice = await screen.findByTestId('holding-hr-forbidden');
+    expect(notice).toHaveTextContent('Нет доступа к разделу «Численность и штат».');
+    expect(notice).toHaveTextContent(/только на поддомене холдинга/);
+    // Работы при этом на месте.
+    expect(screen.getByTestId('holding-summary-table')).toBeInTheDocument();
   });
 
-  it('403 от ручки tasks тоже блокирует таблицу тем же объяснением', async () => {
-    headcount.mockResolvedValue({ data: HEADCOUNT_OK });
-    projects.mockRejectedValue({
-      response: { status: 403, data: { detail: 'Сводка по группе доступна только на поддомене холдинга' } },
-    });
-    renderWithProviders(<GroupSummary />);
-
-    expect(await screen.findByText(/доступн[а-я]* только на поддомене холдинга/)).toBeInTheDocument();
-    expect(screen.queryByTestId('holding-summary-table')).not.toBeInTheDocument();
-  });
-
-  it('503 рисует «пересобираются» отдельным состоянием, не тем же, что 403', async () => {
-    // Форма реальной ошибки, а НЕ сырой axios-ответ: `api/client.ts` (~строки
-    // 202-211) сворачивает ЛЮБОЙ ответ со status >= 500 в
-    // `Object.assign(new Error(serverMsg), { status, isServerError: true })` —
-    // у настоящего 503 поля `response` нет вовсе (см. шапку `lib/apiError.ts`).
-    // Мок с `{ response: { status: 503, ... } }` не заметил бы поломку ветки
-    // `isServerError` в `explainedDetail`/`errorStatus` — только эта форма её ловит.
-    headcount.mockRejectedValue(
-      Object.assign(new Error('Сводные представления холдинга сейчас пересобираются'), {
-        status: 503,
-        isServerError: true,
-      }),
-    );
+  it('503 — «пересобираются» с кнопкой «Повторить», повтор перезапрашивает только свой блок', async () => {
+    headcount
+      .mockRejectedValueOnce(serverError(503, 'Сводные представления холдинга сейчас пересобираются'))
+      .mockResolvedValueOnce({ data: HEADCOUNT_OK });
     projects.mockResolvedValue({ data: PROJECTS_OK });
     renderWithProviders(<GroupSummary />);
 
-    expect(await screen.findByText(/пересобираются/)).toBeInTheDocument();
-    expect(screen.queryByTestId('holding-summary-table')).not.toBeInTheDocument();
-    // Не то же состояние, что 403.
-    expect(screen.queryByTestId('holding-summary-forbidden')).not.toBeInTheDocument();
-    expect(screen.getByTestId('holding-summary-unavailable')).toBeInTheDocument();
+    const notice = await screen.findByTestId('holding-hr-unavailable');
+    expect(notice).toHaveTextContent(/пересобираются/);
+    expect(screen.queryByTestId('holding-hr-forbidden')).not.toBeInTheDocument();
+    // Работы видны и во время пересборки численности.
+    expect(within(screen.getByTestId('holding-summary-table')).queryByText('12 / 13')).not.toBeInTheDocument();
+
+    await userEvent.click(within(notice).getByRole('button', { name: 'Повторить' }));
+
+    await waitFor(() => expect(screen.queryByTestId('holding-hr-unavailable')).not.toBeInTheDocument());
+    expect(within(screen.getByTestId('holding-summary-table')).getAllByText('12 / 13').length).toBeGreaterThan(0);
+    expect(headcount).toHaveBeenCalledTimes(2);
+    expect(projects).toHaveBeenCalledTimes(1);
+  });
+
+  it('прочий сбой — строка ошибки с «Повторить», а не пустая таблица', async () => {
+    headcount.mockResolvedValue({ data: HEADCOUNT_OK });
+    projects.mockRejectedValue(serverError(500, 'boom'));
+    renderWithProviders(<GroupSummary />);
+
+    const notice = await screen.findByTestId('holding-tasks-error');
+    expect(notice).toHaveTextContent('Не удалось загрузить раздел «Работы по проектам».');
+    expect(within(notice).getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.getByTestId('holding-summary-table')).toBeInTheDocument();
   });
 
   it('несовпадающие списки компаний: обе строки в таблице, «чужие» колонки — прочерк', async () => {
-    // Бриф: компания без единой строки в домене в его сводку не попадает —
-    // hr- и tasks-ответы могут нести РАЗНЫЕ наборы company_slug. Слияние по
-    // индексу массива вместо Map по company_slug молча перепутало бы строки;
-    // этот тест ловит именно такой регресс.
-    headcount.mockResolvedValue({
-      data: {
-        companies: [{
-          company_slug: 'hi-tech-group', company_name: 'Hi-Tech Group LTD',
-          employees_active: 12, employees_total: 13, departments_active: 5,
-          positions_active: 14, staffing_headcount: 14.0, staffing_payroll_fund: 7000000.0,
-        }],
-        totals: { employees_active: 12, employees_total: 13, staffing_headcount: 14.0, staffing_payroll_fund: 7000000.0 },
-      },
-    });
+    headcount.mockResolvedValue({ data: HEADCOUNT_OK });
     projects.mockResolvedValue({
       data: {
         companies: [{
@@ -189,7 +252,6 @@ describe('GroupSummary', () => {
     renderWithProviders(<GroupSummary />);
 
     const table = await screen.findByTestId('holding-summary-table');
-    // Обе строки присутствуют — компании из разных ручек не потеряны и не слиты в одну.
     const hrOnlyRow = within(table).getByText('Hi-Tech Group LTD').closest('tr');
     const tasksOnlyRow = within(table).getByText('Hi-Tech Qazaqstan').closest('tr');
     expect(hrOnlyRow).not.toBeNull();
@@ -199,17 +261,15 @@ describe('GroupSummary', () => {
     const hrCells = hrOnlyRow!.querySelectorAll('td');
     const tasksCells = tasksOnlyRow!.querySelectorAll('td');
 
-    // Компания есть только в hr-ответе: домен tasks для неё — прочерк, не ноль.
     expect(hrCells[1].textContent).toBe('12 / 13');
-    expect(hrCells[4].textContent).toBe('—'); // projects_active
-    expect(hrCells[6].textContent).toBe('—'); // tasks_open
-    expect(hrCells[7].textContent).toBe('—'); // tasks_overdue
-    expect(hrCells[8].textContent).toBe('—'); // reports_last_date
+    expect(hrCells[4].textContent).toBe('—');
+    expect(hrCells[6].textContent).toBe('—');
+    expect(hrCells[7].textContent).toBe('—');
+    expect(hrCells[8].textContent).toBe('—');
 
-    // Компания есть только в tasks-ответе: домен hr для неё — прочерк, не ноль.
-    expect(tasksCells[1].textContent).toBe('— / —'); // employees active/total
-    expect(tasksCells[2].textContent).toBe('—'); // staffing_headcount
-    expect(tasksCells[3].textContent).toBe('—'); // staffing_payroll_fund
-    expect(tasksCells[4].textContent).toBe('3'); // projects_active — своё, настоящее
+    expect(tasksCells[1].textContent).toBe('— / —');
+    expect(tasksCells[2].textContent).toBe('—');
+    expect(tasksCells[3].textContent).toBe('—');
+    expect(tasksCells[4].textContent).toBe('3');
   });
 });

@@ -58,6 +58,8 @@ import { ServiceUnavailableDialog } from '@/components/ServiceUnavailableDialog'
 import { usePermissions } from '@/hooks/usePermissions';
 import { useContractsFreeze } from '@/hooks/useContractsFreeze';
 import { hrNavVisible } from '@/app/navigation/hrNavAccess';
+import { HOLDING_REQUIREMENT } from '@/app/routing/holdingGate';
+import { meetsRequirement } from '@/app/routing/types';
 import { moduleVisible } from '@/features/bpp/core/moduleAccess';
 import { bppMenuHref, bppModules } from '@/features/bpp/modules';
 import { tenderMenuHref, tenderModules, tenderModuleVisible } from '@/features/tender/modules';
@@ -433,17 +435,13 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
     }, [t, hrManager, admin, permissions]);
 
     const adminItems: ItemConfig[] = useMemo(() => {
-        // «Сводка группы» держит СВОЙ гейт, отдельный от остального списка:
-        // маршрут /holding и обе ручки-читателя требуют только `hr:read`
-        // (routeDefinitions.ts: `requires: { module: 'hr', level: 'read' }`),
-        // а не уровень платформенного администратора — тот же уровень, что
-        // уже открывает кадровые пункты в hrItems выше (`hrManager`). Держать
-        // ссылку видимой только для `admin` пряталo бы её от кадрового
-        // руководителя холдинга, которому сервер отвечает 200. Место пункта
-        // в списке — то же, что и раньше (внутри adminItems, между
-        // «Компании группы» и «Роли и права»): меняется условие показа, а не
-        // местоположение.
-        if (!admin && !hrManager && !chatsAdmin && !mailboxesAdmin) return [];
+        // «Сводка группы» держит СВОЙ гейт, отдельный от остального списка, —
+        // ровно гейт маршрута /holding (holdingGate.ts, H-08): `hr:read` ИЛИ
+        // узел `bpp.holding`. ФД без кадровых прав пункт видит, администратор
+        // платформы без них — нет (маршрут его не пустит). Место пункта в
+        // списке — между «Компании группы» и «Роли и права».
+        const holdingVisible = meetsRequirement(permissions, HOLDING_REQUIREMENT);
+        if (!admin && !hrManager && !chatsAdmin && !mailboxesAdmin && !holdingVisible) return [];
         const items: ItemConfig[] = [];
         if (admin) {
             items.push(
@@ -451,7 +449,7 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
                 { id: 'companies', to: '/companies', icon: Building2, label: t('profile.sidebar.companies', 'Компании группы') },
             );
         }
-        if (admin || hrManager) {
+        if (holdingVisible) {
             items.push({ id: 'holding', to: '/holding', icon: LayoutDashboard, label: t('profile.sidebar.holding', 'Сводка группы') });
         }
         if (admin) {
@@ -482,7 +480,7 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
             },
         );
         return items;
-    }, [t, admin, hrManager, chatsAdmin, mailboxesAdmin]);
+    }, [t, admin, hrManager, chatsAdmin, mailboxesAdmin, permissions]);
 
     const monitoringItems: ItemConfig[] = useMemo(() => {
         if (!admin) return [];
