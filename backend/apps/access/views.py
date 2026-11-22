@@ -342,7 +342,8 @@ class PositionRolesView(AccessView):
         company = self.company_or_404()
         self.position_or_404(position_id)
         try:
-            assignment.set_position_roles(company, position_id, data.role_ids)
+            assignment.set_position_roles(company, position_id, data.role_id_list(),
+                                          scopes=data.scope_map())
         except INVALID as exc:
             return json_error(str(exc) or "invalid", 422)
         return assignment.position_roles(company, position_id)

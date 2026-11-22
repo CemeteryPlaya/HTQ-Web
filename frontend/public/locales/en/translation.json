@@ -5271,6 +5271,10 @@
       "title": "Position roles",
       "hint": "All employees in this position get these permissions. Roles are shared across all companies, but the set assigned here applies only in the current one.",
       "servesSubsidiariesWarning": "This position serves subsidiary companies — a role added here will also take effect in them.",
+      "scope": "Scope",
+      "scopeCompany": "whole company",
+      "scopeDepartment": "own department",
+      "scopeHint": "\"Own department\" is the department of the employee who holds the position.",
       "noRoles": "The catalog has no roles yet",
       "save": "Save"
     },

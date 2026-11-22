@@ -41,27 +41,71 @@ def _check_roles_exist(role_ids: list[int]) -> None:
 
 def position_roles(company: str, position_id: int) -> list[dict]:
     return [
-        {"role_id": row["role_id"], "code": row["role__code"], "title": row["role__title"]}
+        {"role_id": row["role_id"], "code": row["role__code"], "title": row["role__title"],
+         "scope_kind": row["scope_kind"]}
         for row in (PositionRole.objects
                     .filter(company_slug=company, position_id=position_id)
                     .order_by("role__title")
-                    .values("role_id", "role__code", "role__title"))
+                    .values("role_id", "role__code", "role__title", "scope_kind"))
     ]
 
 
-def set_position_roles(company: str, position_id: int, role_ids: list[int]) -> None:
-    """Замена набора ролей должности целиком (спека §4.3)."""
+def _check_position_scopes(scopes: dict[int, str]) -> None:
+    allowed = {kind for kind, _label in POSITION_ROLE_SCOPE_KINDS}
+    bad = sorted({kind for kind in scopes.values() if kind not in allowed})
+    if bad:
+        raise ScopeInvalid(
+            f"область {bad[0]!r} недопустима для роли должности; "
+            f"допустимы: {sorted(allowed)}"
+        )
+
+
+def set_position_roles(company: str, position_id: int, role_ids: list[int],
+                       *, scopes: dict[int, str] | None = None) -> None:
+    """Привести набор ролей должности к ``role_ids`` (спека §4.3) — разницей.
+
+    Набор задаётся целиком, но применяется РАЗНИЦЕЙ, а не «удалить всё и
+    завести заново» (H-12 ревью связности 22.11): пересоздание сбрасывало
+    ``scope_kind`` в умолчание столбца, и «Сохранить» без единой правки
+    расширяло область «свой отдел» до «вся компания». Теперь:
+
+    * роль, которой нет в наборе, — удаляется;
+    * роль, которая уже есть, — остаётся той же строкой (тот же ``id``);
+      область меняется, только если она явно передана в ``scopes`` и
+      отличается от записанной;
+    * новая роль — заводится с областью из ``scopes`` или ``COMPANY``
+      (умолчание столбца, как было).
+
+    ``scopes`` — ``{role_id: scope_kind}``; ключи вне ``role_ids`` не значат
+    ничего. Допустимы только ``POSITION_ROLE_SCOPE_KINDS`` (без «объекта»).
+    """
     unique_ids = list(dict.fromkeys(role_ids))
+    scopes = {rid: kind for rid, kind in (scopes or {}).items() if rid in unique_ids}
+    _check_position_scopes(scopes)
     _check_roles_exist(unique_ids)
     for role in Role.objects.filter(id__in=unique_ids):
         assert_role_belongs(company, role)
     with transaction.atomic():
-        PositionRole.objects.filter(
-            company_slug=company, position_id=position_id).delete()
-        PositionRole.objects.bulk_create([
-            PositionRole(company_slug=company, position_id=position_id, role_id=rid)
-            for rid in unique_ids
-        ])
+        current = {
+            row.role_id: row
+            for row in PositionRole.objects.select_for_update().filter(
+                company_slug=company, position_id=position_id)
+        }
+        stale = [rid for rid in current if rid not in unique_ids]
+        if stale:
+            PositionRole.objects.filter(
+                company_slug=company, position_id=position_id,
+                role_id__in=stale).delete()
+        for rid in unique_ids:
+            row = current.get(rid)
+            wanted = scopes.get(rid)
+            if row is None:
+                PositionRole.objects.create(
+                    company_slug=company, position_id=position_id, role_id=rid,
+                    scope_kind=wanted or ScopeKind.COMPANY)
+            elif wanted is not None and row.scope_kind != wanted:
+                row.scope_kind = wanted
+                row.save(update_fields=["scope_kind"])
 
 
 def ensure_position_role(company: str, position_id: int, role_code: str,

@@ -132,6 +132,15 @@ describe('HRPositions — вкладки', () => {
   });
 });
 
+describe('HRPositions — отдел на карточке (M-33)', () => {
+  it('показывает название отдела из ответа API, а не «Без отдела»', async () => {
+    renderWithProviders(<HRPositions />, { route: '/hr/positions' });
+    const card = await screen.findByText('Главный инженер');
+    const row = card.closest('div[class*="rounded-lg"]') as HTMLElement;
+    expect(within(row).getByText(/ИТ/)).toBeInTheDocument();
+  });
+});
+
 describe('HRPositions — вес спрятан от HR', () => {
   it('не показывает вес на карточке должности', async () => {
     renderWithProviders(<HRPositions />, { route: '/hr/positions' });

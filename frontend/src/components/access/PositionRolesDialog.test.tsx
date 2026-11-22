@@ -16,7 +16,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/renderWithProviders';
-import type { PositionRole, Role, RoleAssignment } from '@/types/access';
+import type { PositionRole, PositionRoleInput, Role, RoleAssignment } from '@/types/access';
 
 import { PositionRolesDialog } from './PositionRolesDialog';
 import { UserAssignmentsDialog } from './UserAssignmentsDialog';
@@ -31,7 +31,7 @@ vi.mock('@/api/access', () => ({
   accessApi: {
     listRoles: () => listRoles(),
     getPositionRoles: (id: number) => getPositionRoles(id),
-    putPositionRoles: (id: number, roleIds: number[]) => putPositionRoles(id, roleIds),
+    putPositionRoles: (id: number, roles: PositionRoleInput[]) => putPositionRoles(id, roles),
     getAssignments: (id: number) => getAssignments(id),
     putAssignments: (id: number, items: RoleAssignment[]) => putAssignments(id, items),
   },
@@ -48,7 +48,9 @@ const ROLES: Role[] = [
   { id: 7, code: 'tasks-read', title: 'Чтение задач', is_system: false },
 ];
 
-const CURRENT: PositionRole[] = [{ role_id: 12, code: 'hr-admin', title: 'Администратор кадров' }];
+const CURRENT: PositionRole[] = [
+  { role_id: 12, code: 'hr-admin', title: 'Администратор кадров', scope_kind: 'department' },
+];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -72,22 +74,50 @@ describe('PositionRolesDialog', () => {
 
   it('отмечает уже выданные роли', async () => {
     open();
-    expect(await screen.findByLabelText(/Администратор кадров/)).toBeChecked();
-    expect(screen.getByLabelText(/Чтение задач/)).not.toBeChecked();
+    expect(await screen.findByRole('checkbox', { name: /Администратор кадров/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Чтение задач/ })).not.toBeChecked();
   });
 
   it('набор уходит одним запросом целиком, а не серией добавлений', async () => {
     open();
-    await userEvent.click(await screen.findByLabelText(/Чтение задач/));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Чтение задач/ }));
     await userEvent.click(screen.getByRole('button', { name: /Сохранить/i }));
 
     await waitFor(() => expect(putPositionRoles).toHaveBeenCalledTimes(1));
-    expect(putPositionRoles).toHaveBeenCalledWith(5, [12, 7]);
+    // Новая роль — с областью по умолчанию, у выданной область сохраняется.
+    expect(putPositionRoles).toHaveBeenCalledWith(5, [
+      { role_id: 12, scope_kind: 'department' },
+      { role_id: 7, scope_kind: 'company' },
+    ]);
+  });
+
+  /** H-12: «Сохранить» без правок не расширяет «свой отдел» до компании. */
+  it('показывает область выданной роли и сохраняет её без изменений', async () => {
+    open();
+    const scope = await screen.findByLabelText('Область: Администратор кадров');
+    expect(scope).toHaveValue('department');
+    // У невыбранной роли выбора области нет.
+    expect(screen.queryByLabelText('Область: Чтение задач')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Сохранить/i }));
+    await waitFor(() => expect(putPositionRoles).toHaveBeenCalledWith(5, [
+      { role_id: 12, scope_kind: 'department' },
+    ]));
+  });
+
+  it('область роли меняется в окне и уходит в запросе', async () => {
+    open();
+    await userEvent.selectOptions(
+      await screen.findByLabelText('Область: Администратор кадров'), 'company');
+    await userEvent.click(screen.getByRole('button', { name: /Сохранить/i }));
+    await waitFor(() => expect(putPositionRoles).toHaveBeenCalledWith(5, [
+      { role_id: 12, scope_kind: 'company' },
+    ]));
   });
 
   it('снятая роль исчезает из набора', async () => {
     open();
-    await userEvent.click(await screen.findByLabelText(/Администратор кадров/));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Администратор кадров/ }));
     await userEvent.click(screen.getByRole('button', { name: /Сохранить/i }));
 
     await waitFor(() => expect(putPositionRoles).toHaveBeenCalledWith(5, []));
@@ -104,7 +134,7 @@ describe('PositionRolesDialog', () => {
       />,
     );
 
-    await screen.findByLabelText(/Администратор кадров/);
+    await screen.findByRole('checkbox', { name: /Администратор кадров/ });
     expect(screen.queryByRole('button', { name: /^Сохранить$/i })).not.toBeInTheDocument();
   });
 });

@@ -295,7 +295,12 @@ membership (`membership_service.grant_membership` →
 by `manage.py access_backfill_basic`; `hr-junior` (hr: read, own department),
 `hr-middle` (hr: write, own department), `hr-senior` and `hr-lead` (hr:
 admin, whole company) — `0005`, sub-node denies `0008`. Positions get
-them through `PositionRole` (`PUT /api/access/v1/positions/{id}/roles`, or
+them through `PositionRole` (`PUT /api/access/v1/positions/{id}/roles` with
+`{"roles": [{"role_id", "scope_kind": "company"|"department"}]}` — applied as
+a diff: untouched roles keep their row and scope, a new role without
+`scope_kind` gets `company`; the legacy `{"role_ids": [...]}` body is still
+accepted and never changes an existing role's scope; `GET` returns
+`scope_kind` per role — H-12, 22.11; or
 `manage.py access_backfill_positions` once, at rollout — a position whose
 old explicit key list replaced its level preset gets a named role
 `hr-custom-<slug>-<id>` instead of a level role).

@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import type { Role } from '@/types/access';
+import type { PositionRoleInput, PositionScopeKind, Role } from '@/types/access';
 import { reportApiError } from '@/lib/apiError';
 
 /**
@@ -29,7 +29,15 @@ import { reportApiError } from '@/lib/apiError';
  * Набор заменяется ЦЕЛИКОМ одним запросом: серия «добавить/убрать» прошла бы
  * через состояния, которых администратор не выбирал, и обрыв посередине
  * оставил бы должность с половиной ролей.
+ *
+ * У каждой роли — своя область: «вся компания» или «свой отдел» (отдел
+ * текущего держателя должности). Область уходит вместе с набором и
+ * показывается здесь же: раньше её не было ни в окне, ни в запросе, и
+ * «Сохранить» без правок расширяло «свой отдел» до всей компании (H-12).
  */
+
+/** Область новой роли — то же умолчание, что у сервера (`ScopeKind.COMPANY`). */
+const DEFAULT_SCOPE: PositionScopeKind = 'company';
 
 export interface PositionRolesDialogProps {
   positionId: number | null;
@@ -58,7 +66,7 @@ export function PositionRolesDialog({
 }: PositionRolesDialogProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [selected, setSelected] = useState<number[] | null>(null);
+  const [selected, setSelected] = useState<PositionRoleInput[] | null>(null);
 
   const enabled = open && positionId !== null;
 
@@ -75,7 +83,12 @@ export function PositionRolesDialog({
   });
 
   useEffect(() => {
-    if (currentQuery.data) setSelected(currentQuery.data.map((item) => item.role_id));
+    if (currentQuery.data) {
+      setSelected(currentQuery.data.map((item) => ({
+        role_id: item.role_id,
+        scope_kind: item.scope_kind ?? DEFAULT_SCOPE,
+      })));
+    }
   }, [currentQuery.data]);
 
   // Закрытие сбрасывает черновик: иначе следующая должность откроется с
@@ -102,9 +115,15 @@ export function PositionRolesDialog({
 
   const toggle = (roleId: number, checked: boolean) => {
     setSelected((prev) => {
-      const base = prev ?? [];
-      return checked ? [...base, roleId] : base.filter((id) => id !== roleId);
+      const base = (prev ?? []).filter((item) => item.role_id !== roleId);
+      return checked ? [...base, { role_id: roleId, scope_kind: DEFAULT_SCOPE }] : base;
     });
+  };
+
+  const setScope = (roleId: number, scope: PositionScopeKind) => {
+    setSelected((prev) => (prev ?? []).map((item) => (
+      item.role_id === roleId ? { ...item, scope_kind: scope } : item
+    )));
   };
 
   return (
@@ -119,6 +138,10 @@ export function PositionRolesDialog({
               'access.positionRoles.hint',
               'Права получают все сотрудники этой должности. Роли общие для всех компаний, '
               + 'а набор действует только в текущей.',
+            )}{' '}
+            {t(
+              'access.positionRoles.scopeHint',
+              'Область «свой отдел» — отдел сотрудника, который занимает должность.',
             )}
           </DialogDescription>
         </DialogHeader>
@@ -141,7 +164,8 @@ export function PositionRolesDialog({
         ) : (
           <ul className="space-y-2">
             {roles.map((role) => {
-              const checked = (selected ?? []).includes(role.id);
+              const entry = (selected ?? []).find((item) => item.role_id === role.id);
+              const checked = entry !== undefined;
               return (
                 <li key={role.id} className="flex items-start gap-3 rounded-md border p-2">
                   <Checkbox
@@ -168,6 +192,22 @@ export function PositionRolesDialog({
                       )}
                     </span>
                   </label>
+                  {entry && (
+                    <select
+                      className="h-8 shrink-0 rounded-md border bg-background px-2 text-xs"
+                      aria-label={`${t('access.positionRoles.scope', 'Область')}: ${role.title}`}
+                      value={entry.scope_kind}
+                      disabled={!canEdit}
+                      onChange={(event) => setScope(role.id, event.target.value as PositionScopeKind)}
+                    >
+                      <option value="company">
+                        {t('access.positionRoles.scopeCompany', 'вся компания')}
+                      </option>
+                      <option value="department">
+                        {t('access.positionRoles.scopeDepartment', 'свой отдел')}
+                      </option>
+                    </select>
+                  )}
                 </li>
               );
             })}

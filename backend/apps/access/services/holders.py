@@ -103,6 +103,32 @@ def holders(role_id: int) -> list[dict]:
     return sorted(found, key=lambda row: (row["company"], row["full_name"]))
 
 
+def role_holder_ids(company: str, role_code: str) -> list[int]:
+    """Id тех, кто держит роль ``role_code`` в ``company``: лично
+    (``RoleAssignment``) и через должность компании (``PositionRole`` →
+    текущие держатели и временные исполнители должности).
+
+    Права, приходящие от обслуживающих должностей предков, здесь не
+    учитываются: вопрос — «выдана ли роль в этой компании». Нужна командам
+    раздачи ролей, чтобы предупредить о роли без хозяина (M-42, ``bpp-adm``).
+    """
+    from htqweb.tenancy.db import use_company
+
+    ids = set(RoleAssignment.objects
+              .filter(company_slug=company, role__code=role_code)
+              .values_list("user_id", flat=True))
+    positions = list(PositionRole.objects
+                     .filter(company_slug=company, role__code=role_code)
+                     .values_list("position_id", flat=True))
+    if positions:
+        from apps.hr import interface as hr
+
+        with use_company(company):
+            for user_ids in hr.resolve_position_users(positions).values():
+                ids.update(user_ids)
+    return sorted(ids)
+
+
 def _serving_holder_rows(company: str) -> list[tuple[int, dict]]:
     """Обход предков → пары ``(user_id, витринная запись)`` — ядро задачи 7
     (``external_holders``) и задачи 8 блока C (``serving_holder_ids``).

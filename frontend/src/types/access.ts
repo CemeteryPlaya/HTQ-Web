@@ -102,6 +102,20 @@ export interface PositionRole {
   role_id: number;
   code: string;
   title: string;
+  /**
+   * Область роли должности: вся компания или отдел ТЕКУЩЕГО держателя
+   * (вычисляется на каждый запрос). «Объекта» у роли должности нет.
+   */
+  scope_kind: PositionScopeKind;
+}
+
+/** Области, допустимые для роли должности (`POSITION_ROLE_SCOPE_KINDS`). */
+export type PositionScopeKind = Exclude<ScopeKind, 'site'>;
+
+/** Элемент тела `PUT positions/<id>/roles` (H-12: область — на каждую роль). */
+export interface PositionRoleInput {
+  role_id: number;
+  scope_kind: PositionScopeKind;
 }
 
 /** Держатель роли — строка диалога удаления. */

@@ -66,6 +66,19 @@ def test_grant_accepts_user_id(user):
 
 
 @pytest.mark.django_db
+def test_grant_accepts_user_email_case_insensitively(user):
+    """Сид стенда знает людей по почте (``kim.v@htq.kz``), а не по id —
+    скрипт ``bpp-e2e-seed.sh`` выдаёт личные роли именно так (M-42)."""
+    user.email = "Kim.V@htq.test"
+    user.save(update_fields=["email"])
+    for _ in range(2):
+        call_command("access_grant", "--user", "kim.v@htq.test",
+                     "--role", "platform-admin", "--company", "htq-kz")
+
+    assert RoleAssignment.objects.filter(user_id=user.id).count() == 1
+
+
+@pytest.mark.django_db
 def test_unknown_role_names_the_available_ones(user):
     with pytest.raises(CommandError) as exc:
         call_command("access_grant", "--user", user.username,
