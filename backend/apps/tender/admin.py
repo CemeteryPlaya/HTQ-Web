@@ -6,6 +6,7 @@ from .models import (
     AuditLog,
     Invitation,
     NumberSequence,
+    OutboundEmail,
     PaymentStage,
     SupplierContact,
     SupplierProspect,
@@ -83,7 +84,7 @@ class InvitationInline(_ReadOnly, admin.TabularInline):
     model = Invitation
     extra = 0
     fields = ("name", "email", "counterparty_id", "prospect", "status", "sent_at",
-              "first_opened_at", "revoked_at", "max_devices")
+              "delivery_error", "first_opened_at", "revoked_at", "max_devices")
     readonly_fields = fields
 
 
@@ -110,3 +111,15 @@ class SupplierContactAdmin(_ReadOnly, ServiceGatedAdminMixin, admin.ModelAdmin):
 class SupplierProspectAdmin(_ReadOnly, ServiceGatedAdminMixin, admin.ModelAdmin):
     list_display = ("name", "email", "reg_number", "country_code", "counterparty_id")
     search_fields = ("name", "email", "reg_number")
+
+
+# ── письма поставщикам (T4.1) ──────────────────────────────────────────────
+# Только чтение: письма заводит и шлёт outbox. Кода OTP в строке нет (тело —
+# с маской), ссылка приглашения — в теле, как ушла поставщику.
+
+@admin.register(OutboundEmail)
+class OutboundEmailAdmin(_ReadOnly, ServiceGatedAdminMixin, admin.ModelAdmin):
+    list_display = ("created_at", "kind", "to", "status", "attempts", "sent_at")
+    list_filter = ("kind", "status")
+    search_fields = ("to", "subject")
+    exclude = ("dedup_key",)

@@ -47,7 +47,10 @@ export interface Invitation {
   name: string;
   email: string;
   status: string;
+  /** Когда SMTP принял письмо-приглашение; `null` — письмо не уходило. */
   sent_at: string | null;
+  /** Текст последнего отказа SMTP (статус «Ошибка отправки»), иначе пусто. */
+  delivery_error?: string;
   first_opened_at: string | null;
   revoked_at: string | null;
   max_devices: number;
@@ -147,9 +150,47 @@ export interface SupplierContact {
   is_active: boolean;
 }
 
+/** Событие портала приглашения (`invitations/<id>/events`, журнал T3.2). */
+export interface PortalEvent {
+  id: string;
+  kind: string;
+  ip: string | null;
+  user_agent: string;
+  meta: Record<string, unknown>;
+  created_at: string;
+}
+
+/** Адрес журнала изменений тендера — для общей вкладки «История» БЗО. */
+export const tenderHistoryPath = (id: string) => apiPath('tender', `tenders/${id}/history`);
+
+/** Новый контакт или правка: передаются только изменённые поля. */
+export interface ContactInput {
+  email: string;
+  name: string;
+  phone: string;
+  is_primary?: boolean;
+  is_active?: boolean;
+  counterparty_id?: string;
+}
+
 export type InvitationInput =
   | { counterparty_id: string; contact_id?: string }
   | { prospect_id: string };
+
+/** Фильтры реестра; `queue` — очередь следующего шага (ссылки «Обзора»). */
+export type TenderQueue = 'to_open' | 'award' | 'delivery';
+/** Очереди реестра (`tenders.QUEUES` сервера) и их подписи. */
+export const TENDER_QUEUES: Record<TenderQueue, [string, string]> = {
+  to_open: ['tender.queue.toOpen', 'К вскрытию'],
+  award: ['tender.queue.award', 'Выбор победителя'],
+  delivery: ['tender.queue.delivery', 'Ждут приёмки поставки'],
+};
+export interface TenderListParams {
+  status?: string;
+  q?: string;
+  request_id?: string;
+  queue?: TenderQueue | '';
+}
 
 export const tenderKeys = {
   all: ['tender', 'tenders'] as const,
@@ -159,6 +200,8 @@ export const tenderKeys = {
   award: (id: string) => ['tender', 'tenders', 'award', id] as const,
   delivery: (id: string) => ['tender', 'tenders', 'delivery', id] as const,
   receipts: (id: string) => ['tender', 'tenders', 'receipts', id] as const,
+  events: (id: string, invitationId: string) =>
+    ['tender', 'tenders', 'events', id, invitationId] as const,
   counterparties: (q: string) => ['tender', 'counterparties', q] as const,
   contacts: (counterpartyId: string) => ['tender', 'contacts', counterpartyId] as const,
 };
@@ -208,7 +251,7 @@ async function unblobError(error: unknown): Promise<never> {
 }
 
 export const tendersApi = {
-  list: (params: { status?: string; q?: string } = {}) =>
+  list: (params: TenderListParams = {}) =>
     api.get<unknown>(path(), { params: compactParams(params) }).then((r) => rowsOf<TenderRow>(r.data)),
   get: (id: string) => api.get<TenderCard>(path(id)).then((r) => r.data),
   create: (key: string, requestId: string) =>
@@ -269,6 +312,9 @@ export const tendersApi = {
     api.patch<Receipt>(path(`${id}/receipts/${receiptId}`), body).then((r) => r.data),
   cancelReceipt: (id: string, receiptId: string, key: string, comment: string) =>
     api.post<Receipt>(path(`${id}/receipts/${receiptId}/cancel`), { comment }, withKey(key)).then((r) => r.data),
+  /** Журнал портала приглашения: привязки, черновики, отправки, файлы. */
+  events: (id: string, invitationId: string) =>
+    api.get<PortalEvent[]>(path(`${id}/invitations/${invitationId}/events`)).then((r) => r.data),
   /** Смена проверяющего качества после публикации (до утверждения выбора). */
   setReviewer: (id: string, reviewerId: number | null, version: number) =>
     api.patch<TenderCard>(path(id), { quality_reviewer_user_id: reviewerId, version }).then((r) => r.data),
@@ -278,4 +324,8 @@ export const tendersApi = {
   contacts: (counterpartyId: string) =>
     api.get<unknown>(apiPath('tender', 'contacts'), { params: { counterparty_id: counterpartyId } })
       .then((r) => rowsOf<SupplierContact>(r.data)),
+  addContact: (body: ContactInput) =>
+    api.post<SupplierContact>(apiPath('tender', 'contacts'), body).then((r) => r.data),
+  updateContact: (contactId: string, body: Partial<ContactInput>) =>
+    api.patch<SupplierContact>(apiPath('tender', `contacts/${contactId}`), body).then((r) => r.data),
 };

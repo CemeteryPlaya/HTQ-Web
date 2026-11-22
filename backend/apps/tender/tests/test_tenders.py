@@ -215,7 +215,9 @@ def test_publish_moves_the_request_in_tender(world):
     published = h.call("get", f"tenders/{card['id']}", world.slug, h.SN).json()
     assert published["status"] == "intake"
     assert set(published["allowed_actions"]) == {"extend", "cancel", "invite", "reviewer"}
-    assert published["counters"] == {"sent": 1, "opened": 0, "submitted": 0}
+    # Письмо ещё не ушло (хук коммита в тесте не срабатывает) — «sent» не
+    # считается: «Отправлено» ставит только SMTP (H-24, T4.1).
+    assert published["counters"] == {"sent": 0, "opened": 0, "submitted": 0}
     assert _req_status(world) == "in_tender"
     again = h.call("post", f"tenders/{card['id']}/publish", world.slug, h.SN,
                    {"version": published["version"]})

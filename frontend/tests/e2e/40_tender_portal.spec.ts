@@ -8,7 +8,9 @@
  * `http://group.localhost:3000` (небезопасная cookie стенда,
  * `TENDER_PORTAL_INSECURE_COOKIE`), — заполняет цену и сохраняет черновик;
  * второе устройство (контекст B) с той же ссылкой получает отказ «Ссылка
- * открыта на другом устройстве», а первое продолжает работать.
+ * открыта на другом устройстве», а первое продолжает работать. Перенос
+ * ссылки кодом из письма (T4.2) берёт код из mailpit стенда
+ * (`E2E_MAILPIT_URL`, по умолчанию `http://localhost:8025`; нет — пропуск).
  *
  * Стенд: `docker compose -f docker-compose.test-local.yml up -d --build`,
  * `./scripts/bpp-e2e-seed.sh`, затем роли тендерного модуля
@@ -140,6 +142,53 @@ test.describe("портал поставщика", () => {
     } finally {
       await phone.close();
       await other.close();
+    }
+  });
+
+  test("второе устройство переносит ссылку кодом из письма (mailpit, T4.2)", async ({ browser, request }) => {
+    test.setTimeout(240_000);
+    // Код OTP берётся из mailpit стенда (docker-compose.test-local.yml, :8025).
+    const mailpit = process.env.E2E_MAILPIT_URL ?? "http://localhost:8025";
+    const alive = await request.get(`${mailpit}/api/v1/messages?limit=1`).then((r) => r.ok()).catch(() => false);
+    test.skip(!alive, `mailpit недоступен (${mailpit}) — нужен стек test-local с сервисом mailpit`);
+    const path = portalPath(await publishedTenderLink());
+
+    const phone = await device(browser);
+    const laptop = await device(browser);
+    try {
+      const a = await phone.newPage();
+      await a.goto(path);
+      await a.getByRole("button", { name: "Открыть предложение" }).click();
+      await expect(a.getByRole("heading", { name: /Тендер ТН-/ })).toBeVisible();
+
+      const b = await laptop.newPage();
+      await b.goto(path);
+      await b.getByRole("button", { name: "Открыть предложение" }).click();
+      const asked = Date.now();
+      await b.getByRole("button", { name: "Получить код по e-mail" }).click();
+      await expect(b.getByText(/Код отправлен на/)).toBeVisible();
+
+      let code = "";
+      await expect.poll(async () => {
+        const list = await (await request.get(`${mailpit}/api/v1/messages?limit=20`)).json();
+        const fresh = (list.messages ?? []).find((m: { Subject: string; Created: string }) =>
+          m.Subject.startsWith("Код подтверждения") && Date.parse(m.Created) >= asked - 5_000);
+        if (!fresh) return "";
+        const message = await (await request.get(`${mailpit}/api/v1/message/${fresh.ID}`)).json();
+        code = /устройстве: (\d{6})/.exec(message.Text ?? "")?.[1] ?? "";
+        return code;
+      }, { timeout: 30_000 }).toMatch(/^\d{6}$/);
+
+      await b.getByLabel("Код из письма").fill(code);
+      await b.getByRole("button", { name: "Подтвердить" }).click();
+      await expect(b.getByRole("heading", { name: /Тендер ТН-/ })).toBeVisible();
+
+      // Прежнее устройство больше не пускается.
+      await a.reload();
+      await expect(a.getByRole("button", { name: "Получить код по e-mail" })).toBeVisible();
+    } finally {
+      await phone.close();
+      await laptop.close();
     }
   });
 

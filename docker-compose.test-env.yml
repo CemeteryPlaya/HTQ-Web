@@ -47,6 +47,18 @@ x-django-env: &django-env
   # Секрет канала SFU -> Django. Пустой ЗАКРЫВАЕТ приём фактов о
   # встречах (так задумано), поэтому без него нет ни истории, ни записей.
   CONFERENCE_INTERNAL_TOKEN: ${CONFERENCE_INTERNAL_TOKEN:-}
+  # ── Исходящая почта (SMTP: письма поставщикам тендера, уведомления, алерты Django) ──
+  # Без EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend письма уходят
+  # в консоль контейнера (умолчание settings). Умолчания здесь — те же, что в
+  # settings: пустая строка вместо числа уронила бы int(EMAIL_PORT).
+  EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.console.EmailBackend}
+  EMAIL_HOST: ${EMAIL_HOST:-}
+  EMAIL_PORT: ${EMAIL_PORT:-587}
+  EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+  EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+  EMAIL_USE_TLS: ${EMAIL_USE_TLS:-true}
+  DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-noreply@htq.group}
+  TENDER_FROM_EMAIL: ${TENDER_FROM_EMAIL:-tender@htq.group}
   # DEBUG-настройки: подробные трейсбеки, без обязательного ALLOWED_HOSTS.
   DJANGO_SETTINGS_MODULE: htqweb.settings.dev
   DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-change-me-insecure}

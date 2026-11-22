@@ -13,7 +13,7 @@
 - **Антивирус включён** (`ANTIVIRUS_CLAMD_HOST=clamav`, `--profile antivirus`, [antivirus-runbook.md](antivirus-runbook.md)): портал принимает файлы от внешних поставщиков, без сканера — только по отдельному решению. Пока freshclam качает базы, загрузки отвечают 503 — так задумано.
 - **nginx**: `location ^~ /api/tender/v1/supplier/` (лимит `tender_portal`, маскировка токена в логе, `client_max_body_size 21M`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`) — в `infra/nginx/default.conf`. Перед окном — `nginx -t` на боевых сертификатах (хвост T3.1).
 - **Cookie устройства** на бою — `__Secure-tender_device` (https). `TENDER_PORTAL_INSECURE_COOKIE` в боевом окружении **не задаётся** (только стенд по http).
-- **Почта поставщикам (этап 4) ещё не выкачена**: писем-приглашений, OTP-перепривязки и автозакрытия приёма по сроку нет. Ссылку поставщику закупщик копирует из диалога «Ссылки для участников» (она показывается один раз) и пересылает сам; потерянную — «Перевыпустить ссылку». Ящик `tender@` и SPF/DKIM/DMARC — задача T4.4, к этому окну не относится.
+- **Почта поставщикам (этап 4)** — отдельный раздел 6: ящик `tender@htq.group`, SPF/DKIM/DMARC, переменные окружения и ручной протокол доставки. Код этапа 4 (письма, OTP-перепривязка, закрытие приёма по сроку) выкатывается вместе с модулем; пока раздел 6 не пройден, письма копятся в outbox «Ошибка отправки» / «Ожидает», а ссылку закупщик по-прежнему может скопировать из диалога «Ссылки для участников» и переслать сам.
 
 ## 2. Шаги
 
@@ -41,7 +41,7 @@ docker compose --profile production exec nginx nginx -s reload
 docker compose exec backend-web python manage.py migrate_shared
 ```
 
-Общие миграции модуля: `access/0026_grant_tender_module`, `access/0027_tender_roles` (узлы `tender.*`, роли `tender-*`), `files/0006_tender_file_types`, `files/0007_tender_offer_type`, `files/0008_tender_receipt_types` (типы файлов ТЗ, КП, сканов приёмки и фото). Периодических задач у модуля нет.
+Общие миграции модуля: `access/0026_grant_tender_module`, `access/0027_tender_roles` (узлы `tender.*`, роли `tender-*`), `files/0006_tender_file_types`, `files/0007_tender_offer_type`, `files/0008_tender_receipt_types` (типы файлов ТЗ, КП, сканов приёмки и фото). Периодика модуля (этап 4) — строки `tender.intake_tick` (5 мин) и `tender.cleanup` (1 ч) в `django_celery_beat`: их заводит `ensure_periodic_tasks` в конце `migrate_shared` (реестр `apps/core/periodic_tasks.py`; data-миграция `tender/0011` по схемам компаний только помечается применённой). Проверка — `manage.py ensure_periodic_tasks` печатает «kept» для обеих.
 
 ### Шаг 4. `migrate_companies` — все компании
 
@@ -49,7 +49,7 @@ docker compose exec backend-web python manage.py migrate_shared
 docker compose exec backend-web python manage.py migrate_companies
 ```
 
-Тенантные миграции: `bpp/0021_request_source`, `bpp/0022_tender_documents` (поля счёта и договора из тендера, приёмка), `tender/0001_core` … `tender/0008_delivery`. Миграции — только expand: колонки и таблицы добавляются, ничего не удаляется, поэтому компании без модуля их не замечают. Сводки холдинга пересобираются в конце команды. Вывод команды — строка на компанию с версиями аппок: у каждой должно быть `tender=0008_delivery` и `bpp=0022_tender_documents`.
+Тенантные миграции: `bpp/0021_request_source`, `bpp/0022_tender_documents` (поля счёта и договора из тендера, приёмка), `tender/0001_core` … `tender/0011_periodic_tasks` (этап 4: `0009_outbound_email` — outbox писем и статус «Ссылка выпущена» у уже выпущенных ссылок: до этапа 4 писем не было, `sent_at` очищается; `0010_otp_codes`). Миграции — только expand: колонки и таблицы добавляются, ничего не удаляется, поэтому компании без модуля их не замечают. Сводки холдинга пересобираются в конце команды. Вывод команды — строка на компанию с версиями аппок: у каждой должно быть `tender=0011_periodic_tasks` и `bpp=0022_tender_documents`.
 
 ### Шаг 5. `tenancy_status`
 
@@ -130,3 +130,64 @@ docker compose exec backend-web python manage.py tender_configure_route --compan
 | 7 `tender_assign_roles` (нет должности?) | | | |
 | 8 `tender_configure_route` | | | |
 | 9 дымовая проверка 1–7 | | | |
+
+## 6. Почта поставщикам (этап 4, T4.1–T4.4)
+
+Письма поставщикам (приглашение со ссылкой, продление, напоминание за сутки, отмена, итог, код подтверждения устройства) уходят **с отдельного ящика модуля** через общий SMTP Django (`django.core.mail`, мастер-план T-25): не из личных ящиков `apps.mail`. Настраивает эксплуатация; агенты доступов к DNS и mailcow не получают.
+
+### 6.1. Ящик `tender@htq.group` в mailcow
+
+1. mailcow → «Почтовые ящики» → новый ящик `tender@htq.group` (отображаемое имя — «Тендеры Hi-Tech Group»), квота — 1 ГБ: сюда приходят ответы поставщиков и отказы доставки (bounce; разбор DSN — после пилота, [Л]).
+2. Пароль ящика — в менеджер паролей и в боевой `.env` (п. 6.3), не в репозиторий.
+3. Правило «автоответ»: «Письмо отправлено автоматически; вопросы по тендеру — закупщику» — поставщики отвечают на приглашение, и ответ не должен пропасть молча. Пересылку копий закупщикам не включать: адрес закупщика у каждого тендера свой.
+
+### 6.2. DNS: SPF, DKIM, DMARC
+
+Записи — у регистратора домена `htq.group`. Значения сверить с mailcow → «Конфигурация» → «ARC/DKIM keys» и с текущими записями: SPF у домена один, его **дополняют**, а не заводят второй.
+
+| Запись | Имя | Значение |
+|---|---|---|
+| SPF (TXT) | `htq.group` | `v=spf1 mx a:<хост mailcow> -all` — к существующей записи, без второй `v=spf1` |
+| DKIM (TXT) | `dkim._domainkey.htq.group` | открытый ключ из mailcow (селектор `dkim`, 2048 бит) |
+| DMARC (TXT) | `_dmarc.htq.group` | `v=DMARC1; p=quarantine; rua=mailto:dmarc@htq.group; adkim=s; aspf=s` |
+| PTR | IP почтового сервера | имя хоста mailcow (у провайдера сервера) |
+
+`p=quarantine` — решение мастер-плана (T4.4): письма, не прошедшие проверку, уходят в спам, а не отбрасываются. Начинать с `p=none` и неделю читать отчёты `rua`, если домен шлёт ещё откуда-то (рассылки, CRM), — иначе `quarantine` спрячет их письма.
+
+### 6.3. Переменные окружения
+
+Задаются в боевом `.env` и **должны дойти до `backend-web`, `backend-worker` и `backend-beat`**:
+
+| Переменная | Значение | Зачем |
+|---|---|---|
+| `EMAIL_BACKEND` | `django.core.mail.backends.smtp.EmailBackend` | по умолчанию `console` — письма только в лог |
+| `EMAIL_HOST` · `EMAIL_PORT` · `EMAIL_USE_TLS` | хост mailcow · `587` · `true` | SMTP submission |
+| `EMAIL_HOST_USER` · `EMAIL_HOST_PASSWORD` | `tender@htq.group` · пароль ящика | SMTP-авторизация (From — тот же ящик, иначе mailcow отклонит отправку от чужого имени) |
+| `TENDER_FROM_EMAIL` | `tender@htq.group` | отправитель писем модуля |
+| `TENDER_MAIL_TIMEOUT` | `15` (по умолчанию) | секунды на соединение SMTP: письмо с кодом OTP уходит прямо из запроса поставщика |
+| `TENDER_PORTAL_OTP_SEND_LIMIT` · `_OTP_IP_LIMIT` · `_OTP_VERIFY_IP_LIMIT` | `3` · `10` · `30` (по умолчанию) | отправок кода в час на приглашение и на IP, попыток ввода в час на IP |
+
+Переменные `EMAIL_*`, `DEFAULT_FROM_EMAIL` и `TENDER_FROM_EMAIL` проброшены в `x-django-env` прода (`docker-compose.yml`) и `docker-compose.test-env.yml` (23.11) с умолчаниями из `htqweb/settings/base.py`: без них в `.env` стек ведёт себя по-старому — письма в лог. `docker-compose.test-local.yml` жёстко шлёт всё в mailpit. Включение почты на бою — задать их в боевом `.env` и перезапустить backend-сервисы; тот же SMTP начнут использовать и остальные письма платформы (центр уведомлений, приглашения в конференцию).
+
+На тестовом стенде `docker-compose.test-local.yml` всё это уже задано: SMTP — контейнер **mailpit** (`axllent/mailpit`, SMTP `:1025`, веб-интерфейс `http://localhost:8025`), письма никуда не уходят, их видно в интерфейсе mailpit — там же берётся код OTP для проверки перепривязки.
+
+### 6.4. Проверка после настройки
+
+```bash
+docker compose exec backend-web python manage.py shell -c "from django.core.mail import send_mail; from django.conf import settings; print(send_mail('Проверка tender@', 'Письмо модуля тендеров.', settings.TENDER_FROM_EMAIL, ['<свой адрес>']))"
+docker compose exec backend-web python manage.py shell -c "from django_celery_beat.models import PeriodicTask as P; print(list(P.objects.filter(name__startswith='tender.').values_list('name', 'enabled')))"
+```
+
+Первая команда печатает `1`; вторая — `tender.intake_tick` и `tender.cleanup`, обе `True`. Застрявшие письма видно в django-admin → «Письма поставщикам» (фильтр по статусу): «Ожидает» дольше 5 минут подбирает `tender.intake_tick`, «Не отправлено» — пять отказов SMTP подряд, текст — в «last error».
+
+### 6.5. Ручной протокол доставки (вне CI)
+
+Тестовый тендер у холдинга с тремя участниками-потенциальными поставщиками на внешние ящики → «Опубликовать». Затем у одного участника — «Получить код по e-mail» с другого браузера. Заполняет эксплуатация.
+
+| Почта | Приглашение во «Входящих» (не «Спам») | Ссылка открывается | Код OTP пришёл ≤ 1 мин | Заголовки: `spf=pass`, `dkim=pass`, `dmarc=pass` | Примечание |
+|---|---|---|---|---|---|
+| Gmail | | | | | |
+| Mail.ru | | | | | |
+| Yandex | | | | | |
+
+В карточке тендера у всех трёх — «Письмо отправлено». Тестовый тендер после проверки — «Отменить тендер» (участникам уйдёт письмо об отмене — его тоже отметить в протоколе).

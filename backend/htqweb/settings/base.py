@@ -433,6 +433,18 @@ TENDER_PORTAL_TOKEN_LIMIT = int(env("TENDER_PORTAL_TOKEN_LIMIT", "120"))
 TENDER_PORTAL_IP_LIMIT = int(env("TENDER_PORTAL_IP_LIMIT", "300"))
 TENDER_PORTAL_BIND_LIMIT = int(env("TENDER_PORTAL_BIND_LIMIT", "10"))
 TENDER_PORTAL_UPLOAD_LIMIT = int(env("TENDER_PORTAL_UPLOAD_LIMIT", "30"))
+# Письма поставщикам (этап 4, T-25): свой outbox tender через django.core.mail
+# и общий SMTP (EMAIL_*), отправитель — отдельный ящик модуля (ранбук
+# docs/deploy/tender-rollout-runbook.md, «Почта поставщикам»). Таймаут SMTP —
+# на одно соединение: письмо с кодом OTP уходит из запроса поставщика.
+TENDER_FROM_EMAIL = env("TENDER_FROM_EMAIL", "tender@htq.group")
+# Перепривязка устройства кодом из письма (T-22): отправок кода в час на
+# приглашение и на IP, попыток ввода в час на IP. Попыток на один код — 5,
+# срок кода — 10 минут (константы services/portal/otp.py, не настройка).
+TENDER_PORTAL_OTP_SEND_LIMIT = int(env("TENDER_PORTAL_OTP_SEND_LIMIT", "3"))
+TENDER_PORTAL_OTP_IP_LIMIT = int(env("TENDER_PORTAL_OTP_IP_LIMIT", "10"))
+TENDER_PORTAL_OTP_VERIFY_IP_LIMIT = int(env("TENDER_PORTAL_OTP_VERIFY_IP_LIMIT", "30"))
+TENDER_MAIL_TIMEOUT = int(env("TENDER_MAIL_TIMEOUT", "15"))
 
 # ── Утренняя сводка в Telegram (apps/core/tasks.py::send_daily_digest) ──────
 # Бот на платформе ОДИН, поэтому второй токен заводить не нужно: по умолчанию

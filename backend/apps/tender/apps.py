@@ -31,6 +31,12 @@ class TenderConfig(AppConfig):
             from . import approval_hooks
 
             approval_hooks.register()
+        # Раздел ежедневной сводки «Тендеры ждут вашего решения» (T4.3) —
+        # только там, где центр уведомлений установлен.
+        if registry.is_installed("apps.notifications"):
+            from . import digest
+
+            digest.register()
 
     @staticmethod
     def _listen_to_bpp() -> None:

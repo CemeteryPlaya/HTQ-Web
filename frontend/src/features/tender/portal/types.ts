@@ -16,6 +16,15 @@ export interface PortalCard {
   bound: boolean;
 }
 
+/** `POST supplier/<token>/otp/send` — код ушёл на адрес приглашения (T4.2). */
+export interface OtpSent {
+  sent: true;
+  /** Маска адреса: `s***@alfa.kz`. */
+  email: string;
+  /** Срок кода, секунды. */
+  expires_in: number;
+}
+
 export interface PortalItem {
   id: string;
   line_no: number;
@@ -51,6 +60,8 @@ export interface PortalTender {
   /** Файлы ТЗ заявки. */
   files: PortalFile[];
   intake_open: boolean;
+  /** Принимаются ли файлы КП: без антивируса загрузка — 503 (T-24). */
+  uploads_available?: boolean;
   /** Статус своего приглашения (`opened`, `submitted`, `declined`, …). */
   participation_status: string;
   /** Итог для поставщика (TND-035): решение не принято, выбран, не выбран,

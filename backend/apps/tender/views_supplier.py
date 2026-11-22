@@ -11,8 +11,9 @@
 раньше отказа, а битые запросы проходили мимо лимитов. Ответы — белым списком
 (``services/portal/serializers.py``).
 
-Ручки предложения и файлов КП (T3.3/T3.4) добавляются в этот же файл — по
-тому же контракту ``access``.
+Ручки предложения и файлов КП (T3.3/T3.4) и перепривязки кодом из письма
+(T4.2, ``otp/send``, ``otp/verify`` — как ``bind``, без ``require_device``)
+— в этом же файле, по тому же контракту ``access``.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from htqweb.errors import DomainError
 from htqweb.http import api_view, json_error
 
 from . import schemas
-from .services.portal import access, binding, offers, serializers
+from .services.portal import access, binding, offers, otp, serializers
 from .services.portal import files as portal_files
 
 
@@ -51,6 +52,26 @@ def portal_bind(request, token):
     response = JsonResponse(serializers.card(request, tender, bound=True))
     if secret is not None:
         access.set_device_cookie(response, secret, access.cookie_expires(tender))
+    return response
+
+
+# ── перепривязка кодом из письма (T4.2) ─────────────────────────────────
+# Без ``require_device``: их и зовут с устройства, которое ссылка не пускает.
+# Доступ — токен ссылки; код уходит на адрес приглашения, перебор держат
+# лимиты fail-closed (``services/portal/otp.py``).
+
+@api_view(methods=("POST",), auth=None)
+def portal_otp_send(request, token):
+    """Отправить код подтверждения на адрес приглашения."""
+    return otp.send(request, token)
+
+
+@api_view(methods=("POST",), auth=None)
+def portal_otp_verify(request, token):
+    """Верный код — это устройство привязано, прежние отвязаны (cookie)."""
+    tender, secret = otp.verify(request, token)
+    response = JsonResponse(serializers.card(request, tender, bound=True))
+    access.set_device_cookie(response, secret, access.cookie_expires(tender))
     return response
 
 

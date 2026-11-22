@@ -12,8 +12,8 @@
 
 - старт → «На утверждении»;
 - утверждение → «Выбор утверждён»; приглашения победителей — «Победитель»,
-  прочих подавших — «Не выбран»; событие ``award_approved`` в журнале (письма
-  итога — outbox этапа 4, S5-17);
+  прочих подавших — «Не выбран»; событие ``award_approved`` в журнале и письма
+  итога тем и другим (outbox этапа 4, S5-17);
 - возврат и отклонение → «Возвращён на доработку» с комментарием решения
   (S5-09); отзыв процесса → снова «Вскрыт».
 """
@@ -25,6 +25,7 @@ from apps.hr import interface as hr
 from apps.signoff import interface as signoff
 from apps.tender.models import Award, Invitation, InvitationStatus, Tender, TenderStatus
 from apps.tender.services.core import audit
+from apps.tender.services.mail import supplier_mail
 from htqweb.tenancy import current_company_or_none
 from htqweb.tenancy.db import use_company
 
@@ -95,8 +96,9 @@ def on_approved(subject_id) -> None:
     Invitation.objects.filter(tender=tender, status=InvitationStatus.SUBMITTED).exclude(
         pk__in=winners).update(status=InvitationStatus.NOT_AWARDED)
     # Письма итога победителям и не выбранным — outbox этапа 4 (S5-17).
+    letters = supplier_mail.results(tender)
     audit.record(tender, "award_approved", actor_id=None,
-                 changes={"winners": len(winners)})
+                 changes={"winners": len(winners), "letters": letters})
 
 
 def on_returned(subject_id) -> None:

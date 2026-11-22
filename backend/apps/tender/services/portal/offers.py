@@ -56,7 +56,7 @@ from apps.tender.models import (
     TenderStatus,
 )
 from apps.tender.services.core.errors import check_version
-from apps.tender.services.tenders import schemes
+from apps.tender.services.tenders import notices, schemes
 from htqweb.errors import DomainError
 from htqweb.platform_time import platform_today
 
@@ -624,6 +624,9 @@ def submit(ctx, data: dict, *, event: Event = _no_event) -> Offer:
     inv.status = InvitationStatus.SUBMITTED
     inv.save(update_fields=["status", "updated_at"])
     event("offer_submitted", {"offer_id": str(offer.pk), "number": offer.number})
+    # Закупщику — в колокольчик; ответили все — можно вскрыть досрочно (T4.3).
+    notices.offer_received(tender, inv, offer)
+    notices.after_answer(tender)
     return offer
 
 
@@ -666,4 +669,5 @@ def decline(ctx, data: dict, *, event: Event = _no_event) -> Invitation:
     inv.status = InvitationStatus.DECLINED
     inv.save(update_fields=["status", "updated_at"])
     event("declined", {"reason": reason})
+    notices.after_answer(tender)
     return inv

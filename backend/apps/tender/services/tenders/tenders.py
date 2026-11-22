@@ -8,8 +8,9 @@
 
 Статус заявки здесь меняется в двух местах, оба — в транзакции тендера:
 публикация «Утверждена» → «В тендере», отмена «В тендере» → «Утверждена»
-(ТЗ: заявку можно объявить заново). Писем в этапе 2 нет: публикация лишь
-выпускает ссылки (почта — этап 4).
+(ТЗ: заявку можно объявить заново). Публикация выпускает ссылки и заводит
+письма-приглашения в outbox (этап 4, ``services/mail``): «Письмо отправлено»
+приглашение получает, только когда SMTP принял письмо (H-24).
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 
 from apps.access import interface as access
@@ -40,6 +41,8 @@ from apps.tender.services.core.errors import check_version
 from apps.tender.services.core.numbering import TENDER_PREFIX, next_number
 from apps.users import interface as users
 from htqweb.errors import DomainError
+
+from apps.tender.services.mail import supplier_mail
 
 from . import schemes, tokens
 from .ctx import Ctx, bad, deny
@@ -63,10 +66,11 @@ INVITABLE = (TenderStatus.DRAFT, TenderStatus.INTAKE)
 CLOSED_INVITATIONS = (InvitationStatus.REVOKED, InvitationStatus.DECLINED,
                       InvitationStatus.AWARDED, InvitationStatus.NOT_AWARDED,
                       InvitationStatus.EXPIRED)
-#: Ссылка дошла до поставщика: всё, кроме «Создано», ошибки доставки и отзыва.
+#: Ссылка дошла до поставщика: всё, кроме «Создано», «Ссылка выпущена» (письмо
+#: ещё не ушло), ошибки отправки и отзыва.
 _DELIVERED = tuple(s for s in InvitationStatus
-                   if s not in (InvitationStatus.CREATED, InvitationStatus.DELIVERY_ERROR,
-                                InvitationStatus.REVOKED))
+                   if s not in (InvitationStatus.CREATED, InvitationStatus.LINK_ISSUED,
+                                InvitationStatus.DELIVERY_ERROR, InvitationStatus.REVOKED))
 #: Предложение подано (и дальше по итогам выбора).
 _SUBMITTED = (InvitationStatus.SUBMITTED, InvitationStatus.AWARDED,
               InvitationStatus.NOT_AWARDED)
@@ -169,16 +173,28 @@ def invitation_actions(ctx: Ctx, tender: Tender, row: Invitation) -> list[str]:
     кнопок карточки (``allowed_actions`` приглашения), и для проверки самих
     действий в ``invitations.py``: кнопка и сервер не расходятся.
 
-    Отзыв — в черновике и на приёме; перевыпуск ссылки и сброс устройства —
-    только пока приём идёт (после срока поставщик уже ничего не подаст)."""
+    Отзыв — в черновике и на приёме; перевыпуск ссылки — только пока приём
+    идёт (после срока поставщик уже ничего не подаст). Сброс устройства — и
+    после срока, и после итога: поставщик, сменивший телефон, должен увидеть
+    итог (TND-035, ревью связности M-03); то же он может сам — кодом OTP."""
     if tender.author_id != ctx.user_id or not ctx.can(NODE, "edit"):
         return []
-    if row.revoked_at is not None or row.status in CLOSED_INVITATIONS:
+    if row.revoked_at is not None:
         return []
+    if row.status in CLOSED_INVITATIONS:
+        return ["reset_device"] if _viewable(tender, row) else []
     actions = ["revoke"] if tender.status in INVITABLE else []
     if intake_open(tender):
         actions += ["reissue", "reset_device"]
+    elif _viewable(tender, row):
+        actions.append("reset_device")
     return actions
+
+
+def _viewable(tender: Tender, row: Invitation) -> bool:
+    """Ссылка рабочая: выпущена и тендер опубликован — по ней видно предложение
+    и итог (``portal.access.resolve``)."""
+    return bool(row.token_hash) and tender.status != TenderStatus.DRAFT
 
 
 # ── проверки полей ──────────────────────────────────────────────────────
@@ -367,17 +383,22 @@ def publish(ctx: Ctx, tender_id, *, expected_version: int | None) -> list[dict]:
     return links
 
 
-def send_link(ctx: Ctx, invitation: Invitation, now) -> str:
-    """Выпустить ссылку приглашению: хэш — в строку, сырой токен — наружу.
-    Писем нет (этап 4): «отправлено» = ссылка выдана закупщику."""
+def send_link(ctx: Ctx, invitation: Invitation, now) -> str:  # noqa: ARG001 — контракт
+    """Выпустить ссылку приглашению: хэш — в строку, сырой токен — наружу и в
+    письмо-приглашение (outbox, в этой же транзакции: другого момента, когда
+    токен на руках, нет). Статус — «Ссылка выпущена»; «Письмо отправлено» и
+    ``sent_at`` ставит отправка письма (H-24)."""
     token, digest = tokens.issue()
     invitation.token_hash = digest
-    invitation.status = InvitationStatus.SENT
-    invitation.sent_at = now
+    invitation.status = InvitationStatus.LINK_ISSUED
+    invitation.sent_at = None
+    invitation.delivery_error = ""
     invitation.updated_by = ctx.user_id
-    invitation.save(update_fields=["token_hash", "status", "sent_at", "updated_by",
-                                   "updated_at"])
-    return tokens.link(ctx.company, token)
+    invitation.save(update_fields=["token_hash", "status", "sent_at", "delivery_error",
+                                   "updated_by", "updated_at"])
+    link = tokens.link(ctx.company, token)
+    supplier_mail.invitation_link(invitation, invitation.tender, link, actor_id=ctx.user_id)
+    return link
 
 
 @transaction.atomic
@@ -392,8 +413,9 @@ def extend(ctx: Ctx, tender_id, *, expected_version: int | None, deadline_at) ->
     before = tender.deadline_at
     tender.deadline_at = value
     _touch(tender, ctx.user_id)
+    letters = supplier_mail.extension(tender, actor_id=ctx.user_id)
     audit.record(tender, "extended", actor_id=ctx.user_id,
-                 changes={"deadline_at": [_iso(before), _iso(value)]})
+                 changes={"deadline_at": [_iso(before), _iso(value)], "letters": letters})
     return tender
 
 
@@ -409,13 +431,16 @@ def cancel(ctx: Ctx, tender_id, *, expected_version: int | None, reason: str) ->
     if len(reason) < REASON_MIN:
         raise bad("reason", f"причина отмены — не короче {REASON_MIN} символов")
     now = timezone.now()
+    # Кому писать об отмене — до отзыва: после него ссылок нет ни у кого.
+    recipients = supplier_mail.cancellation_recipients(tender)
     revoked = revoke_all(tender, now=now, actor_id=ctx.user_id)
     tender.status = TenderStatus.CANCELLED
     tender.cancel_reason = reason[:TEXT_MAX]
     _touch(tender, ctx.user_id)
     release_request(tender, ctx.user_id)
+    letters = supplier_mail.cancellation(tender, recipients, actor_id=ctx.user_id)
     audit.record(tender, "cancelled", actor_id=ctx.user_id, comment=tender.cancel_reason,
-                 changes={"invitations_revoked": revoked})
+                 changes={"invitations_revoked": revoked, "letters": letters})
     return tender
 
 
@@ -469,7 +494,8 @@ def invitation_out(row: Invitation, actions: list[str]) -> dict:
             if row.counterparty_id else None,
             "prospect_id": str(row.prospect_id) if row.prospect_id else None,
             "name": row.name, "email": row.email, "status": row.status,
-            "sent_at": _iso(row.sent_at), "first_opened_at": _iso(row.first_opened_at),
+            "sent_at": _iso(row.sent_at), "delivery_error": row.delivery_error,
+            "first_opened_at": _iso(row.first_opened_at),
             "revoked_at": _iso(row.revoked_at), "max_devices": row.max_devices,
             "allowed_actions": actions}
 
@@ -499,14 +525,50 @@ def card(ctx: Ctx, tender: Tender) -> dict:
     }
 
 
-def registry(ctx: Ctx, *, statuses: list[str], request_id: str | None, query: str,
-             page: int, page_size: int) -> dict:
-    ctx.require(NODE, "view", "Недостаточно прав на тендеры.")
-    rows = Tender.objects.select_related("request")
+def visible(ctx: Ctx):
+    """Тендеры, которые видит пользователь: свои, с ``*.all`` — все. Одна
+    выборка у реестра и «Обзора» — число обзора равно ``total`` реестра."""
+    rows = Tender.objects.all()
     if not ctx.can(NODE_ALL, "view"):
         rows = rows.filter(author_id=ctx.user_id)
+    return rows
+
+
+def _to_open_q(now) -> Q:
+    """«К вскрытию» — ровно ``may_open``: приём идёт, а срок прошёл (или не
+    задан), либо каждое живое приглашение уже ответило."""
+    live = Invitation.objects.filter(tender_id=OuterRef("pk"), revoked_at__isnull=True)
+    unanswered = live.exclude(status__in=[InvitationStatus.SUBMITTED,
+                                          InvitationStatus.DECLINED])
+    return Q(status=TenderStatus.INTAKE) & (
+        Q(deadline_at__isnull=True) | Q(deadline_at__lte=now)
+        | (Exists(live) & ~Exists(unanswered)))
+
+
+#: Очереди реестра — то, что ждёт следующего шага закупщика (ссылки «Обзора»).
+QUEUES = {
+    "to_open": None,                                                  # ``_to_open_q``
+    "award": (TenderStatus.OPENED, TenderStatus.REWORK),              # выбрать победителя
+    "delivery": (TenderStatus.HANDED_OVER, TenderStatus.DELIVERY),    # ждут приёмки
+}
+
+
+def queue_filter(queue: str) -> Q:
+    if queue not in QUEUES:
+        raise bad("queue", "неизвестная очередь")
+    if queue == "to_open":
+        return _to_open_q(timezone.now())
+    return Q(status__in=QUEUES[queue])
+
+
+def registry(ctx: Ctx, *, statuses: list[str], request_id: str | None, query: str,
+             page: int, page_size: int, queue: str | None = None) -> dict:
+    ctx.require(NODE, "view", "Недостаточно прав на тендеры.")
+    rows = visible(ctx).select_related("request")
     if statuses:
         rows = rows.filter(status__in=statuses)
+    if queue:
+        rows = rows.filter(queue_filter(queue))
     if request_id:
         key = _key(request_id)
         if key is None:

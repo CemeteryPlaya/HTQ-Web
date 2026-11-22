@@ -107,6 +107,20 @@ x-django-env: &django-env
   # должен успеть стать 503 E-SYS-01, а не 504 шлюза или обрывом воркера.
   ANTIVIRUS_TIMEOUT: ${ANTIVIRUS_TIMEOUT:-30}
 
+  # Почта стенда — в mailpit (сервис ниже), а не наружу: письма поставщикам
+  # тендерного модуля (этап 4), центра уведомлений и приглашений в
+  # конференцию видно в http://localhost:8025, там же — код OTP. ЖЁСТКО, без
+  # подстановки из .env: боевой SMTP со стенда разослал бы письма настоящим
+  # поставщикам. Без mailpit (`up --no-deps` одного сервиса) отправка падает
+  # и outbox повторяет её — звонки и формы это не ломает.
+  EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+  EMAIL_HOST: mailpit
+  EMAIL_PORT: "1025"
+  EMAIL_USE_TLS: "false"
+  EMAIL_HOST_USER: ""
+  EMAIL_HOST_PASSWORD: ""
+  TENDER_FROM_EMAIL: tender@htq.group
+
 services:
   # ─── PostgreSQL (локальная, одноразовая) ────────────────────────────────────
   # Публикуется на :55432, а НЕ на :5432 — на Windows-хостах :5432 занят
@@ -247,6 +261,25 @@ services:
   # документов получает 503 «проверка недоступна» — так задумано (fail-closed).
   # ⚠️ database.clamav.net отдаёт базы не во все страны; если freshclam в
   # логах получает 403, нужен зеркальный источник (DatabaseMirror).
+  # ─── Mailpit — SMTP-ловушка стенда (тендерный модуль, этап 4) ──────────────
+  # Принимает всю почту стенда и показывает её в веб-интерфейсе: SMTP :1025
+  # (внутри сети — mailpit:1025), интерфейс и API — http://localhost:8025
+  # (Playwright берёт код OTP из GET /api/v1/messages). Только в этом файле:
+  # прод и test-env шлют через настоящий SMTP. Письма — в памяти контейнера.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    environment:
+      MP_MAX_MESSAGES: "2000"
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
   clamav:
     image: clamav/clamav:1.4
     # Только по запросу (D-31): без профиля сервис не стартует и не держит

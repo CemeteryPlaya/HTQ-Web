@@ -55,6 +55,7 @@ import { AwardTab } from './AwardTab';
 import { ComparisonTab } from './ComparisonTab';
 import { DeliveryTab } from './DeliveryTab';
 import { ExtendDialog } from './ExtendDialog';
+import { TenderHistoryTab } from './HistoryTab';
 import { LinksDialog, type ShownLink } from './LinksDialog';
 import { PaymentSchemeField } from './PaymentSchemeField';
 import { ReviewerPicker } from './ReviewerPicker';
@@ -524,7 +525,7 @@ export function TenderCardPage() {
                   <TableHead>{t('tender.tenders.participant', 'Участник')}</TableHead>
                   <TableHead>{t('tender.tenders.email', 'E-mail')}</TableHead>
                   <TableHead>{t('tender.tenders.invitationStatus', 'Статус')}</TableHead>
-                  <TableHead>{t('tender.tenders.sentAt', 'Ссылка выпущена')}</TableHead>
+                  <TableHead>{t('tender.tenders.mailedAt', 'Письмо отправлено')}</TableHead>
                   <TableHead>{t('tender.tenders.openedAt', 'Первое открытие')}</TableHead>
                   <TableHead />
                 </TableRow>
@@ -541,7 +542,14 @@ export function TenderCardPage() {
                       </div>
                     </TableCell>
                     <TableCell>{row.email}</TableCell>
-                    <TableCell><TenderStatusBadge kind="invitation" status={row.status} /></TableCell>
+                    <TableCell>
+                      <TenderStatusBadge kind="invitation" status={row.status} />
+                      {row.status === 'delivery_error' && row.delivery_error && (
+                        <div className="mt-1 max-w-56 text-xs text-destructive" title={row.delivery_error}>
+                          {t('tender.tenders.deliveryRetry', 'Письмо повторяется; ссылку можно передать вручную.')}
+                        </div>
+                      )}
+                    </TableCell>
                     <TableCell>{formatDateTime(row.sent_at)}</TableCell>
                     <TableCell>{formatDateTime(row.first_opened_at)}</TableCell>
                     <TableCell>
@@ -655,35 +663,45 @@ export function TenderCardPage() {
         </ul>
       )}
 
-      {card.opened_at ? (
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="main">{t('tender.tenders.tabMain', 'Тендер')}</TabsTrigger>
-            <TabsTrigger value="comparison">{t('tender.tenders.tabComparison', 'Сравнение')}</TabsTrigger>
-            <TabsTrigger value="award">{t('tender.tenders.tabAward', 'Выбор')}</TabsTrigger>
-            {DELIVERY_STATUSES.includes(card.status) && (
-              <TabsTrigger value="delivery">{t('tender.tenders.tabDelivery', 'Поставка')}</TabsTrigger>
-            )}
-          </TabsList>
-          <TabsContent value="main" className="space-y-6">{mainSection}</TabsContent>
-          <TabsContent value="comparison">
-            <ComparisonTab tenderId={card.id} tenderNumber={card.number} />
-          </TabsContent>
-          <TabsContent value="award">
-            <div className="space-y-6">
-              <AwardTab tenderId={card.id} onChanged={refresh} onConflict={() => setConflict(true)} />
-              {APPROVAL_STATUSES.includes(card.status) && (
-                <SubjectProcesses subjectType={AWARD_SUBJECT} subjectId={card.id} />
-              )}
-            </div>
-          </TabsContent>
-          {DELIVERY_STATUSES.includes(card.status) && (
-            <TabsContent value="delivery">
-              <DeliveryTab tenderId={card.id} canReceive={allowed.includes('receipt')} onChanged={refresh} />
-            </TabsContent>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="main">{t('tender.tenders.tabMain', 'Тендер')}</TabsTrigger>
+          {card.opened_at && (
+            <>
+              <TabsTrigger value="comparison">{t('tender.tenders.tabComparison', 'Сравнение')}</TabsTrigger>
+              <TabsTrigger value="award">{t('tender.tenders.tabAward', 'Выбор')}</TabsTrigger>
+            </>
           )}
-        </Tabs>
-      ) : mainSection}
+          {card.opened_at && DELIVERY_STATUSES.includes(card.status) && (
+            <TabsTrigger value="delivery">{t('tender.tenders.tabDelivery', 'Поставка')}</TabsTrigger>
+          )}
+          <TabsTrigger value="history">{t('tender.tenders.tabHistory', 'История')}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="main" className="space-y-6">{mainSection}</TabsContent>
+        {card.opened_at && (
+          <>
+            <TabsContent value="comparison">
+              <ComparisonTab tenderId={card.id} tenderNumber={card.number} />
+            </TabsContent>
+            <TabsContent value="award">
+              <div className="space-y-6">
+                <AwardTab tenderId={card.id} onChanged={refresh} onConflict={() => setConflict(true)} />
+                {APPROVAL_STATUSES.includes(card.status) && (
+                  <SubjectProcesses subjectType={AWARD_SUBJECT} subjectId={card.id} />
+                )}
+              </div>
+            </TabsContent>
+          </>
+        )}
+        {card.opened_at && DELIVERY_STATUSES.includes(card.status) && (
+          <TabsContent value="delivery">
+            <DeliveryTab tenderId={card.id} canReceive={allowed.includes('receipt')} onChanged={refresh} />
+          </TabsContent>
+        )}
+        <TabsContent value="history">
+          <TenderHistoryTab tenderId={card.id} invitations={card.invitations} />
+        </TabsContent>
+      </Tabs>
 
       <AddParticipantDialog
         open={adding}

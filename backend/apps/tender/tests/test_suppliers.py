@@ -22,7 +22,8 @@ from htqweb.tenancy.db import use_company
 pytestmark = pytest.mark.django_db
 
 INVITATION_KEYS = {"id", "counterparty_id", "prospect_id", "name", "email", "status",
-                   "sent_at", "first_opened_at", "revoked_at", "max_devices",
+                   "sent_at", "delivery_error", "first_opened_at", "revoked_at",
+                   "max_devices",
                    "allowed_actions"}
 
 
@@ -224,13 +225,15 @@ def test_publish_issues_links_and_stores_only_hashes(world):
         for inv_id, token in tokens.items():
             row = Invitation.objects.get(pk=inv_id)
             assert row.token_hash == _sha(token) and len(row.token_hash) == 64
-            assert row.status == "sent" and row.sent_at is not None
+            # Ссылка выпущена, письмо — в outbox: «Отправлено» и sent_at ставит
+            # только принятое SMTP письмо (H-24, test_mail_outbox.py).
+            assert row.status == "link_issued" and row.sent_at is None
             # Сырого токена нет ни в одном столбце приглашения.
             values = Invitation.objects.filter(pk=inv_id).values().get()
             assert token not in json.dumps(values, default=str)
 
     card = _card(world)
-    assert {i["status"] for i in card["invitations"]} == {"sent"}
+    assert {i["status"] for i in card["invitations"]} == {"link_issued"}
     assert not {"token", "token_hash", "link", "links", "secret_hash"} & _keys(card)
     for token in tokens.values():
         assert token not in json.dumps(card)
@@ -252,10 +255,10 @@ def test_invitation_after_publish_gets_its_link_at_once(world):
     resp = _invite(world, {"prospect_id": prospect["id"]})
     assert resp.status_code == 201, resp.content
     body = resp.json()
-    assert body["status"] == "sent" and body["link"].startswith("/supplier/")
+    assert body["status"] == "link_issued" and body["link"].startswith("/supplier/")
     with use_company(world.slug):
         assert Invitation.objects.get(pk=body["id"]).token_hash == _sha(_token(body["link"]))
-    assert _card(world)["counters"]["sent"] == 2
+    assert {i["status"] for i in _card(world)["invitations"]} == {"link_issued"}
 
 
 def test_reissue_replaces_the_hash(world):
@@ -336,9 +339,10 @@ def test_not_author_sees_no_invitation_actions(world):
     assert _actions(world, h.FD)[inv["id"]] == []
 
 
-def test_after_deadline_only_revoke_is_left(world):
-    """Срок прошёл, статус ещё «Приём»: перевыпуск и сброс бесполезны и
-    закрыты, отзыв — как был."""
+def test_after_deadline_revoke_and_reset_are_left(world):
+    """Срок прошёл, статус ещё «Приём»: перевыпуск бесполезен и закрыт, отзыв —
+    как был, сброс устройства — остаётся: поставщик со сменённым телефоном
+    смотрит итог (M-03)."""
     from datetime import timedelta
 
     from django.utils import timezone
@@ -350,22 +354,43 @@ def test_after_deadline_only_revoke_is_left(world):
     with use_company(world.slug):
         Tender.objects.filter(pk=world.tender["id"]).update(
             deadline_at=timezone.now() - timedelta(minutes=1))
-    assert _actions(world)[inv["id"]] == ["revoke"]
-    for action in ("reissue", "reset-device"):
-        resp = h.call("post", f"{_base(world, inv)}/{action}", world.slug, h.SN, {})
-        assert (resp.status_code, resp.json()["code"]) == (409, "E-STS-01"), action
+    assert _actions(world)[inv["id"]] == ["revoke", "reset_device"]
+    resp = h.call("post", f"{_base(world, inv)}/reissue", world.slug, h.SN, {})
+    assert (resp.status_code, resp.json()["code"]) == (409, "E-STS-01")
+    assert h.call("post", f"{_base(world, inv)}/reset-device", world.slug, h.SN,
+                  {}).status_code == 200
     assert h.call("post", f"{_base(world, inv)}/revoke", world.slug, h.SN, {}).status_code == 200
 
 
-def test_declined_invitation_has_no_actions(world):
+@pytest.mark.parametrize("status", ["declined", "awarded", "not_awarded", "expired"])
+def test_closed_invitation_keeps_only_the_device_reset(world, status):
+    """Закрытое приглашение (отказ, итог, срок истёк): отзывать и перевыпускать
+    нечего, а сбросить устройство можно — по ссылке видно итог (M-03)."""
     inv = _invite(world, {"counterparty_id": str(world.alfa.id)}).json()
     _publish(world)
     with use_company(world.slug):
-        Invitation.objects.filter(pk=inv["id"]).update(status="declined")
-    assert _actions(world)[inv["id"]] == []
-    for action in ("revoke", "reissue", "reset-device"):
+        Invitation.objects.filter(pk=inv["id"]).update(status=status)
+    assert _actions(world)[inv["id"]] == ["reset_device"]
+    for action in ("revoke", "reissue"):
         resp = h.call("post", f"{_base(world, inv)}/{action}", world.slug, h.SN, {})
         assert resp.status_code == 409, (action, resp.content)
+    assert h.call("post", f"{_base(world, inv)}/reset-device", world.slug, h.SN,
+                  {}).status_code == 200
+
+
+def test_reset_after_the_award(world):
+    """Итог утверждён: закупщик сбрасывает устройство и победителю, и не
+    выбранному (ревью связности M-03: раньше — 409)."""
+    from apps.tender.models import Tender
+
+    inv = _invite(world, {"counterparty_id": str(world.alfa.id)}).json()
+    _publish(world)
+    with use_company(world.slug):
+        Tender.objects.filter(pk=world.tender["id"]).update(status="awarded")
+        Invitation.objects.filter(pk=inv["id"]).update(status="awarded")
+    assert _actions(world)[inv["id"]] == ["reset_device"]
+    assert h.call("post", f"{_base(world, inv)}/reset-device", world.slug, h.SN,
+                  {}).status_code == 200
 
 
 def test_invitation_list_and_foreign_invitation(world):
