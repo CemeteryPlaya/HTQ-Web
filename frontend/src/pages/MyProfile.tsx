@@ -10,6 +10,7 @@ import { Footer } from '../components/Footer';
 import { ProfileHeader } from '../components/profile/ProfileHeader';
 import ProfileSidebar from '../components/profile/ProfileSidebar';
 import { ConnectCorporateMailbox } from '@/components/mail/ConnectCorporateMailbox';
+import { ProfileTasksWidget } from '@/features/tasks/board/profile/ProfileTasksWidget';
 import { reportApiError } from '@/lib/apiError';
 import { CalendarWidget } from '../components/calendar/CalendarWidget';
 import { Badge } from '@/components/ui/badge';
@@ -189,6 +190,11 @@ const MyProfile = () => {
                         <>
                         {/* Main Content Area */}
                         <div className="order-3 lg:col-span-9 lg:col-start-4 lg:row-start-3 space-y-6">
+                            {/* «Мои задачи» — первым (канбан K-27): новые и
+                                ближайшие задачи личной доски. Без права на
+                                задачи или с выключенным модулем блока нет. */}
+                            <ProfileTasksWidget />
+
                             {/* Корпоративная почта — блок сам скрывается,
                                 если админ не включил самоподключение. */}
                             <ConnectCorporateMailbox />

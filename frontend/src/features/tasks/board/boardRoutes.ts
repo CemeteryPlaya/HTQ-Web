@@ -2,7 +2,9 @@
  * Адреса досок (мастер-план §7.3): `/tasks/board` — личная,
  * `/tasks/board/department/:id`, `/tasks/board/project/:id`.
  */
-import type { BoardKey } from './types';
+import type { Task } from '@/types/tasks';
+
+import type { BoardKey, BoardsList } from './types';
 
 /** Адрес страницы доски. */
 export function boardUrl(key: BoardKey): string {
@@ -46,4 +48,33 @@ export function lastBoardUrl(): string {
     if (url && BOARD_URL.test(url)) return url;
   } catch { /* приватный режим */ }
   return '/tasks/board';
+}
+
+/** Поля задачи, по которым выбирается доска. */
+export type TaskRefs = Pick<Task, 'id' | 'reporter' | 'assignee' | 'supervisor' | 'assignees' | 'department'
+  | 'project'> & Partial<Pick<Task, 'delegates' | 'watchers' | 'department_ids'>>;
+
+/** Участник — как `participant_q` сервера: автор, исполнители, руководитель,
+ * делегаты, наблюдатели. Такая задача стоит на личной доске человека. */
+export function participates(task: TaskRefs, userId: number): boolean {
+  return task.reporter === userId || task.assignee === userId || task.supervisor === userId
+    || (task.assignees ?? []).some((ref) => ref.user_id === userId)
+    || (task.delegates ?? []).some((ref) => ref.user_id === userId)
+    || (task.watchers ?? []).some((ref) => ref.user_id === userId);
+}
+
+/** «Открыть на доске» со страницы задачи (этап S6, решение F-02): участнику —
+ * личная доска, остальным — доска отдела задачи (основного или отдела-участника)
+ * из списка доступных досок, иначе доска проекта, иначе личная. */
+export function taskBoardUrl(task: TaskRefs, userId: number | null, boards: BoardsList | undefined): string {
+  const card = `?card=${task.id}`;
+  if (userId !== null && participates(task, userId)) return `/tasks/board${card}`;
+  const departments = new Set((boards?.departments ?? []).map((item) => item.id));
+  const department = [task.department, ...(task.department_ids ?? [])]
+    .find((id): id is number => typeof id === 'number' && departments.has(id));
+  if (department !== undefined) return `/tasks/board/department/${department}${card}`;
+  if (task.project !== null && (boards?.projects ?? []).some((item) => item.id === task.project)) {
+    return `/tasks/board/project/${task.project}${card}`;
+  }
+  return `/tasks/board${card}`;
 }

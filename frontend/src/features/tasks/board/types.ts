@@ -81,6 +81,17 @@ export interface BoardCard {
   fields?: CardFieldBadge[];
 }
 
+/** Блок «Мои задачи» в профиле (K-27): `GET boards/personal/summary`. */
+export interface PersonalSummary {
+  /** До 5 новых, свежие сверху. */
+  new: BoardCard[];
+  new_count: number;
+  /** До 5 из «К выполнению», «В работе», «На проверке» — по сроку. */
+  upcoming: BoardCard[];
+  columns: Array<{ status: TaskStatus; count: number }>;
+  overdue_count: number;
+}
+
 export interface BoardColumn extends ColumnSetting {
   status: TaskStatus;
   count: number;

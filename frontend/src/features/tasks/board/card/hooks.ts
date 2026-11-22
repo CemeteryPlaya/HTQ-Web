@@ -28,9 +28,9 @@ import {
 } from './api';
 import type { FeedPage } from './types';
 
-/** Списки, где видна карточка: доски и вид «Таблица» раздела — `HRTasks` и
- * `EmployeeTasks` (`/tasks/list`, этап S6a) открывают то же окно. */
-const TASK_LISTS = [['tasks', 'board'], ['hr-tasks'], ['employee-tasks']];
+/** Списки, где видна карточка: доски (и сводка профиля под их префиксом) и
+ * вид «Таблица» раздела — реестр `HRTasks` (`/tasks/list`) открывает то же окно. */
+const TASK_LISTS = [['tasks', 'board'], ['hr-tasks']];
 
 export function invalidateTaskLists(queryClient: QueryClient) {
   for (const queryKey of TASK_LISTS) void queryClient.invalidateQueries({ queryKey });

@@ -89,4 +89,14 @@ describe('BoardCard', () => {
     await userEvent.click(screen.getByText('Согласовать смету'));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
   });
+
+  it('у отдела-отправителя — пометка, куда задача отправлена', () => {
+    renderCard({ relation: 'sent', department: { id: 12, name: 'Отдел снабжения' } });
+    expect(screen.getByText('Отправлено в «Отдел снабжения»')).toBeInTheDocument();
+  });
+
+  it('у своей задачи отдела пометки «отправлено» нет', () => {
+    renderCard({ relation: 'own', department: { id: 12, name: 'Отдел снабжения' } });
+    expect(screen.queryByText(/Отправлено/)).not.toBeInTheDocument();
+  });
 });

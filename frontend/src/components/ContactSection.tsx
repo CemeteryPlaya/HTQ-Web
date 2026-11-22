@@ -44,13 +44,13 @@ export const ContactSection = () => {
                   <p className="text-primary-foreground font-medium text-sm sm:text-base truncate">{t('contact.info.location')}</p>
                 </div>
               </div>
-              <a href="mailto:info@hi-techkz.com" className="flex items-center gap-4 p-4 rounded-xl bg-primary-foreground/10 backdrop-blur hover:bg-primary-foreground/20 transition-colors">
+              <a href="mailto:info@htq.group" className="flex items-center gap-4 p-4 rounded-xl bg-primary-foreground/10 backdrop-blur hover:bg-primary-foreground/20 transition-colors">
                 <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center shrink-0">
                   <Mail className="text-secondary-foreground" size={20} />
                 </div>
                 <div className="min-w-0">
                   <p className="text-primary-foreground/60 text-xs sm:text-sm">{t('contact.info.email')}</p>
-                  <p className="text-primary-foreground font-medium text-sm sm:text-base truncate">info@hi-techkz.com</p>
+                  <p className="text-primary-foreground font-medium text-sm sm:text-base truncate">info@htq.group</p>
                 </div>
               </a>
               <a href="tel:+77271234567" className="flex items-center gap-4 p-4 rounded-xl bg-primary-foreground/10 backdrop-blur hover:bg-primary-foreground/20 transition-colors">

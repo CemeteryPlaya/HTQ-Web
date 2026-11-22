@@ -113,17 +113,27 @@ describe('CardModal', () => {
     tasksApi.updateTask.mockResolvedValue(task({ summary: 'Смета по объекту' }));
     const { queryClient } = renderModal();
     queryClient.setQueryData(['hr-tasks', {}], []);
-    queryClient.setQueryData(['employee-tasks', 'my-tasks'], []);
     await userEvent.click(await screen.findByRole('button', { name: 'Название задачи' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Название задачи' }), '!{Enter}');
     await waitFor(() => expect(queryClient.getQueryState(['hr-tasks', {}])?.isInvalidated).toBe(true));
-    expect(queryClient.getQueryState(['employee-tasks', 'my-tasks'])?.isInvalidated).toBe(true);
   });
 
   it('ведёт на полную страницу задачи', async () => {
     tasksApi.fetchTask.mockResolvedValue(task());
     renderModal();
     expect(await screen.findByRole('link', { name: 'Открыть страницей' })).toHaveAttribute('href', '/tasks/5');
+    // Без права на перенос кнопки «Отправить в отдел» нет.
+    expect(screen.queryByRole('button', { name: 'Отправить в отдел' })).not.toBeInTheDocument();
+  });
+
+  it('«Отправить в отдел» — прямо в окне, при can.transfer (этап S6)', async () => {
+    tasksApi.fetchTask.mockResolvedValue(task({
+      can: { full_edit: true, soft_edit: true, comment: true, request_access: [], decide_access: false,
+        transfer: true },
+    }));
+    renderModal();
+    await userEvent.click(await screen.findByRole('button', { name: 'Отправить в отдел' }));
+    expect(await screen.findByRole('dialog', { name: 'Отправить в отдел' })).toBeInTheDocument();
   });
 
   it('Esc в поле названия отменяет правку, а окно остаётся', async () => {

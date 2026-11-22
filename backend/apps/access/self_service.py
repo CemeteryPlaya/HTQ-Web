@@ -129,7 +129,7 @@ TRANSLATED_APPS: frozenset[str] = frozenset({"access", "users", "hr", "tasks", "
                                              "media_files", "conference", "messenger", "mail",
                                              "cms", "approvals", "files",
                                              "project", "refdata", "notifications", "bpp",
-                                             "tender"})
+                                             "tender", "payroll"})
 
 #: Закрытый список причин, по которым ручке не положен гейт модуля (см.
 #: докстринг модуля). Любое значение вне списка сторож считает
@@ -147,10 +147,11 @@ TRANSLATED_APPS: frozenset[str] = frozenset({"access", "users", "hr", "tasks", "
 REASONS: frozenset[str] = frozenset({"self", "open", "scoped"})
 
 #: аппка -> {имя ручки: причина из REASONS} (см. докстринг модуля). Ключи —
-#: все шестнадцать аппок TRANSLATED_APPS ("access", "users", "hr", "tasks",
+#: все аппки TRANSLATED_APPS ("access", "users", "hr", "tasks",
 #: "companies", "media_files", "conference", "messenger", "mail", "cms",
-#: "approvals", "files" и аппки модуля БЗО "project", "refdata",
-#: "notifications", "bpp") — всегда присутствуют (даже с пустым словарём), чтобы сторож
+#: "approvals", "files", аппки модуля БЗО "project", "refdata",
+#: "notifications", "bpp", а также "tender" и "payroll") — всегда присутствуют
+#: (даже с пустым словарём), чтобы сторож
 #: проверял их единообразно. Имя ручки — голое, без модуля: сторож собирает
 #: ручки со всех модулей аппки, не только из views.py.
 SELF_SERVICE: dict[str, dict[str, str]] = {
@@ -278,27 +279,12 @@ SELF_SERVICE: dict[str, dict[str, str]] = {
         #
         # ── Задача 6: остальные экраны hr — case 3 брифа, буквально ──
         #
-        # /vacancies/*, /applications/* (recruiting) — ВСЕ 13 ручек стоят
-        # голым ``auth="jwt"``, ``recruiting_service`` не содержит ни одной
-        # проверки прав (комментарий над секцией в ``apps/hr/views.py``:
-        # "любой залогиненный пользователь может создавать/менять/удалять
-        # чужие вакансии/отклики" — странность исходника, не баг порта).
-        # Первый же ``module="hr"`` был бы сужением. Исключение — DELETE
-        # (``_close_vacancy``, ``_delete_application``): сознательное
-        # исключение №3 блока I (рулинг O финальной волны) поставило их под
-        # ``module="hr", level="admin"`` — в реестре их больше нет.
-        "_list_vacancies": "open",
-        "_create_vacancy": "open",
-        "_get_vacancy": "open",
-        "_update_vacancy": "open",
-        "vacancy_applications": "open",
-        "_list_applications": "open",
-        "_create_application": "open",
-        "applications_archive": "open",
-        "_get_application": "open",
-        "_update_application": "open",
-        "change_application_status": "open",
-        # /time-tracking/* — та же странность исходника, тот же комментарий:
+        # /vacancies/*, /applications/* (рекрутинг) здесь больше не стоят:
+        # с рекрутингом от задачи (22.11) все ручки под ``module="hr"`` и
+        # узлом ``hr.recruitment`` (access/0034) — анкеты кандидатов с
+        # телефонами до этого видел любой вошедший.
+        #
+        # /time-tracking/* — та же странность исходника, что была у подбора:
         # ВСЕ 8 ручек, включая POST/PUT/DELETE, используют только обычный
         # ``auth="jwt"``, ни одна не проверяет HR-права. DELETE
         # (``_delete_time_entry``) — под ``hr:admin`` (исключение №3, рулинг O).
@@ -641,4 +627,7 @@ SELF_SERVICE: dict[str, dict[str, str]] = {
     # сторож пропускает auth=None, а запись без найденной ручки он считает
     # устаревшей (unknown_exempt).
     "tender": {},
+    # «Начисления» (docs/plans/2026-11-20-hr-docs-accounting-plan.md, этап B):
+    # под гейтом с рождения, самообслуживания нет.
+    "payroll": {},
 }

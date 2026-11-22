@@ -308,6 +308,21 @@ describe('FilesPanel', () => {
     expect(within(item).queryByRole('button', { name: /Новая версия/ })).not.toBeInTheDocument();
   });
 
+  it('единственный тип выбран сразу — файл уходит без выбора типа', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    files.list.mockResolvedValue(folder({
+      types: [type('hr_resume', 'Резюме')], documents: [], quotas: [],
+    }));
+    files.upload.mockResolvedValue({});
+    render();
+    const attach = await screen.findByRole('button', { name: /Приложить файл/ });
+    expect(attach).toBeEnabled();
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['%PDF-1.4'], 'Резюме.pdf', { type: 'application/pdf' }));
+    await waitFor(() => expect(files.upload).toHaveBeenCalledTimes(1));
+    expect(files.upload.mock.calls[0]).toEqual(expect.arrayContaining(['hr_resume']));
+  });
+
   it('файл не того формата отсекается до запроса', async () => {
     const user = userEvent.setup({ applyAccept: false });
     files.list.mockResolvedValue(folder());

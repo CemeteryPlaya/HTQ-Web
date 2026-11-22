@@ -34,6 +34,7 @@ PREFIX_TO_SERVICE = {
     "/api/bpp/v1/accountable": "bpp_accountable",
     "/api/bpp/": "bpp",
     "/api/tender/": "tender",
+    "/api/payroll/": "payroll",
     "/ws/messenger/": "messenger",
     "/ws/sfu/": "conference",
 }

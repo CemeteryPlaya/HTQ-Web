@@ -170,6 +170,11 @@ class TaskTypeResponse(BaseModel):
     is_system: bool
     created_at: datetime
     updated_at: datetime
+    # Тип с хозяином (``services/type_handlers.py``): ``creatable`` — можно ли
+    # поставить из окна «Создать задачу», ``hint`` — подсказка окна.
+    managed: bool = False
+    creatable: bool = True
+    hint: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -865,6 +870,11 @@ class TaskCreate(OrderedDates):
     # колонки на этой доске.
     board: "BoardRef | None" = None
 
+    # Блок типа с хозяином (``services/type_handlers.py``): у «Подбор
+    # сотрудника» — должность, отдел, сколько человек, дата выхода. Проверяет
+    # его хозяин типа (кадры), задачи передают как есть.
+    extension: dict | None = None
+
     @field_validator("summary")
     @classmethod
     def summary_not_blank(cls, v: str) -> str:
@@ -1533,6 +1543,9 @@ class TaskDetailResponse(BaseModel):
     pending_access_requests: int = 0
     # Домашние доски: поля со значениями и шаблоны чек-листов (K-35, S3).
     home_boards: list[HomeBoardOut] = []
+    # Блок хозяина типа (``services/type_handlers.py``): ``{"type": slug, …}`` —
+    # у заявки на подбор вакансия и кандидаты, у собеседования — кандидат.
+    extension: dict | None = None
 
     model_config = {"from_attributes": True}
 

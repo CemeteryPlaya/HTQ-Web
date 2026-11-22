@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GripVertical, KeyRound, Lock, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { accessApi } from '@/api/access';
 import api from '@/api/client';
+import { POSITION_CATEGORIES, type PositionCategory } from '@/api/personnelFile';
 import { companiesApi } from '@/api/companies';
 import { PositionRolesDialog } from '@/components/access/PositionRolesDialog';
 import HRLayout from '@/components/hr/HRLayout';
@@ -57,8 +58,18 @@ interface Position {
    * с чьими данными работает должность — роли распространяются на поддерево.
    */
   serves_subsidiaries?: boolean;
+  /** Личное дело: категории, которые должность добавляет делу каждого на ней. */
+  personnel_file_categories?: PositionCategory[];
   permissions?: PositionPermissions | null;
 }
+
+const POSITION_CATEGORY_FALLBACK: Record<PositionCategory, string> = {
+  mol: 'Материально ответственное лицо',
+  secret: 'Доступ к коммерческой тайне',
+  minors: 'Работа с несовершеннолетними',
+  medical: 'Обязательный предварительный медосмотр',
+  dispensary: 'Справки из диспансеров',
+};
 
 interface Department {
   id: number;
@@ -197,6 +208,7 @@ const HRPositions = () => {
     is_manager: boolean;
     external_hierarchy: 'inherit' | 'none';
     serves_subsidiaries: boolean;
+    personnel_file_categories: PositionCategory[];
   }>({
     title: '',
     department_id: '',
@@ -207,6 +219,7 @@ const HRPositions = () => {
     is_manager: false,
     external_hierarchy: 'inherit',
     serves_subsidiaries: false,
+    personnel_file_categories: [],
   });
   // Сообщение о том, что серверу не удалось подобрать свободный вес в уровне
   // (диапазон порога занят целиком) — вес тогда вводится вручную.
@@ -281,6 +294,8 @@ const HRPositions = () => {
         is_manager: form.is_manager,
         external_hierarchy: form.external_hierarchy,
         serves_subsidiaries: form.serves_subsidiaries,
+        // Весь список: [] снимает все категории (бэкенд: None — не трогать).
+        personnel_file_categories: form.personnel_file_categories,
       };
       // level — не поле модели, а выбор веса: бэкенд проверит, что вес попал
       // в диапазон порога (422 иначе), и выведет level из веса как обычно.
@@ -310,6 +325,7 @@ const HRPositions = () => {
         is_manager: false,
         external_hierarchy: 'inherit',
         serves_subsidiaries: false,
+        personnel_file_categories: [],
       });
     },
     onError: (err) => {
@@ -408,6 +424,7 @@ const HRPositions = () => {
       is_manager: false,
       external_hierarchy: 'inherit',
       serves_subsidiaries: false,
+      personnel_file_categories: [],
     });
     setDialogOpen(true);
     if (firstLevel) void suggestWeightForLevel(firstLevel.level_number);
@@ -427,8 +444,18 @@ const HRPositions = () => {
       is_manager: pos.is_manager ?? false,
       external_hierarchy: pos.external_hierarchy ?? 'inherit',
       serves_subsidiaries: pos.serves_subsidiaries ?? false,
+      personnel_file_categories: pos.personnel_file_categories ?? [],
     });
     setDialogOpen(true);
+  };
+
+  const togglePersonnelFileCategory = (code: PositionCategory) => {
+    setForm((prev) => ({
+      ...prev,
+      personnel_file_categories: prev.personnel_file_categories.includes(code)
+        ? prev.personnel_file_categories.filter((c) => c !== code)
+        : [...prev.personnel_file_categories, code],
+    }));
   };
 
   const togglePermission = (key: string) => {
@@ -835,6 +862,41 @@ const HRPositions = () => {
                             </div>
                           </div>
                         )}
+                      </div>
+                    </div>
+
+                    {/* Личное дело: категории, которые должность сама добавляет
+                        делу каждого, кто на ней работает (personnel_file/profile.py). */}
+                    <div
+                      role="group"
+                      aria-labelledby="position-personnel-file-categories"
+                      className="grid gap-2 rounded-lg border bg-muted/30 p-3"
+                    >
+                      <div id="position-personnel-file-categories" className="text-sm font-semibold">
+                        {t('hr.positions.personnelFileCategories', 'Личное дело: документы по должности')}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {t(
+                          'hr.positions.personnelFileCategoriesHint',
+                          'Отмеченное подбирается в личное дело всем, кто работает на этой должности. '
+                          + 'Отмечайте только то, что требует закон для должности (п. 6 ст. 32 ТК РК).',
+                        )}
+                      </p>
+                      <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                        {POSITION_CATEGORIES.map((code) => (
+                          <label
+                            key={code}
+                            className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={form.personnel_file_categories.includes(code)}
+                              onChange={() => togglePersonnelFileCategory(code)}
+                              className="h-4 w-4"
+                            />
+                            <span>{t(`hr.personnelFile.categoryTitles.${code}`, POSITION_CATEGORY_FALLBACK[code])}</span>
+                          </label>
+                        ))}
                       </div>
                     </div>
 

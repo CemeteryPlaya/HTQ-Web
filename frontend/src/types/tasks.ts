@@ -644,6 +644,11 @@ export interface TaskTypeRef {
   is_system: boolean;
   created_at: string;
   updated_at: string;
+  /** Тип с хозяином (рекрутинг): `creatable === false` — ставит только система. */
+  managed?: boolean;
+  creatable?: boolean;
+  /** Подсказка окна создания от хозяина типа («уйдёт в отдел …»). */
+  hint?: string | null;
 }
 
 /* ---------- Tasks ---------- */
@@ -900,10 +905,16 @@ export interface Task {
   pending_access_requests?: number;
   /** Домашние доски: поля со значениями и шаблоны чек-листов (K-35, S3). */
   home_boards?: TaskHomeBoard[];
+  /** Блок хозяина типа задачи (рекрутинг, 22.11): заявка на подбор,
+   *  собеседование, выход сотрудника — `features/hr/recruitment/card`. */
+  extension?: TaskExtension | null;
 
   created_at: string;
   updated_at: string;
 }
+
+/** Блок окна карточки от аппки-хозяина типа задачи (`type_handlers` на сервере). */
+export type TaskExtension = { type: string } & Record<string, unknown>;
 
 /** Тип своего поля доски (K-35, канбан S3); после создания не меняется. */
 export type BoardFieldType = 'text' | 'number' | 'date' | 'checkbox' | 'list';
@@ -1004,9 +1015,6 @@ export interface TaskDepartmentLink {
   /** `member` — отдел-участник; `origin` — отправитель: видит ход, прав не имеет. */
   kind: 'member' | 'origin';
 }
-
-/** Вкладка списка задач, которую отбирает сервер (`?scope=`). */
-export type TaskListScope = 'mine' | 'department';
 
 export interface TaskTransferBody {
   department_id: number;

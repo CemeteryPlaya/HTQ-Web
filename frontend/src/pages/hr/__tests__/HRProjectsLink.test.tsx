@@ -165,6 +165,8 @@ describe('HRProjects — гость доски по ссылке «Проект�
     expect(screen.queryByRole('button', { name: /Добавить проект/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /План и факт/ })).not.toBeInTheDocument();
     expect(fetchDepartments).not.toHaveBeenCalled();
+    // Канбан-доска проекта — тем же, кто видит проект здесь (этап S6, F-04).
+    expect(screen.getByRole('link', { name: /Открыть доску/ })).toHaveAttribute('href', '/tasks/board/project/42');
   });
 
   it('с кадровыми правами владелец доски правит её, как раньше', async () => {

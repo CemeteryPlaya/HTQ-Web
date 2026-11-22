@@ -21,7 +21,12 @@ from apps.hr.rbac import NodeAccess
 _SECTIONS: dict[str, tuple[tuple[str, ...], str, str]] = {
     "financial": (("salary", "bonus", "bank_account"),
                   "hr.card.financial.view", "hr.card.financial.edit"),
-    "personal": (("passport_data", "inn", "birth_date", "birth_place", "citizenship"),
+    # Хвост — анкета личной карточки Т-2 (личное дело, этап 2, миграция 0040):
+    # то же право, что паспорт и ИИН.
+    "personal": (("passport_data", "inn", "birth_date", "birth_place", "citizenship",
+                  "gender", "marital_status", "registration_address", "residence_address",
+                  "id_doc_kind", "id_doc_number", "id_doc_issued_by", "id_doc_issued_at",
+                  "id_doc_valid_to", "citizenship_kind"),
                  "hr.card.personal.view", "hr.card.personal.edit"),
 }
 _MONEY = {"salary", "bonus"}

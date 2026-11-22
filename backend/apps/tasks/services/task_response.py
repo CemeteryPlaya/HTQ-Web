@@ -340,4 +340,9 @@ def build_detail(task: Task, *, scope) -> schemas.TaskDetailResponse:
         {"department_id": link.department_id, "name": ctx.dept(link.department_id),
          "kind": link.kind}
         for link in task.department_links.all()]
+    # Блок хозяина типа (заявка на подбор, собеседование, выход сотрудника):
+    # что показать этому человеку, решает хозяин по токену.
+    from . import type_handlers
+
+    payload["extension"] = type_handlers.card(task, getattr(scope, "token", None))
     return schemas.TaskDetailResponse.model_validate(payload)

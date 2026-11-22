@@ -144,7 +144,7 @@ describe('ProjectCardPage', () => {
     renderCard();
 
     const link = await screen.findByRole('link', { name: 'ЖК «Орда» — монтаж' });
-    expect(link).toHaveAttribute('href', '/manage/projects?board=42');
+    expect(link).toHaveAttribute('href', '/tasks/board/project/42');
 
     get.mockReset();
     mockServer([7, 8], []);

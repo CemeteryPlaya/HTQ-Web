@@ -45,6 +45,16 @@ const companyWideWrite: Visible = (p) =>
 export const HR_NAV_VISIBLE: Record<string, Visible> = {
   // ── Персонал
   '/hr/employees': anyHrAccess,
+  // Реестр личных дел — узел `hr.personnel_file` (`access/0030`), тот же,
+  // что проверяет бэкенд (`views.personnel_files_registry`): кадровый доступ к
+  // сотрудникам дела не открывает.
+  '/hr/personnel-files': (p) => p.can('hr.personnel_file', 'view'),
+  // Что внести в ЕСУТД — те же права, что у личных дел.
+  '/hr/esutd': (p) => p.can('hr.personnel_file', 'view'),
+  // Кадровые документы — пункт виден, если открыта хоть одна вкладка:
+  // приказы, премии и взыскания, отпуска и командировки (access/0032).
+  '/hr/orders': (p) => p.can('hr.orders', 'view') || p.can('hr.incentives', 'view')
+    || p.can('hr.absences', 'view'),
   // Экран `HRAccounts` — платформенное администрирование учёток: он зовёт
   // `GET users/v1/admin/users/` (`api/accounts.ts::fetchPlatformAccounts`),
   // а та ручка стоит под `admin=True` + `module="users", level="admin"`
@@ -59,7 +69,9 @@ export const HR_NAV_VISIBLE: Record<string, Visible> = {
   // ровно то, что у `ProfileSidebar` уже называется `admin`.
   '/hr/accounts': (p) => p.atLeast('users', 'admin'),
   '/hr/identity-requests': (p) => p.can('hr.identity_requests', 'view'),
-  '/hr/recruitment': hrWrite,
+  // Рекрутинг — узел `hr.recruitment` (access/0034), тот же, что проверяет
+  // бэкенд на каждой ручке подбора.
+  '/hr/recruitment': (p) => p.can('hr.recruitment', 'view'),
   // Архив — уволенные по всей компании; область «свой отдел» его не видит.
   '/hr/archive': companyWideWrite,
 

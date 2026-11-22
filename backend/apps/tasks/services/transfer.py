@@ -26,6 +26,7 @@ from . import hydration
 from . import task_notify
 from . import task_scope
 from . import task_service
+from . import type_handlers
 from .automation import events as automation
 from .automation.context import Event
 
@@ -115,6 +116,7 @@ def transfer(task_id: int, target_department_id: int, request, *,
         task_service._log(task, actor, "assignee_id", old_assignee, None)
     if old_status != Status.TODO:
         task_service._log(task, actor, "status", old_status, Status.TODO)
+    type_handlers.status_changed(task, old_status, actor)
     # Места на досках прежних отделов больше не действуют; на доске цели —
     # в конец «К выполнению» (мастер-план §5.5, шаг 7).
     board_service.forget_department_ranks(task.id)

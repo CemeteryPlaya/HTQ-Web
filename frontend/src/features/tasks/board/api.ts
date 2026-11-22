@@ -8,7 +8,7 @@ import type { BoardFieldDef, BoardFieldType, TaskHomeBoard, TaskStatus } from '@
 
 import type {
   Board, BoardCard, BoardColor, BoardFilters, BoardKey, BoardSettingsPayload, BoardsList,
-  ColumnsSettings, SharedBoardKey,
+  ColumnsSettings, PersonalSummary, SharedBoardKey,
 } from './types';
 
 const path = (suffix: string) => apiPath('tasks', suffix);
@@ -71,6 +71,9 @@ export const boardsApi = {
     await api.patch(path(`tasks/${taskId}/`), { summary });
   },
 
+  /** Блок «Мои задачи» в профиле (K-27). */
+  personalSummary: async (): Promise<PersonalSummary> =>
+    (await api.get<PersonalSummary>(path('boards/personal/summary'))).data,
   seen: async (taskId: number): Promise<void> => {
     await api.post(path(`tasks/${taskId}/seen`));
   },
@@ -145,6 +148,9 @@ export const boardKeys = {
       filterParams(filters)] as const,
   boardPrefix: (key: BoardKey) =>
     ['tasks', 'board', key.kind, key.kind === 'personal' ? null : key.id] as const,
+  /** Под префиксом личной доски: отметка «просмотрено» и правки карточки
+   * перечитывают и сводку профиля. */
+  personalSummary: () => ['tasks', 'board', 'personal', 'summary'] as const,
   settings: (key: BoardKey) =>
     ['tasks', 'board-settings', key.kind, key.kind === 'personal' ? null : key.id] as const,
   fields: (key: SharedBoardKey) => ['tasks', 'board-fields', key.kind, key.id] as const,

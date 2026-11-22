@@ -125,6 +125,8 @@ describe('BoardsPage', () => {
     expect(within(screen.getByTestId('board-column-todo')).getByText('Добавить карточку')).toBeInTheDocument();
     expect(within(screen.getByTestId('board-column-in_progress')).queryByText('Добавить карточку'))
       .not.toBeInTheDocument();
+    // Вид «Таблица» — реестр администратора задач (этап S6, F-01).
+    expect(screen.queryByRole('navigation', { name: 'Вид раздела «Задачи»' })).not.toBeInTheDocument();
   });
 
   it('администратор задач добавляет карточки в любой видимой колонке', async () => {
@@ -133,6 +135,7 @@ describe('BoardsPage', () => {
     renderAt('/tasks/board');
     await screen.findByText('Ожидающие исполнения');
     expect(screen.getAllByText('Добавить карточку')).toHaveLength(5);
+    expect(screen.getByRole('navigation', { name: 'Вид раздела «Задачи»' })).toBeInTheDocument();
   });
 
   it('доска отдела берётся по id из адреса, новая карточка встаёт в отдел доски', async () => {

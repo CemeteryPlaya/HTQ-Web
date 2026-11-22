@@ -18,6 +18,18 @@ export function useBoardsList() {
   return useQuery({ queryKey: boardKeys.list(), queryFn: boardsApi.list, staleTime: 60_000 });
 }
 
+/** Сводка блока «Мои задачи» в профиле (K-27): перечитывается при фокусе
+ * окна — новые задачи появляются без перезагрузки страницы. */
+export function usePersonalSummary(enabled: boolean) {
+  return useQuery({
+    queryKey: boardKeys.personalSummary(),
+    queryFn: boardsApi.personalSummary,
+    enabled,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+  });
+}
+
 export function useBoard(key: BoardKey, filters: BoardFilters) {
   return useQuery({
     queryKey: boardKeys.board(key, filters),

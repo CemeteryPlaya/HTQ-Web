@@ -87,7 +87,6 @@ export const TransferDialog: React.FC<Props> = ({ task, open, onOpenChange, onTr
       queryClient.invalidateQueries({ queryKey: ['hr-task', task.id] });
       queryClient.invalidateQueries({ queryKey: ['employee-task', task.id] });
       queryClient.invalidateQueries({ queryKey: ['hr-tasks'] });
-      queryClient.invalidateQueries({ queryKey: ['employee-tasks'] });
       toast.success(t('tasks.transfer.success', 'Задача отправлена в отдел'));
       onTransferred?.(updated);
       close(false);

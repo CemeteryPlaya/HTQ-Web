@@ -145,6 +145,7 @@ def serialize_employee(emp: Employee) -> dict:
         "status": emp.status,
         "avatar_url": emp.avatar_url,
         "bio": emp.bio,
+        "personnel_number": emp.personnel_number,
         "department": {"id": emp.department.id, "name": emp.department.name,
                        "path": emp.department.path} if emp.department_id else None,
         "position": _position_short(emp.position) if emp.position_id else None,

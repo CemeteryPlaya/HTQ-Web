@@ -7,10 +7,20 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time
+from decimal import Decimal
 from enum import Enum
-from typing import Literal
+from typing import Annotated, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, RootModel, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    RootModel,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 
 from htqweb.date_rules import OrderedDates
 
@@ -78,6 +88,21 @@ class PositionPermissions(BaseModel):
     permissions: list[str] = Field(default_factory=list)
 
 
+#: Категории личного дела, которые задаются у должности — ровно
+#: ``personnel_file.catalog.POSITION_CATEGORIES`` (сверяет
+#: ``test_personnel_file_profile.py``).
+PositionCategoryLiteral = Literal["mol", "secret", "minors", "medical", "dispensary"]
+
+
+def _ordered_position_categories(value: list[str] | None) -> list[str] | None:
+    """Без повторов и в порядке каталога: список — множество, а не очередь."""
+    if value is None:
+        return None
+    from apps.hr.personnel_file.catalog import POSITION_CATEGORIES
+    wanted = set(value)
+    return [code for code in POSITION_CATEGORIES if code in wanted]
+
+
 class PositionCreate(BaseModel):
     title: str = Field(..., max_length=255)
     department_id: int
@@ -96,6 +121,14 @@ class PositionCreate(BaseModel):
     # в диапазон этого уровня — иначе 422.
     level: int | None = Field(default=None, ge=1)
     permissions: PositionPermissions | None = None
+    # Личное дело: категории, которые должность добавляет делу каждого, кто на
+    # ней работает (personnel_file/profile.py).
+    personnel_file_categories: list[PositionCategoryLiteral] = Field(default_factory=list)
+
+    @field_validator("personnel_file_categories")
+    @classmethod
+    def _order_categories(cls, value):
+        return _ordered_position_categories(value)
 
 
 class PositionUpdate(BaseModel):
@@ -114,6 +147,13 @@ class PositionUpdate(BaseModel):
     serves_subsidiaries: bool | None = None
     level: int | None = Field(default=None, ge=1)  # см. PositionCreate.level
     permissions: PositionPermissions | None = None
+    # ``None`` — не трогать (exclude_none), ``[]`` — снять все категории.
+    personnel_file_categories: list[PositionCategoryLiteral] | None = None
+
+    @field_validator("personnel_file_categories")
+    @classmethod
+    def _order_categories(cls, value):
+        return _ordered_position_categories(value)
 
 
 class PositionWeightUpdate(BaseModel):
@@ -245,11 +285,18 @@ class EmployeeCreate(BaseModel):
     avatar_url: str | None = Field(default=None, max_length=500)
     bio: str | None = None
     user_id: int | None = None
+    # Табельный номер (личное дело, этап 3): пустой — не задан.
+    personnel_number: str | None = Field(default=None, max_length=32)
 
     @field_validator("first_name", "last_name", "middle_name", mode="before")
     @classmethod
     def _strip_names(cls, v):
         return _strip_name(v)
+
+    @field_validator("personnel_number", mode="before")
+    @classmethod
+    def _strip_personnel_number(cls, v):
+        return (v.strip() or None) if isinstance(v, str) else v
 
 
 class EmployeeUpdate(BaseModel):
@@ -267,11 +314,18 @@ class EmployeeUpdate(BaseModel):
     avatar_url: str | None = None
     bio: str | None = None
     termination_date: date | None = None
+    # Табельный номер: ``None`` — не трогать (exclude_none), ``""`` — снять.
+    personnel_number: str | None = Field(default=None, max_length=32)
 
     @field_validator("first_name", "last_name", "middle_name", mode="before")
     @classmethod
     def _strip_names(cls, v):
         return _strip_name(v)
+
+    @field_validator("personnel_number", mode="before")
+    @classmethod
+    def _strip_personnel_number(cls, v):
+        return v.strip() if isinstance(v, str) else v
 
 
 class EmployeeTransfer(BaseModel):
@@ -485,82 +539,129 @@ class DepartmentManagerSet(BaseModel):
     employee_id: int | None = None
 
 
-# ── recruiting — порт services/hr/app/schemas/{vacancy,application}.py ──────
+# ── рекрутинг от задачи (22.11, apps/hr/recruitment) ───────────────────────
+#
+# Вакансия рождается из задачи «Подбор сотрудника» (блок заявки проверяет
+# ``recruitment/task_bridge.RecruitmentTaskIn``), поэтому схемы создания
+# вакансии нет. Старые схемы FastAPI-порта сняты вместе с его ручками: фронт
+# под них не работал (422 на «Открыть вакансию»).
 
 VacancyStatusLiteral = Literal["open", "closed", "on_hold"]
 ApplicationStatusLiteral = Literal["new", "reviewed", "interview", "offer", "rejected", "hired"]
+ApplicationSourceLiteral = Literal["", "hh", "referral", "site", "social", "agency", "other"]
+
+_EMAIL = TypeAdapter(EmailStr)
 
 
-class VacancyCreate(BaseModel):
-    title: str = Field(..., max_length=255)
-    department_id: int
-    position_id: int
-    description: str = ""
-    requirements: str = ""
-    status: VacancyStatusLiteral = "open"
-    assigned_recruiter_id: int | None = None
-
-
-class VacancyUpdate(BaseModel):
-    """Порт VacancyUpdate — все поля опциональны, exclude_none PATCH-семантика
-    (как и Department/PositionUpdate)."""
-
-    title: str | None = Field(default=None, max_length=255)
-    department_id: int | None = None
-    position_id: int | None = None
-    description: str | None = None
-    requirements: str | None = None
-    status: VacancyStatusLiteral | None = None
-    assigned_recruiter_id: int | None = None
-    closed_at: date | None = None
+def _optional_email(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    if value:
+        _EMAIL.validate_python(value)
+    return value
 
 
 class VacancyListQuery(BaseModel):
-    """Порт Query(status, department_id, page, limit) роутера ``GET /vacancies/``.
-
-    ``status`` — свободная строка в исходнике (без pattern на фильтре, в
-    отличие от VacancyCreate/Update.status) — фильтр по несуществующему
-    статусу просто не найдёт совпадений, не 422.
-    """
-
-    status: str | None = None
+    status: Literal["active", "open", "on_hold", "closed", "all"] = "active"
     department_id: int | None = None
-    page: int = Field(default=1, ge=1)
-    limit: int = Field(default=20, ge=1, le=200)
+    q: str | None = Field(default=None, max_length=100)
 
 
-class ApplicationCreate(BaseModel):
-    vacancy_id: int
-    candidate_name: str = Field(..., max_length=255)
-    candidate_email: EmailStr
-    candidate_phone: str | None = Field(default=None, max_length=20)
-    resume_url: str | None = Field(default=None, max_length=500)
-    cover_letter: str | None = None
-    notes: str | None = None
+class VacancyPatch(BaseModel):
+    """Правка вакансии рекрутером; присланное — меняется (``exclude_unset``)."""
 
-
-class ApplicationUpdate(BaseModel):
-    """Порт ApplicationUpdate — все поля опциональны, exclude_none PATCH-семантика."""
-
-    candidate_name: str | None = Field(default=None, max_length=255)
-    candidate_email: EmailStr | None = None
-    candidate_phone: str | None = None
-    resume_url: str | None = None
-    cover_letter: str | None = None
-    notes: str | None = None
-    status: ApplicationStatusLiteral | None = None
-
-
-class ApplicationStatusChange(BaseModel):
-    status: ApplicationStatusLiteral
-    notes: str | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    position_id: int | None = None
+    department_id: int | None = None
+    headcount: int | None = Field(default=None, ge=1, le=100)
+    desired_start: date | None = None
+    requirements: str | None = Field(default=None, max_length=5000)
+    description: str | None = Field(default=None, max_length=5000)
 
 
 class ApplicationListQuery(BaseModel):
-    """Порт Query(page, limit) роутера ``GET /applications/`` — без фильтров."""
+    vacancy_id: int | None = None
+    #: этап кандидата или ``active`` — все, кроме отклонённых и принятых.
+    status: Literal["active", "new", "reviewed", "interview", "offer", "rejected",
+                    "hired"] | None = None
+    q: str | None = Field(default=None, max_length=100)
 
-    page: int = Field(default=1, ge=1)
-    limit: int = Field(default=20, ge=1, le=200)
+
+class ApplicationIn(BaseModel):
+    """Анкета кандидата, которую заводит рекрутер (решение 22.11)."""
+
+    vacancy_id: int
+    last_name: str = Field(..., min_length=1, max_length=100)
+    first_name: str = Field(..., min_length=1, max_length=100)
+    middle_name: str = Field(default="", max_length=100)
+    phone: str = Field(default="", max_length=20)
+    email: str = Field(default="", max_length=255)
+    source: ApplicationSourceLiteral = ""
+    cover_letter: str = Field(default="", max_length=10000)
+    notes: str = Field(default="", max_length=10000)
+    #: Кандидат дал согласие на обработку персональных данных.
+    pd_consent: bool = False
+
+    @field_validator("last_name", "first_name", mode="before")
+    @classmethod
+    def _strip_names(cls, v):
+        return _strip_name(v)
+
+    @field_validator("middle_name", mode="before")
+    @classmethod
+    def _strip_middle(cls, v):
+        return _strip_name(v) or ""
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v):
+        return _optional_email(v)
+
+
+class ApplicationPatch(BaseModel):
+    last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    middle_name: str | None = Field(default=None, max_length=100)
+    phone: str | None = Field(default=None, max_length=20)
+    email: str | None = Field(default=None, max_length=255)
+    source: ApplicationSourceLiteral | None = None
+    cover_letter: str | None = Field(default=None, max_length=10000)
+    notes: str | None = Field(default=None, max_length=10000)
+
+    @field_validator("last_name", "first_name", "middle_name", mode="before")
+    @classmethod
+    def _strip_names(cls, v):
+        return _strip_name(v)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v):
+        return _optional_email(v)
+
+
+class ApplicationStageIn(BaseModel):
+    """Смена этапа: у «Собеседования» — время и кто проводит, у «Принят» —
+    дата выхода, у «Отказа» — причина (``recruitment/pipeline.py``)."""
+
+    status: ApplicationStatusLiteral
+    comment: str = Field(default="", max_length=2000)
+    interview_at: datetime | None = None
+    interview_place: str = Field(default="", max_length=255)
+    interviewer_id: int | None = None
+    start_date: date | None = None
+    rejection_reason: str = Field(default="", max_length=2000)
+
+
+class ApplicationEmployeeIn(BaseModel):
+    employee_id: int
+
+
+class RecruitmentSettingsIn(BaseModel):
+    """PUT частичный: меняются присланные ключи, ``null`` — очистить."""
+
+    department_id: int | None = None
+    onboarding_user_id: int | None = None
 
 
 # ── time-tracking — порт services/hr/app/schemas/time_tracking.py ───────────
@@ -934,12 +1035,51 @@ class CardFinancial(BaseModel):
     bank_account: str | None = None
 
 
+GenderLiteral = Literal["male", "female"]
+MaritalStatusLiteral = Literal["single", "married", "divorced", "widowed"]
+IdDocKindLiteral = Literal["id_card", "passport", "residence_permit", "stateless", "kandas",
+                           "foreign_passport", "refugee"]
+CitizenshipKindLiteral = Literal["kz", "foreign", "stateless", "kandas"]
+
+
 class CardPersonal(BaseModel):
     passport_data: str | None = None
     inn: str | None = None
     birth_date: date | None = None
-    birth_place: str | None = None
-    citizenship: str | None = None
+    birth_place: str | None = Field(default=None, max_length=255)
+    citizenship: str | None = Field(default=None, max_length=100)
+    # Анкета Т-2 (личное дело, этап 2). Документ, удостоверяющий личность, —
+    # реквизитами: бумажную копию хранить нельзя (п. 10 ст. 7 Закона о ПД).
+    gender: GenderLiteral | None = None
+    marital_status: MaritalStatusLiteral | None = None
+    registration_address: str | None = Field(default=None, max_length=1000)
+    residence_address: str | None = Field(default=None, max_length=1000)
+    id_doc_kind: IdDocKindLiteral | None = None
+    id_doc_number: str | None = Field(default=None, max_length=32)
+    id_doc_issued_by: str | None = Field(default=None, max_length=255)
+    id_doc_issued_at: date | None = None
+    id_doc_valid_to: date | None = None
+    # Вид гражданства — по нему личное дело подбирает документы иностранца
+    # (personnel_file/profile.py); страна — текстом в ``citizenship``.
+    citizenship_kind: CitizenshipKindLiteral | None = None
+
+    @model_validator(mode="after")
+    def _id_doc_dates_are_ordered(self):
+        if (self.id_doc_issued_at and self.id_doc_valid_to
+                and self.id_doc_issued_at > self.id_doc_valid_to):
+            raise ValueError("Срок действия документа раньше даты его выдачи")
+        return self
+
+    @field_validator("birth_date")
+    @classmethod
+    def _birth_date_not_in_future(cls, value: date | None) -> date | None:
+        # По дате рождения личное дело подбирает документы (младше 18 —
+        # согласие родителя), поэтому опечатку в год вперёд не пропускаем.
+        from django.utils import timezone
+
+        if value and value > timezone.localdate():
+            raise ValueError("Дата рождения не может быть в будущем")
+        return value
 
 
 class EmployeeCardT2Patch(BaseModel):
@@ -972,6 +1112,22 @@ class EducationItem(BaseModel):
     field: str = ""
     year_from: int | None = None
     year_to: int | None = None
+    # Личное дело, этап 2 (раздел «Образование» Т-2): уровень (высшее, ТиПО,
+    # среднее…), квалификация по документу и сам документ (диплом, серия, №).
+    kind: str = ""
+    qualification: str = ""
+    document: str = ""
+
+
+class TrainingItem(OrderedDates):
+    """Повышение квалификации, переподготовка, обучение за счёт работодателя
+    (раздел Т-2; копии сертификатов — пункт ``pf_training`` личного дела)."""
+
+    course: str = ""
+    organization: str = ""
+    date_from: date | None = None
+    date_to: date | None = None
+    document: str = ""
 
 
 class ExperienceItem(BaseModel):
@@ -995,11 +1151,460 @@ class EmployeeGroupsIn(BaseModel):
     Переименовано в ``EmployeeGroupsIn`` (не ``EmployeeGroups``) только чтобы
     не тенить уже существующую ``apps.hr.models.EmployeeGroups`` (JSONB-
     модель под-модуля docs) — тело схемы идентично исходнику 1:1.
+
+    ``trainings`` с этапа C учёта (22.11) анкета не пишет: обучение ведётся
+    моделью ``Training`` (``employees/<id>/trainings``). Поле осталось, чтобы
+    закэшированный старый экран, приславший непустой список, получил 409 с
+    объяснением, а не молча потерял введённое.
     """
 
     education: list[EducationItem] = []
     experience: list[ExperienceItem] = []
     relatives: list[RelativeItem] = []
+    trainings: list[TrainingItem] = []
+
+
+class TrainingIn(OrderedDates):
+    """``POST employees/<id>/trainings``: деньги (``cost``, ``payer``,
+    ``company_share``, ``payment``, ``bpp_invoice_number``) — только держателю
+    права «Зарплата и премия»."""
+
+    course: str = Field(min_length=1, max_length=255)
+    organization: str = Field("", max_length=255)
+    date_from: date | None = None
+    date_to: date | None = None
+    document: str = Field("", max_length=255)
+    note: str = Field("", max_length=2000)
+    cost: Decimal | None = Field(None, ge=0, max_digits=14, decimal_places=2)
+    payer: Literal["company", "employee", "shared"] | None = None
+    company_share: Decimal | None = Field(None, ge=0, le=100, max_digits=5, decimal_places=2)
+    payment: Literal["none", "invoice", "accountable", "reimbursement"] | None = None
+    bpp_invoice_number: str | None = Field(None, max_length=32)
+    agreement_number: str = Field("", max_length=64)
+    agreement_date: date | None = None
+    workoff_from: date | None = None
+    workoff_to: date | None = None
+    refund_rule: Literal["pro_rata", "none"] | None = None
+
+
+class TrainingPatch(OrderedDates):
+    """``PATCH employees/<id>/trainings/<tid>``: частичная правка (``null`` у
+    даты или суммы — очистить)."""
+
+    course: str | None = Field(None, min_length=1, max_length=255)
+    organization: str | None = Field(None, max_length=255)
+    date_from: date | None = None
+    date_to: date | None = None
+    document: str | None = Field(None, max_length=255)
+    note: str | None = Field(None, max_length=2000)
+    cost: Decimal | None = Field(None, ge=0, max_digits=14, decimal_places=2)
+    payer: Literal["company", "employee", "shared"] | None = None
+    company_share: Decimal | None = Field(None, ge=0, le=100, max_digits=5, decimal_places=2)
+    payment: Literal["none", "invoice", "accountable", "reimbursement"] | None = None
+    bpp_invoice_number: str | None = Field(None, max_length=32)
+    agreement_number: str | None = Field(None, max_length=64)
+    agreement_date: date | None = None
+    workoff_from: date | None = None
+    workoff_to: date | None = None
+    refund_rule: Literal["pro_rata", "none"] | None = None
+
+
+class TrainingPayrollIn(BaseModel):
+    """``POST employees/<id>/trainings/<tid>/payroll``: возмещение работнику или
+    удержание при увольнении — за месяц ``ГГГГ-ММ``."""
+
+    purpose: Literal["reimbursement", "refund"]
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+# ── Личное дело (apps/hr/personnel_file) ────────────────────────────────────
+# PATCH-семантика: сервис берёт ``model_dump(exclude_unset=True)``, поэтому
+# явный ``null`` очищает поле (номер дела), а отсутствующий ключ его не трогает.
+
+class PersonnelFilePatch(BaseModel):
+    number: str | None = Field(default=None, max_length=64)
+    opened_at: date | None = None
+    categories: list[str] | None = None
+    #: ``{код пункта-отметки: дата | null}``; ``null`` снимает отметку.
+    marks: dict[str, date | None] | None = None
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class PersonnelFileEntryPatch(BaseModel):
+    #: Заголовок документа в описи; пусто — название пункта перечня.
+    title: str | None = Field(default=None, max_length=500)
+    doc_date: date | None = None
+    doc_number: str | None = Field(default=None, max_length=128)
+    sheets: int | None = Field(default=None, ge=1, le=10000)
+    #: Изъят перед сдачей в архив (только документы временного хранения);
+    #: ``null`` — вернуть в дело.
+    extracted_at: date | None = None
+
+
+class PersonnelFileSettingsIn(BaseModel):
+    """``PUT personnel-file/settings``. ``None`` у поля — не трогать его."""
+
+    optional_items: list[str] | None = None
+    #: Индекс дел «Личные дела» по номенклатуре дел компании (обложка, опись).
+    nomenclature_index: str | None = Field(default=None, max_length=32)
+    #: Подразделение, которое ведёт личные дела (обложка).
+    keeper_unit: str | None = Field(default=None, max_length=255)
+
+
+class PersonnelFileActionIn(BaseModel):
+    """Тело действий с делом (закрыть, передать в архив, изъять временные
+    документы): дата действия, по умолчанию — дата увольнения для закрытия и
+    сегодня для остальных."""
+
+    on: date | None = None
+
+
+class MilitaryRecordIn(BaseModel):
+    """Тело ``PUT /employees/{id}/military`` — раздел целиком (PUT, не PATCH:
+    форма шлёт все поля, пустая строка — «не заполнено»)."""
+
+    status: Literal["liable", "conscript", "not_liable"] = "not_liable"
+    reserve_category: str = Field(default="", max_length=16)
+    rank: str = Field(default="", max_length=64)
+    composition: str = Field(default="", max_length=64)
+    specialty_code: str = Field(default="", max_length=32)
+    fitness: str = Field(default="", max_length=32)
+    commissariat: str = Field(default="", max_length=255)
+    special_registration: str = Field(default="", max_length=255)
+    document: str = Field(default="", max_length=255)
+    removed_at: date | None = None
+    removal_reason: str = Field(default="", max_length=255)
+
+
+# ── Трудовой договор и ЕСУТД (личное дело, этап 3) ──────────────────────────
+#
+# Коды — ``apps.hr.models.ContractKind/EmploymentType/WorkMode/AmendmentKind``.
+# Остальные правила (срочному — дата окончания, бессрочному — нет, отметка
+# ЕСУТД не в будущем…) проверяет сервис ``personnel_file/contracts.py`` на
+# слитой строке: в PATCH видна только половина пары.
+
+ContractKindLiteral = Literal["indefinite", "fixed_term", "specific_work", "replacement",
+                              "seasonal"]
+EmploymentTypeLiteral = Literal["main", "internal_part_time", "external_part_time"]
+WorkModeLiteral = Literal["on_site", "remote", "combined"]
+AmendmentKindLiteral = Literal["change", "extension", "reinstatement"]
+
+
+class EmploymentContractIn(OrderedDates):
+    number: str = Field(default="", max_length=64)
+    signed_at: date
+    start_date: date
+    kind: ContractKindLiteral = "indefinite"
+    end_date: date | None = None
+    # Испытательный срок — до 3 месяцев, у руководителей до 6 (ст. 36 ТК РК).
+    probation_months: int | None = Field(default=None, ge=0, le=6)
+    employment_type: EmploymentTypeLiteral = "main"
+    work_mode: WorkModeLiteral = "on_site"
+    esutd_registered_at: date | None = None
+
+
+class EmploymentContractPatch(OrderedDates):
+    """PATCH договора: присланный ключ — менять (``null`` — очистить)."""
+
+    number: str | None = Field(default=None, max_length=64)
+    signed_at: date | None = None
+    start_date: date | None = None
+    kind: ContractKindLiteral | None = None
+    end_date: date | None = None
+    probation_months: int | None = Field(default=None, ge=0, le=6)
+    employment_type: EmploymentTypeLiteral | None = None
+    work_mode: WorkModeLiteral | None = None
+    esutd_registered_at: date | None = None
+    terminated_at: date | None = None
+    termination_basis: str | None = Field(default=None, max_length=255)
+    esutd_termination_registered_at: date | None = None
+
+    @model_validator(mode="after")
+    def _required_stay_set(self):
+        # Дату подписания и начала работы очистить нельзя — у договора они есть всегда.
+        for name in ("signed_at", "start_date", "kind", "employment_type", "work_mode"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"Поле {name} нельзя очистить")
+        return self
+
+
+class ContractAmendmentIn(BaseModel):
+    number: str = Field(default="", max_length=64)
+    signed_at: date
+    effective_date: date | None = None
+    kind: AmendmentKindLiteral = "change"
+    subject: str = Field(default="", max_length=2000)
+    new_end_date: date | None = None
+    esutd_registered_at: date | None = None
+
+
+class ContractAmendmentPatch(BaseModel):
+    number: str | None = Field(default=None, max_length=64)
+    signed_at: date | None = None
+    effective_date: date | None = None
+    kind: AmendmentKindLiteral | None = None
+    subject: str | None = Field(default=None, max_length=2000)
+    new_end_date: date | None = None
+    esutd_registered_at: date | None = None
+
+    @model_validator(mode="after")
+    def _required_stay_set(self):
+        for name in ("signed_at", "kind"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"Поле {name} нельзя очистить")
+        return self
+
+
+# ── Кадровые документы (личное дело, этап 4) ────────────────────────────────
+#
+# Разбор тела — в общих вьюхах ``hr_docs_*`` по типу документа
+# (``services/hr_documents_service.py``); PATCH — частичный: присланный ключ
+# менять, ``null`` у обязательного поля — 422 (``KEEP``).
+
+PersonnelOrderKindLiteral = Literal["hire", "dismiss", "transfer"]
+BonusKindLiteral = Literal["kpi", "one_time", "annual"]
+ReprimandSeverityLiteral = Literal["remark", "reprimand", "severe"]
+AwardKindLiteral = Literal["gratitude", "certificate", "gift", "state_award", "honorary_title",
+                           "academic_degree"]
+LeaveKindLiteral = Literal["annual", "unpaid", "sick", "study", "parental"]
+Money = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
+
+
+class _PatchKeep(BaseModel):
+    """PATCH: обязательные поля документа очистить (``null``) нельзя."""
+
+    KEEP: ClassVar[tuple[str, ...]] = ()
+
+    @model_validator(mode="after")
+    def _keep_required(self):
+        for name in self.KEEP:
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"Поле {name} нельзя очистить")
+        return self
+
+
+class PersonnelOrderIn(BaseModel):
+    kind: PersonnelOrderKindLiteral = "hire"
+    employee_id: int | None = None
+    candidate_name: str = Field(default="", max_length=255)
+    position_id: int
+    department_id: int
+    target_company_slug: str | None = Field(default=None, max_length=63)
+    effective_date: date
+    salary: Money | None = Field(default=None, ge=0)
+    basis: str = Field(default="", max_length=255)
+    comment: str = Field(default="", max_length=5000)
+
+
+class PersonnelOrderPatch(_PatchKeep):
+    KEEP = ("kind", "position_id", "department_id", "effective_date")
+
+    kind: PersonnelOrderKindLiteral | None = None
+    employee_id: int | None = None
+    candidate_name: str | None = Field(default=None, max_length=255)
+    position_id: int | None = None
+    department_id: int | None = None
+    target_company_slug: str | None = Field(default=None, max_length=63)
+    effective_date: date | None = None
+    salary: Money | None = Field(default=None, ge=0)
+    basis: str | None = Field(default=None, max_length=255)
+    comment: str | None = Field(default=None, max_length=5000)
+
+
+class BonusIn(BaseModel):
+    employee_id: int
+    kind: BonusKindLiteral = "one_time"
+    amount: Money = Field(gt=0)
+    period: str = Field(default="", max_length=32)
+    basis: str = Field(default="", max_length=255)
+    comment: str = Field(default="", max_length=5000)
+
+
+class BonusPatch(_PatchKeep):
+    KEEP = ("employee_id", "kind", "amount")
+
+    employee_id: int | None = None
+    kind: BonusKindLiteral | None = None
+    amount: Money | None = Field(default=None, gt=0)
+    period: str | None = Field(default=None, max_length=32)
+    basis: str | None = Field(default=None, max_length=255)
+    comment: str | None = Field(default=None, max_length=5000)
+
+
+class ReprimandIn(BaseModel):
+    employee_id: int
+    severity: ReprimandSeverityLiteral = "remark"
+    event_date: date
+    reason: str = Field(min_length=1, max_length=5000)
+    basis: str = Field(default="", max_length=255)
+
+
+class ReprimandPatch(_PatchKeep):
+    KEEP = ("employee_id", "severity", "event_date", "reason")
+
+    employee_id: int | None = None
+    severity: ReprimandSeverityLiteral | None = None
+    event_date: date | None = None
+    reason: str | None = Field(default=None, max_length=5000)
+    basis: str | None = Field(default=None, max_length=255)
+
+
+class AwardIn(BaseModel):
+    employee_id: int
+    kind: AwardKindLiteral = "gratitude"
+    title: str = Field(default="", max_length=255)
+    awarded_at: date
+    basis: str = Field(default="", max_length=255)
+    note: str = Field(default="", max_length=5000)
+
+
+class AwardPatch(_PatchKeep):
+    KEEP = ("employee_id", "kind", "awarded_at")
+
+    employee_id: int | None = None
+    kind: AwardKindLiteral | None = None
+    title: str | None = Field(default=None, max_length=255)
+    awarded_at: date | None = None
+    basis: str | None = Field(default=None, max_length=255)
+    note: str | None = Field(default=None, max_length=5000)
+
+
+class LeaveRequestIn(OrderedDates):
+    employee_id: int
+    kind: LeaveKindLiteral = "annual"
+    date_from: date
+    date_to: date
+    basis: str = Field(default="", max_length=255)
+    comment: str = Field(default="", max_length=5000)
+
+
+class LeaveRequestPatch(OrderedDates, _PatchKeep):
+    KEEP = ("employee_id", "kind", "date_from", "date_to")
+
+    employee_id: int | None = None
+    kind: LeaveKindLiteral | None = None
+    date_from: date | None = None
+    date_to: date | None = None
+    basis: str | None = Field(default=None, max_length=255)
+    comment: str | None = Field(default=None, max_length=5000)
+
+
+class BusinessTripIn(OrderedDates):
+    employee_id: int
+    destination: str = Field(min_length=1, max_length=255)
+    country: str = Field(default="", pattern=r"^[A-Za-z]{0,2}$")
+    purpose: str = Field(default="", max_length=255)
+    date_from: date
+    date_to: date
+    estimated_cost: Money = Field(default=Decimal("0"), ge=0)
+    basis: str = Field(default="", max_length=255)
+
+
+class BusinessTripPatch(OrderedDates, _PatchKeep):
+    KEEP = ("employee_id", "destination", "date_from", "date_to")
+
+    employee_id: int | None = None
+    destination: str | None = Field(default=None, max_length=255)
+    country: str | None = Field(default=None, pattern=r"^[A-Za-z]{0,2}$")
+    purpose: str | None = Field(default=None, max_length=255)
+    date_from: date | None = None
+    date_to: date | None = None
+    estimated_cost: Money | None = Field(default=None, ge=0)
+    basis: str | None = Field(default=None, max_length=255)
+
+
+class VacationScheduleIn(BaseModel):
+    year: int = Field(ge=2000, le=2100)
+    basis: str = Field(default="", max_length=255)
+    comment: str = Field(default="", max_length=5000)
+
+
+class VacationSchedulePatch(_PatchKeep):
+    KEEP = ("year",)
+
+    year: int | None = Field(default=None, ge=2000, le=2100)
+    basis: str | None = Field(default=None, max_length=255)
+    comment: str | None = Field(default=None, max_length=5000)
+
+
+class VacationScheduleLineIn(OrderedDates):
+    employee_id: int
+    date_from: date
+    date_to: date
+
+
+class VacationScheduleLinePatch(OrderedDates, _PatchKeep):
+    KEEP = ("employee_id", "date_from", "date_to")
+
+    employee_id: int | None = None
+    date_from: date | None = None
+    date_to: date | None = None
+
+
+# ── учёт кадровых документов: отбор, регистрация, журналы (запрос ФД) ───────
+
+RegistrationJournalLiteral = Literal["personnel", "leave", "trip", "incentive", "discipline"]
+
+
+class HrDocListQuery(OrderedDates):
+    """Отбор реестра ``GET <doc>`` и выгрузки ``<doc>/export.xlsx``.
+    ``date_from``/``date_to`` — по главной дате типа; ``state=draft`` —
+    черновик и «на доработке», как вкладка экрана."""
+
+    employee_id: int | None = Field(None, ge=1)
+    department_id: int | None = Field(None, ge=1)
+    date_from: date | None = None
+    date_to: date | None = None
+    kind: str | None = Field(None, max_length=32)
+    state: Literal["draft", "pending", "approved", "rejected", "rework"] | None = None
+    registered: Literal["yes", "no"] | None = None
+    q: str | None = Field(None, max_length=200)
+    #: Бухгалтерия («Начисления»): не передан, ждёт начисления, начислено.
+    payroll: Literal["none", "handed", "accrued"] | None = None
+
+
+class HrDocPayrollIn(BaseModel):
+    """``POST <doc>/<id>/payroll``: месяц начисления ``ГГГГ-ММ``."""
+
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+class HrDocRegisterIn(BaseModel):
+    """``POST <doc>/<id>/register``: дата и номер вручную — только руководителю
+    кадровой службы (прошлая дата, перенос бумажного журнала)."""
+
+    reg_date: date | None = None
+    seq: int | None = Field(None, ge=1, le=999_999)
+
+
+class HrDocAnnulIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class JournalStartIn(BaseModel):
+    """Последний номер, выданный на бумаге в этом году до запуска системы."""
+
+    year: int = Field(ge=2000, le=2100)
+    number: int = Field(ge=0, le=999_999)
+
+
+class JournalSettingIn(BaseModel):
+    #: Пусто — вернуть индекс по умолчанию.
+    index: str | None = Field(None, max_length=8, pattern=r"^[0-9A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі/.\-]*$")
+    title: str | None = Field(None, max_length=255)
+    start: JournalStartIn | None = None
+
+
+class HrDocsSettingsIn(BaseModel):
+    journals: dict[RegistrationJournalLiteral, JournalSettingIn] = {}
+    #: Бухгалтерия принимает только зарегистрированные документы; ``None`` —
+    #: не трогать.
+    payroll_requires_registration: bool | None = None
+
+
+class RegistrationJournalQuery(BaseModel):
+    journal: RegistrationJournalLiteral
+    year: int | None = Field(None, ge=2000, le=2100)
 
 
 # ═══════════════════════════════════════════════════════════════════════════

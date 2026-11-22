@@ -28,7 +28,7 @@ from pydantic import ValidationError
 
 from htqweb import date_rules
 from htqweb.authn.rbac import require_admin
-from htqweb.http import api_view, json_error
+from htqweb.http import api_view, json_error, validation_detail
 from htqweb.tenancy.context import current_company_or_none
 
 from apps.companies import interface as companies
@@ -38,7 +38,16 @@ from apps.users import interface as users_interface
 
 from . import rbac
 from . import schemas
-from .models import IdentityChangeRequest
+from .file_owners import NODE as PERSONNEL_FILE_NODE
+from .file_owners import PASSPORT_NODE
+from .models import Employee, IdentityChangeRequest
+from .personnel_file import archive as pf_archive
+from .personnel_file import contracts as contracts_svc
+from .personnel_file import esutd as esutd_svc
+from .personnel_file import exports as pf_exports
+from .personnel_file import military as military_svc
+from .personnel_file import service as pf_svc
+from .personnel_file import t2_export
 from .services import identity_request_service as identity_request_svc
 from .permissions import (
     CALENDAR_MANAGE,
@@ -71,16 +80,24 @@ from .services import employee_groups_service as groups_svc
 from .services import employee_prefill_service as prefill_svc
 from .services import employee_service as emp_svc
 from .services import holding_service as holding_svc
+from .services import hr_docs_export as hr_docs_xlsx
+from .services import hr_documents_service as hr_docs_svc
+from .services import registration_service as reg_svc
 from .services import org_service
 from .services import personnel_history_service as ph_svc
 from .services import pmo_service as pmo_svc
 from .services import position_service as pos_svc
-from .services import recruitment_service as rec_svc
 from .services import share_link_service as share_link_svc
 from .services import staffing_service as staffing_svc
 from .services import acting_service as acting_svc
 from .services import substitution_service as sub_svc
 from .services import time_service as time_svc
+from .services import training_service as training_svc
+from .recruitment import access as rec_access
+from .recruitment import candidates as rec_candidates
+from .recruitment import pipeline as rec_pipeline
+from .recruitment import settings as rec_settings
+from .recruitment import vacancies as rec_vacancies
 
 
 def _wants_cascade(request) -> bool:
@@ -1090,6 +1107,8 @@ def _create_employee(request, data: schemas.EmployeeCreateRequest):
         return json_error("Position not found", 422)
     except emp_svc.EmailAlreadyInUse:
         return json_error("Email already in use", 409)
+    except emp_svc.PersonnelNumberTaken as exc:
+        return json_error(exc.detail, 409)
     # ``user_id`` в теле запроса раньше писался в модель как есть: несуществующая
     # учётка проходила молча, занятая другим сотрудником всплывала как
     # IntegrityError (500). Теперь сервис проверяет её заранее — здесь только
@@ -1169,6 +1188,8 @@ def _update_employee(request, id: int, data: schemas.EmployeeUpdateRequest):
         return json_error("Position not found", 422)
     except emp_svc.EmailAlreadyInUse:
         return json_error("Email already in use", 409)
+    except emp_svc.PersonnelNumberTaken as exc:
+        return json_error(exc.detail, 409)
     except PermissionError as exc:
         return json_error(str(exc), 403)
     except ValueError as exc:
@@ -1621,81 +1642,89 @@ def org_deletion_strategy(request):
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  /vacancies/* + /applications/* — порт services/hr/app/api/v1/{vacancies,
-#  applications}.py (13 эндпойнтов: vacancies 6 + applications 7)
+#  Рекрутинг от задачи (22.11) — /recruitment/settings, /vacancies/*,
+#  /applications/*. Логика — apps/hr/recruitment, здесь тонкие диспетчеры.
 # ═══════════════════════════════════════════════════════════════════════════
 #
-# Авторизация — БУКВАЛЬНО как в исходнике: recruiting-роутеры (в отличие от
-# positions/org) используют ТОЛЬКО ``get_current_user`` — ни один эндпойнт,
-# включая POST/PUT/DELETE, не зовёт ``require_hr_write``. Это странность
-# исходника (см. докстринг apps/hr/services/recruitment_service.py), не баг
-# порта: ВСЕ 13 эндпойнтов ниже — ``api_view(auth="jwt")`` без ``admin=True``.
+# Заявка на подбор — задача «Подбор сотрудника» (apps.tasks): вакансия
+# рождается из неё, поэтому POST /vacancies/ — 405 с подсказкой. Все ручки —
+# под гейтом модуля ``hr`` с явным уровнем, внутри — узел ``hr.recruitment``
+# (access/0034) и область отдела. До 22.11 эти ручки были открыты любому
+# вошедшему (реестр самообслуживания, ``open``): анкеты кандидатов с
+# телефонами видел любой сотрудник.
 
 
-# ── /vacancies/ — коллекция ─────────────────────────────────────────────────
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _get_recruitment_settings(request):
+    rec_access.from_request(request).require("view")
+    return rec_settings.out()
 
-@api_view(methods=("GET",), auth="jwt")
+
+@api_view(methods=("PUT",), auth="jwt", module="hr", level="write",
+          body=schemas.RecruitmentSettingsIn)
+def _put_recruitment_settings(request, data: schemas.RecruitmentSettingsIn):
+    rec_access.from_request(request).require("delete")
+    return rec_settings.update(**{key: getattr(data, key) for key in data.model_fields_set})
+
+
+def recruitment_settings(request):
+    if request.method == "GET":
+        return _get_recruitment_settings(request)
+    if request.method == "PUT":
+        return _put_recruitment_settings(request)
+    return json_error("Method Not Allowed", 405)
+
+
+# ── /vacancies/ ─────────────────────────────────────────────────────────────
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
 def _list_vacancies(request):
     try:
         query = schemas.VacancyListQuery.model_validate(dict(request.GET.items()))
     except ValidationError as exc:
         return _query_error(exc)
-    items, total = rec_svc.list_vacancies(
-        status=query.status, department_id=query.department_id, page=query.page, limit=query.limit,
-    )
-    return rec_svc.paginate(
-        [rec_svc.serialize_vacancy(v) for v in items], total=total, page=query.page, limit=query.limit,
-    )
-
-
-@api_view(methods=("POST",), auth="jwt", body=schemas.VacancyCreate, status=201)
-def _create_vacancy(request, data: schemas.VacancyCreate):
-    return rec_svc.serialize_vacancy(rec_svc.create_vacancy(data))
+    return rec_vacancies.list_out(rec_access.from_request(request), status=query.status,
+                                  department_id=query.department_id, q=query.q)
 
 
 def vacancies_collection(request):
     if request.method == "GET":
         return _list_vacancies(request)
     if request.method == "POST":
-        return _create_vacancy(request)
+        return json_error("Вакансия открывается задачей «Подбор сотрудника»: руководитель "
+                          "ставит её в окне «Создать задачу»", 405)
     return json_error("Method Not Allowed", 405)
 
 
-# ── /vacancies/{id}/ — детальный ресурс ─────────────────────────────────────
+def _vacancy_detail_out(ctx, vacancy) -> dict:
+    out = rec_vacancies.detail_out(ctx, vacancy)
+    out["applications"] = rec_candidates.for_vacancy(ctx, vacancy)
+    return out
 
-@api_view(methods=("GET",), auth="jwt")
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
 def _get_vacancy(request, id: int):
-    try:
-        return rec_svc.serialize_vacancy(rec_svc.get_vacancy(id))
-    except rec_svc.VacancyNotFound:
-        return json_error("Vacancy not found", 404)
+    ctx = rec_access.from_request(request)
+    ctx.require("view")
+    return _vacancy_detail_out(ctx, rec_vacancies.get_visible(ctx, id))
 
 
-@api_view(methods=("PUT", "PATCH"), auth="jwt", body=schemas.VacancyUpdate)
-def _update_vacancy(request, id: int, data: schemas.VacancyUpdate):
-    # PUT — задокументированный контракт исходника; PATCH регистрируем тоже
-    # (аддитивно), как и в departments/positions/employees.
-    try:
-        return rec_svc.serialize_vacancy(rec_svc.update_vacancy(id, data))
-    except rec_svc.VacancyNotFound:
-        return json_error("Vacancy not found", 404)
+@api_view(methods=("PUT", "PATCH"), auth="jwt", module="hr", level="write",
+          body=schemas.VacancyPatch)
+def _update_vacancy(request, id: int, data: schemas.VacancyPatch):
+    ctx = rec_access.from_request(request)
+    vacancy = rec_vacancies.update(ctx, id, data.model_dump(exclude_unset=True),
+                                   request.token.user_id)
+    return _vacancy_detail_out(ctx, rec_vacancies.get_visible(ctx, vacancy.id))
 
 
-# Сознательное исключение №3 блока I (рулинг O финальной волны): до блока
-# ручка была голым auth="jwt" — разрушающая операция, открытая любому
-# вошедшему. Основание то же, что у удаления отделов (задача 5, рулинг I-2):
-# единственный путь из UI — кнопка на экране под hr:read, видимая только
-# кадровику с правом писать по всей компании (seeded — hr-senior/hr-lead,
-# агрегат модуля admin), поэтому гейт сужает лишь тех, кого UI сюда не
-# пускал. Создание/правка того же ресурса остаются open.
 @api_view(methods=("DELETE",), auth="jwt", module="hr", level="admin")
-def _close_vacancy(request, id: int):
-    # DELETE в исходнике — НЕ физическое удаление: close_vacancy помечает
-    # status="closed" + closed_at=today и оставляет строку (контракт, не баг).
-    try:
-        rec_svc.close_vacancy(id)
-    except rec_svc.VacancyNotFound:
-        return json_error("Vacancy not found", 404)
+def _cancel_vacancy(request, id: int):
+    # DELETE и до 22.11 не удалял строку, а закрывал вакансию; теперь это
+    # «Отменить» — заявка-задача уходит в «Отменена». Уровень ``admin`` —
+    # сознательное исключение №3 блока I (рулинг O), как было.
+    rec_vacancies.set_state(rec_access.from_request(request), id, "cancel",
+                            request.token.user_id)
     return HttpResponse(status=204)
 
 
@@ -1705,43 +1734,47 @@ def vacancy_detail(request, id: int):
     if request.method in ("PUT", "PATCH"):
         return _update_vacancy(request, id=id)
     if request.method == "DELETE":
-        return _close_vacancy(request, id=id)
+        return _cancel_vacancy(request, id=id)
     return json_error("Method Not Allowed", 405)
 
 
-# ── /vacancies/{id}/applications ────────────────────────────────────────────
+@api_view(methods=("POST",), auth="jwt", module="hr", level="write")
+def vacancy_action(request, id: int, action: str):
+    """``hold|resume|cancel|close|reopen`` — состояние вакансии и колонка
+    задачи заявки; ``claim`` — «Взять в работу»: рекрутер — исполнитель."""
+    ctx = rec_access.from_request(request)
+    if action == "claim":
+        rec_vacancies.claim(ctx, id, request.token.user_id)
+    else:
+        rec_vacancies.set_state(ctx, id, action, request.token.user_id)
+    return _vacancy_detail_out(ctx, rec_vacancies.get_visible(ctx, id))
 
-@api_view(methods=("GET",), auth="jwt")
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
 def vacancy_applications(request, id: int):
-    try:
-        apps = rec_svc.get_vacancy_applications(id)
-    except rec_svc.VacancyNotFound:
-        return json_error("Vacancy not found", 404)
-    return [rec_svc.serialize_application(a) for a in apps]
+    ctx = rec_access.from_request(request)
+    ctx.require("view")
+    return rec_candidates.for_vacancy(ctx, rec_vacancies.get_visible(ctx, id))
 
 
-# ── /applications/ — коллекция ──────────────────────────────────────────────
+# ── /applications/ ──────────────────────────────────────────────────────────
 
-@api_view(methods=("GET",), auth="jwt")
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
 def _list_applications(request):
     try:
         query = schemas.ApplicationListQuery.model_validate(dict(request.GET.items()))
     except ValidationError as exc:
         return _query_error(exc)
-    items, total = rec_svc.list_applications(page=query.page, limit=query.limit)
-    return rec_svc.paginate(
-        [rec_svc.serialize_application(a) for a in items], total=total, page=query.page, limit=query.limit,
-    )
+    return rec_candidates.list_out(rec_access.from_request(request), vacancy_id=query.vacancy_id,
+                                   status=query.status, q=query.q)
 
 
-@api_view(methods=("POST",), auth="jwt", body=schemas.ApplicationCreate, status=201)
-def _create_application(request, data: schemas.ApplicationCreate):
-    try:
-        return rec_svc.serialize_application(rec_svc.create_application(data))
-    except rec_svc.VacancyNotFound:
-        # create_application проверяет существование вакансии ДО создания
-        # отклика — 404 "Vacancy not found", а НЕ 422 (буквальный порт).
-        return json_error("Vacancy not found", 404)
+@api_view(methods=("POST",), auth="jwt", module="hr", level="write",
+          body=schemas.ApplicationIn, status=201)
+def _create_application(request, data: schemas.ApplicationIn):
+    ctx = rec_access.from_request(request)
+    application = rec_candidates.create(ctx, data, request.token.user_id)
+    return rec_candidates.detail_out(ctx, rec_candidates.get_visible(ctx, application.id))
 
 
 def applications_collection(request):
@@ -1754,42 +1787,33 @@ def applications_collection(request):
 
 # ── /applications/archive/ (литеральный роут — ДО /{id}/) ──────────────────
 
-@api_view(methods=("GET",), auth="jwt")
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
 def applications_archive(request):
-    return rec_svc.archive()
+    return rec_candidates.archive(rec_access.from_request(request))
 
 
-# ── /applications/{id}/ — детальный ресурс ──────────────────────────────────
+# ── /applications/{id}/ ─────────────────────────────────────────────────────
 
-@api_view(methods=("GET",), auth="jwt")
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
 def _get_application(request, id: int):
-    try:
-        return rec_svc.serialize_application(rec_svc.get_application(id))
-    except rec_svc.ApplicationNotFound:
-        return json_error("Application not found", 404)
+    ctx = rec_access.from_request(request)
+    ctx.require("view")
+    return rec_candidates.detail_out(ctx, rec_candidates.get_visible(ctx, id))
 
 
-@api_view(methods=("PUT", "PATCH"), auth="jwt", body=schemas.ApplicationUpdate)
-def _update_application(request, id: int, data: schemas.ApplicationUpdate):
-    try:
-        return rec_svc.serialize_application(rec_svc.update_application(id, data))
-    except rec_svc.ApplicationNotFound:
-        return json_error("Application not found", 404)
+@api_view(methods=("PUT", "PATCH"), auth="jwt", module="hr", level="write",
+          body=schemas.ApplicationPatch)
+def _update_application(request, id: int, data: schemas.ApplicationPatch):
+    ctx = rec_access.from_request(request)
+    rec_candidates.update(ctx, id, data.model_dump(exclude_unset=True), request.token.user_id)
+    return rec_candidates.detail_out(ctx, rec_candidates.get_visible(ctx, id))
 
 
-# Сознательное исключение №3 блока I (рулинг O финальной волны): до блока
-# ручка была голым auth="jwt" — разрушающая операция, открытая любому
-# вошедшему. Основание то же, что у удаления отделов (задача 5, рулинг I-2):
-# единственный путь из UI — кнопка на экране под hr:read, видимая только
-# кадровику с правом писать по всей компании (seeded — hr-senior/hr-lead,
-# агрегат модуля admin), поэтому гейт сужает лишь тех, кого UI сюда не
-# пускал. Создание/правка того же ресурса остаются open.
 @api_view(methods=("DELETE",), auth="jwt", module="hr", level="admin")
 def _delete_application(request, id: int):
-    try:
-        rec_svc.delete_application(id)
-    except rec_svc.ApplicationNotFound:
-        return json_error("Application not found", 404)
+    # Удаление анкеты — физическое, вместе с резюме и журналом (данные
+    # кандидата не копим); ``admin`` — как и до 22.11 (рулинг O блока I).
+    rec_candidates.delete(rec_access.from_request(request), id, request.token.user_id)
     return HttpResponse(status=204)
 
 
@@ -1803,14 +1827,20 @@ def application_detail(request, id: int):
     return json_error("Method Not Allowed", 405)
 
 
-# ── /applications/{id}/status ────────────────────────────────────────────────
+@api_view(methods=("POST",), auth="jwt", module="hr", level="write",
+          body=schemas.ApplicationStageIn)
+def application_stage(request, id: int, data: schemas.ApplicationStageIn):
+    ctx = rec_access.from_request(request)
+    rec_pipeline.change_stage(ctx, id, data, request.token.user_id)
+    return rec_candidates.detail_out(ctx, rec_candidates.get_visible(ctx, id))
 
-@api_view(methods=("POST",), auth="jwt", body=schemas.ApplicationStatusChange)
-def change_application_status(request, id: int, data: schemas.ApplicationStatusChange):
-    try:
-        return rec_svc.serialize_application(rec_svc.change_status(id, data))
-    except rec_svc.ApplicationNotFound:
-        return json_error("Application not found", 404)
+
+@api_view(methods=("POST",), auth="jwt", module="hr", level="write",
+          body=schemas.ApplicationEmployeeIn)
+def application_employee(request, id: int, data: schemas.ApplicationEmployeeIn):
+    ctx = rec_access.from_request(request)
+    rec_candidates.link_employee(ctx, id, data.employee_id, request.token.user_id)
+    return rec_candidates.detail_out(ctx, rec_candidates.get_visible(ctx, id))
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -2532,6 +2562,8 @@ def _upload_document(request, data: schemas.DocumentCreate):
     multipart, ради чего и заведена ветка ниже) — она существует для
     прямых клиентов-скриптов, которым можно выдать HR-роль отдельно.
     """
+    if doc_svc.legacy_readonly():
+        return json_error(doc_svc.READONLY_DETAIL, 409)
     return doc_svc.serialize(doc_svc.create_document(data))
 
 
@@ -2554,6 +2586,8 @@ def _upload_document_multipart(request):
     # не за что.
     if not rbac.resolve(request).has(EMPLOYEES_EDIT):
         return json_error("HR write access required", 403)
+    if doc_svc.legacy_readonly():
+        return json_error(doc_svc.READONLY_DETAIL, 409)
 
     employee_raw = request.POST.get("employee") or request.POST.get("employee_id")
     try:
@@ -2615,6 +2649,8 @@ def _patch_document(request, id: int, data: schemas.DocumentPatch):
     """
     if not rbac.resolve(request).has(EMPLOYEES_EDIT):
         return json_error("HR write access required", 403)
+    if doc_svc.legacy_readonly():
+        return json_error(doc_svc.READONLY_DETAIL, 409)
     try:
         return doc_svc.patch_document(id, data)
     except doc_svc.DocumentNotFound:
@@ -2630,11 +2666,20 @@ def _patch_document(request, id: int, data: schemas.DocumentPatch):
 # пускал. Создание/правка того же ресурса остаются open.
 @api_view(methods=("DELETE",), auth="jwt", module="hr", level="admin")
 def _delete_document(request, id: int):
+    if doc_svc.legacy_readonly():
+        return json_error(doc_svc.READONLY_DETAIL, 409)
     try:
         doc_svc.delete_document(id)
     except doc_svc.DocumentNotFound:
         return json_error("Document not found", 404)
     return HttpResponse(status=204)
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def documents_state(request):
+    """Режим реестра и сколько документов перенесено в личные дела — экрану
+    «Документы» и «Архив» (прятать загрузку и правку)."""
+    return doc_svc.legacy_state()
 
 
 def document_detail(request, id: int):
@@ -2742,6 +2787,855 @@ def card_groups_detail(request, employee_id: int):
     if request.method == "PUT":
         return _put_card_groups(request, employee_id=employee_id)
     return json_error("Method Not Allowed", 405)
+
+
+# ── /employees/{id}/trainings — обучение с деньгами (учёт ФД, этап C) ────────
+#
+# Сведения и договор обучения — тот же ключ, что у анкеты Т-2
+# (``hr.employees.family``: ``CARD_GROUPS_VIEW``/``CARD_GROUPS_EDIT``); деньги
+# и передача в «Начисления» — узел «Зарплата и премия» (``SALARY_NODE``):
+# ``view`` видит, ``edit`` пишет (``training_service.Ctx``).
+
+def _training_access(request, employee_id: int, key: str):
+    """(employee, ctx) или ошибка: сотрудник вне области — 404, нет ключа — 403."""
+    access, err = _visible_access(request, employee_id)
+    if err:
+        raise training_svc.TrainingError("Employee not found", 404)
+    if not access.has(key):
+        raise training_svc.TrainingError(f"Missing permission: {key}", 403)
+    salary = access.flags_for(SALARY_NODE)
+    employee = Employee.objects.select_related("department").get(pk=employee_id)
+    return employee, training_svc.Ctx(sees_money="view" in salary, edits_money="edit" in salary)
+
+
+def _training_body(schema, request) -> dict:
+    try:
+        parsed = schema.model_validate_json(request.body or b"{}")
+    except ValidationError as exc:
+        raise training_svc.TrainingError(validation_detail(exc), 422) from None
+    return parsed.model_dump(exclude_unset=True)
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _list_trainings(request, employee_id: int):
+    employee, ctx = _training_access(request, employee_id, CARD_GROUPS_VIEW)
+    return training_svc.list_out(employee, ctx)
+
+
+@api_view(methods=("POST",), auth="jwt", status=201, module="hr", level="write")
+def _create_training(request, employee_id: int):
+    employee, ctx = _training_access(request, employee_id, CARD_GROUPS_EDIT)
+    training = training_svc.create(employee, _training_body(schemas.TrainingIn, request), ctx,
+                                   user_id=request.token.user_id)
+    return training_svc.one_out(training, ctx)
+
+
+def employee_trainings(request, employee_id: int):
+    if request.method == "GET":
+        return _list_trainings(request, employee_id=employee_id)
+    if request.method == "POST":
+        return _create_training(request, employee_id=employee_id)
+    return json_error("Method Not Allowed", 405)
+
+
+@api_view(methods=("PATCH",), auth="jwt", module="hr", level="write")
+def _patch_training(request, employee_id: int, training_id: int):
+    employee, ctx = _training_access(request, employee_id, CARD_GROUPS_EDIT)
+    training = training_svc.update(employee, training_id,
+                                   _training_body(schemas.TrainingPatch, request), ctx)
+    return training_svc.one_out(training, ctx)
+
+
+@api_view(methods=("DELETE",), auth="jwt", module="hr", level="write")
+def _delete_training(request, employee_id: int, training_id: int):
+    employee, _ctx = _training_access(request, employee_id, CARD_GROUPS_EDIT)
+    training_svc.delete(employee, training_id)
+    return HttpResponse(status=204)
+
+
+def employee_training_detail(request, employee_id: int, training_id: int):
+    if request.method == "PATCH":
+        return _patch_training(request, employee_id=employee_id, training_id=training_id)
+    if request.method == "DELETE":
+        return _delete_training(request, employee_id=employee_id, training_id=training_id)
+    return json_error("Method Not Allowed", 405)
+
+
+@api_view(methods=("POST",), auth="jwt", module="hr", level="write")
+def employee_training_refresh_invoice(request, employee_id: int, training_id: int):
+    employee, ctx = _training_access(request, employee_id, CARD_GROUPS_VIEW)
+    if not ctx.sees_money:
+        raise training_svc.TrainingError(f"Missing permission: {SALARY_NODE} (view)", 403)
+    return training_svc.one_out(training_svc.refresh_invoice(employee, training_id), ctx)
+
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.TrainingPayrollIn,
+          module="hr", level="write")
+def _hand_over_training(request, employee_id: int, training_id: int,
+                        data: schemas.TrainingPayrollIn):
+    employee, ctx = _training_access(request, employee_id, CARD_GROUPS_EDIT)
+    month = datetime.date(int(data.month[:4]), int(data.month[5:7]), 1)
+    training = training_svc.hand_over(employee, training_id, ctx,
+                                      purpose=training_svc.PURPOSES[data.purpose], month=month,
+                                      user_id=request.token.user_id)
+    return training_svc.one_out(training, ctx)
+
+
+@api_view(methods=("DELETE",), auth="jwt", module="hr", level="write")
+def _withdraw_training(request, employee_id: int, training_id: int):
+    employee, ctx = _training_access(request, employee_id, CARD_GROUPS_EDIT)
+    purpose = training_svc.PURPOSES.get(request.GET.get("purpose", ""))
+    if purpose is None:
+        raise training_svc.TrainingError("Укажите purpose=reimbursement или purpose=refund")
+    training = training_svc.withdraw(employee, training_id, ctx, purpose=purpose,
+                                     user_id=request.token.user_id)
+    return training_svc.one_out(training, ctx)
+
+
+def employee_training_payroll(request, employee_id: int, training_id: int):
+    if request.method == "POST":
+        return _hand_over_training(request, employee_id=employee_id, training_id=training_id)
+    if request.method == "DELETE":
+        return _withdraw_training(request, employee_id=employee_id, training_id=training_id)
+    return json_error("Method Not Allowed", 405)
+
+
+# ── /employees/{id}/personnel-file — личное дело ─────────────────────────────
+#
+# Вход — гейт модуля (read на чтение, write на правку), затем область
+# сотрудника (``_require_visible_employee``: чужой отдел — 404, как у
+# карточки) и узел ``hr.personnel_file`` (``access/0030``). Файлы дела — на
+# панели ``/api/files/v1/hr.employee/<id>/files/`` (``apps/hr/file_owners.py``)
+# с теми же правами; здесь — чек-лист, реквизиты дела и строки описи.
+
+def _personnel_file_access(request, employee_id: int, flag: str):
+    """(access, employee, None) | (None, None, err)."""
+    access = rbac.resolve(request)
+    try:
+        employee = _require_visible_employee(employee_id, access)
+    except emp_svc.EmployeeNotFound:
+        return None, None, json_error("Employee not found", 404)
+    if flag not in access.flags_for(PERSONNEL_FILE_NODE):
+        return None, None, json_error(
+            f"Missing permission: {PERSONNEL_FILE_NODE} ({flag})", 403)
+    return access, employee, None
+
+
+def _sensitive_visible(access: rbac.NodeAccess) -> bool:
+    return "view" in access.flags_for(PASSPORT_NODE)
+
+
+def _personnel_file_payload(access: rbac.NodeAccess, employee) -> dict:
+    return pf_svc.build(
+        employee, can_edit="edit" in access.flags_for(PERSONNEL_FILE_NODE),
+        sensitive_visible=_sensitive_visible(access))
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _get_personnel_file(request, id: int):
+    access, employee, err = _personnel_file_access(request, id, "view")
+    if err:
+        return err
+    return _personnel_file_payload(access, employee)
+
+
+@api_view(methods=("PATCH",), auth="jwt", body=schemas.PersonnelFilePatch,
+          module="hr", level="write")
+def _patch_personnel_file(request, id: int, data: schemas.PersonnelFilePatch):
+    access, employee, err = _personnel_file_access(request, id, "edit")
+    if err:
+        return err
+    try:
+        pf_svc.update(employee, data.model_dump(exclude_unset=True))
+    except pf_svc.PersonnelFileError as exc:
+        return json_error(exc.detail, exc.status)
+    return _personnel_file_payload(access, employee)
+
+
+def personnel_file_detail(request, id: int):
+    if request.method == "GET":
+        return _get_personnel_file(request, id=id)
+    if request.method == "PATCH":
+        return _patch_personnel_file(request, id=id)
+    return json_error("Method Not Allowed", 405)
+
+
+@api_view(methods=("PATCH",), auth="jwt", body=schemas.PersonnelFileEntryPatch,
+          module="hr", level="write")
+def personnel_file_entry_detail(request, id: int, entry_id: int,
+                                data: schemas.PersonnelFileEntryPatch):
+    access, employee, err = _personnel_file_access(request, id, "edit")
+    if err:
+        return err
+    try:
+        entry = pf_svc.update_entry(employee, entry_id, data.model_dump(exclude_unset=True),
+                                    sensitive_visible=_sensitive_visible(access))
+    except pf_svc.PersonnelFileError as exc:
+        return json_error(exc.detail, exc.status)
+    return pf_svc.entry_out(entry)
+
+
+# ── /employees/{id}/personnel-file/<действие> — закрытие и архив (этап 5) ────
+#
+# Ручные действия кадровика с правом ``edit`` на деле: закрыть (после
+# увольнения), открыть заново, изъять документы временного хранения,
+# передать в архив и отменить передачу. Правила — ``personnel_file/archive.py``;
+# ответ — всё дело, как у PATCH.
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.PersonnelFileActionIn,
+          module="hr", level="write")
+def personnel_file_action(request, id: int, action: str, data: schemas.PersonnelFileActionIn):
+    access, employee, err = _personnel_file_access(request, id, "edit")
+    if err:
+        return err
+    try:
+        if action == "close":
+            pf_archive.close(employee, data.on)
+        elif action == "reopen":
+            pf_archive.reopen(employee)
+        elif action == "extract":
+            pf_archive.extract(employee, data.on)
+        elif action == "archive":
+            pf_archive.hand_over(employee, data.on)
+        elif action == "unarchive":
+            pf_archive.take_back(employee)
+        else:
+            return json_error("Not Found", 404)
+    except pf_svc.PersonnelFileError as exc:
+        return json_error(exc.detail, exc.status)
+    return _personnel_file_payload(access, employee)
+
+
+# ── /employees/{id}/personnel-file/<бланк>.xlsx — обложка, опись, заверитель ─
+#
+# Обложку печатает любой, кто видит дело (её заводят при открытии дела), но
+# число листов на ней — только при праве на паспортные данные. Опись и
+# лист-заверитель перечисляют и считают ВСЕ документы дела, включая
+# чувствительные, поэтому без этого права — 403, а не опись с пропусками.
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def personnel_file_export(request, id: int, doc: str):
+    access, employee, err = _personnel_file_access(request, id, "view")
+    if err:
+        return err
+    sensitive = _sensitive_visible(access)
+    if doc == "cover":
+        return pf_exports.cover(employee, sensitive_visible=sensitive)
+    if doc not in ("inventory", "certification"):
+        return json_error("Not Found", 404)
+    if not sensitive:
+        return json_error(
+            "Опись и лист-заверитель для архива выгружает кадровик с правом на паспортные "
+            "данные: в них входят все документы дела, в том числе скрытые от вас.", 403)
+    if doc == "inventory":
+        return pf_exports.inventory(employee)
+    return pf_exports.certification(employee)
+
+
+# ── /personnel-files — реестр личных дел (пункт меню «Личные дела») ──────────
+#
+# Та же область, что у списка сотрудников (``_list_employees``): без области
+# «вся компания» — только свой отдел, без отдела — пусто. Уволенные в реестре
+# остаются: их дела хранятся (75 лет), фильтрует экран.
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def personnel_files_registry(request):
+    from .models import Employee
+
+    access = rbac.resolve(request)
+    if "view" not in access.flags_for(PERSONNEL_FILE_NODE):
+        return json_error(f"Missing permission: {PERSONNEL_FILE_NODE} (view)", 403)
+    employees = pf_svc.registry_queryset(
+        Employee.objects.filter(is_deleted=False).order_by("last_name", "first_name", "id"))
+    if not access.can_read_all:
+        if access.department_id is None:
+            return []
+        employees = employees.filter(department_id=access.department_id)
+    return pf_svc.registry(employees, sensitive_visible=_sensitive_visible(access))
+
+
+# ── /personnel-files/journal.xlsx — журнал учёта личных дел ──────────────────
+#
+# Та же область, что у реестра: без области «вся компания» — свой отдел.
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def personnel_files_journal(request):
+    from .models import Employee
+
+    access = rbac.resolve(request)
+    if "view" not in access.flags_for(PERSONNEL_FILE_NODE):
+        return json_error(f"Missing permission: {PERSONNEL_FILE_NODE} (view)", 403)
+    employees = Employee.objects.filter(is_deleted=False)
+    if not access.can_read_all:
+        employees = (employees.filter(department_id=access.department_id)
+                     if access.department_id is not None else employees.none())
+    return pf_exports.journal(employees)
+
+
+# ── /personnel-file/settings — состав дела «по решению ТОО» ──────────────────
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _get_personnel_file_settings(request):
+    if "view" not in rbac.resolve(request).flags_for(PERSONNEL_FILE_NODE):
+        return json_error(f"Missing permission: {PERSONNEL_FILE_NODE} (view)", 403)
+    return pf_svc.settings_out()
+
+
+@api_view(methods=("PUT",), auth="jwt", body=schemas.PersonnelFileSettingsIn,
+          module="hr", level="write")
+def _put_personnel_file_settings(request, data: schemas.PersonnelFileSettingsIn):
+    if "edit" not in rbac.resolve(request).flags_for(PERSONNEL_FILE_NODE):
+        return json_error(f"Missing permission: {PERSONNEL_FILE_NODE} (edit)", 403)
+    try:
+        return pf_svc.update_settings(data.model_dump())
+    except pf_svc.PersonnelFileError as exc:
+        return json_error(exc.detail, exc.status)
+
+
+def personnel_file_settings(request):
+    if request.method == "GET":
+        return _get_personnel_file_settings(request)
+    if request.method == "PUT":
+        return _put_personnel_file_settings(request)
+    return json_error("Method Not Allowed", 405)
+
+
+# ── /employees/{id}/military — воинский учёт (раздел Т-2) ────────────────────
+#
+# Свой узел ``hr.employees.military`` (``access/0031``): воинский учёт ведёт
+# senior/lead, а не каждый, кто видит сотрудника. Область сотрудника — как у
+# карточки (чужой отдел — 404).
+
+MILITARY_NODE = "hr.employees.military"
+FAMILY_NODE = "hr.employees.family"
+
+
+def _military_access(request, employee_id: int, flag: str):
+    access = rbac.resolve(request)
+    try:
+        employee = _require_visible_employee(employee_id, access)
+    except emp_svc.EmployeeNotFound:
+        return None, json_error("Employee not found", 404)
+    if flag not in access.flags_for(MILITARY_NODE):
+        return None, json_error(f"Missing permission: {MILITARY_NODE} ({flag})", 403)
+    return employee, None
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _get_military(request, id: int):
+    employee, err = _military_access(request, id, "view")
+    if err:
+        return err
+    return military_svc.read(employee)
+
+
+@api_view(methods=("PUT",), auth="jwt", body=schemas.MilitaryRecordIn,
+          module="hr", level="write")
+def _put_military(request, id: int, data: schemas.MilitaryRecordIn):
+    employee, err = _military_access(request, id, "edit")
+    if err:
+        return err
+    return military_svc.upsert(employee, data.model_dump())
+
+
+def military_detail(request, id: int):
+    if request.method == "GET":
+        return _get_military(request, id=id)
+    if request.method == "PUT":
+        return _put_military(request, id=id)
+    return json_error("Method Not Allowed", 405)
+
+
+# ── /employees/{id}/contracts — трудовой договор и ЕСУТД (этап 3) ────────────
+#
+# Права — те же, что у личного дела: область сотрудника и узел
+# ``hr.personnel_file`` (``view`` — читать, ``edit`` — заводить, править,
+# отмечать внесение в ЕСУТД). Каждая правка отвечает всем списком договоров
+# сотрудника: экран перерисовывает раздел целиком, а сроки ЕСУТД считает
+# сервер.
+
+def _contracts_error(exc: pf_svc.PersonnelFileError):
+    return json_error(exc.detail, exc.status)
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _get_contracts(request, id: int):
+    _access, employee, err = _personnel_file_access(request, id, "view")
+    if err:
+        return err
+    return contracts_svc.list_out(employee)
+
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.EmploymentContractIn, status=201,
+          module="hr", level="write")
+def _create_contract(request, id: int, data: schemas.EmploymentContractIn):
+    _access, employee, err = _personnel_file_access(request, id, "edit")
+    if err:
+        return err
+    try:
+        contracts_svc.create(employee, data.model_dump())
+    except pf_svc.PersonnelFileError as exc:
+        return _contracts_error(exc)
+    return contracts_svc.list_out(employee)
+
+
+def employment_contracts_collection(request, id: int):
+    if request.method == "GET":
+        return _get_contracts(request, id=id)
+    if request.method == "POST":
+        return _create_contract(request, id=id)
+    return json_error("Method Not Allowed", 405)
+
+
+@api_view(methods=("PATCH",), auth="jwt", body=schemas.EmploymentContractPatch,
+          module="hr", level="write")
+def _patch_contract(request, id: int, contract_id: int, data: schemas.EmploymentContractPatch):
+    _access, employee, err = _personnel_file_access(request, id, "edit")
+    if err:
+        return err
+    try:
+        contracts_svc.update(employee, contract_id, data.model_dump(exclude_unset=True))
+    except pf_svc.PersonnelFileError as exc:
+        return _contracts_error(exc)
+    return contracts_svc.list_out(employee)
+
+
+@api_view(methods=("DELETE",), auth="jwt", module="hr", level="write")
+def _delete_contract(request, id: int, contract_id: int):
+    _access, employee, err = _personnel_file_access(request, id, "edit")
+    if err:
+        return err
+    try:
+        contracts_svc.delete(employee, contract_id)
+    except pf_svc.PersonnelFileError as exc:
+        return _contracts_error(exc)
+    return contracts_svc.list_out(employee)
+
+
+def employment_contract_detail(request, id: int, contract_id: int):
+    if request.method == "PATCH":
+        return _patch_contract(request, id=id, contract_id=contract_id)
+    if request.method == "DELETE":
+        return _delete_contract(request, id=id, contract_id=contract_id)
+    return json_error("Method Not Allowed", 405)
+
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.ContractAmendmentIn, status=201,
+          module="hr", level="write")
+def contract_amendments_collection(request, id: int, contract_id: int,
+                                   data: schemas.ContractAmendmentIn):
+    _access, employee, err = _personnel_file_access(request, id, "edit")
+    if err:
+        return err
+    try:
+        contracts_svc.add_amendment(employee, contract_id, data.model_dump())
+    except pf_svc.PersonnelFileError as exc:
+        return _contracts_error(exc)
+    return contracts_svc.list_out(employee)
+
+
+@api_view(methods=("PATCH",), auth="jwt", body=schemas.ContractAmendmentPatch,
+          module="hr", level="write")
+def _patch_amendment(request, id: int, contract_id: int, amendment_id: int,
+                     data: schemas.ContractAmendmentPatch):
+    _access, employee, err = _personnel_file_access(request, id, "edit")
+    if err:
+        return err
+    try:
+        contracts_svc.update_amendment(employee, contract_id, amendment_id,
+                                       data.model_dump(exclude_unset=True))
+    except pf_svc.PersonnelFileError as exc:
+        return _contracts_error(exc)
+    return contracts_svc.list_out(employee)
+
+
+@api_view(methods=("DELETE",), auth="jwt", module="hr", level="write")
+def _delete_amendment(request, id: int, contract_id: int, amendment_id: int):
+    _access, employee, err = _personnel_file_access(request, id, "edit")
+    if err:
+        return err
+    try:
+        contracts_svc.delete_amendment(employee, contract_id, amendment_id)
+    except pf_svc.PersonnelFileError as exc:
+        return _contracts_error(exc)
+    return contracts_svc.list_out(employee)
+
+
+def contract_amendment_detail(request, id: int, contract_id: int, amendment_id: int):
+    if request.method == "PATCH":
+        return _patch_amendment(request, id=id, contract_id=contract_id,
+                                amendment_id=amendment_id)
+    if request.method == "DELETE":
+        return _delete_amendment(request, id=id, contract_id=contract_id,
+                                 amendment_id=amendment_id)
+    return json_error("Method Not Allowed", 405)
+
+
+# ── кадровые документы (личное дело, этап 4) ─────────────────────────────────
+#
+# Одни ручки на семь типов: ``/orders``, ``/bonuses``, ``/awards``,
+# ``/reprimands``, ``/leave-requests``, ``/business-trips``,
+# ``/vacation-schedules`` — тип приходит из urls.py (``{"doc": …}``).
+# Гейт модуля (read на чтение, write на запись) → узел типа (``view``,
+# ``create``, ``edit``, ``delete``; ``access/0032``) → область сотрудника в
+# сервисе. Отправка на согласование — общая ``approvals/<тип>/<id>/submit``.
+
+_HR_DOC_SCHEMAS = {
+    "orders": (schemas.PersonnelOrderIn, schemas.PersonnelOrderPatch),
+    "bonuses": (schemas.BonusIn, schemas.BonusPatch),
+    "awards": (schemas.AwardIn, schemas.AwardPatch),
+    "reprimands": (schemas.ReprimandIn, schemas.ReprimandPatch),
+    "leave-requests": (schemas.LeaveRequestIn, schemas.LeaveRequestPatch),
+    "business-trips": (schemas.BusinessTripIn, schemas.BusinessTripPatch),
+    "vacation-schedules": (schemas.VacationScheduleIn, schemas.VacationSchedulePatch),
+}
+SALARY_NODE = "hr.employees.salary"
+
+
+def _hr_docs_ctx(access: rbac.NodeAccess) -> hr_docs_svc.Ctx:
+    if access.can_read_all:
+        department_id = None
+    else:
+        # Область отдела без отдела — не видно ничего (-1 не совпадёт ни с кем).
+        department_id = access.department_id if access.department_id is not None else -1
+    salary = access.flags_for(SALARY_NODE)
+    return hr_docs_svc.Ctx(department_id=department_id, sees_salary="view" in salary,
+                           edits_salary="edit" in salary)
+
+
+def _hr_doc_access(request, doc: str, flag: str):
+    """(spec, ctx, access); нет права на узел типа — 403 ``DocError``."""
+    spec = hr_docs_svc.spec_of(doc)
+    access = rbac.resolve(request)
+    if flag not in access.flags_for(spec.node):
+        raise hr_docs_svc.DocError(f"Missing permission: {spec.node} ({flag})", 403)
+    return spec, _hr_docs_ctx(access), access
+
+
+def _hr_doc_body(schema, request) -> dict:
+    """Тело запроса схемой типа; ключи — только присланные (PATCH частичный)."""
+    try:
+        parsed = schema.model_validate_json(request.body or b"{}")
+    except ValidationError as exc:
+        raise hr_docs_svc.DocError(validation_detail(exc), 422) from None
+    return parsed.model_dump(exclude_unset=True)
+
+
+def _hr_doc_filters(request) -> hr_docs_svc.Filters:
+    """Отбор реестра из строки запроса (``schemas.HrDocListQuery``); 422 — с
+    разбором, как у тела запроса."""
+    try:
+        query = schemas.HrDocListQuery.model_validate(dict(request.GET.items()))
+    except ValidationError as exc:
+        raise hr_docs_svc.DocError(validation_detail(exc), 422) from None
+    return hr_docs_svc.Filters(
+        employee_id=query.employee_id, department_id=query.department_id,
+        date_from=query.date_from, date_to=query.date_to, kind=query.kind or None,
+        state=query.state, registered={"yes": True, "no": False}.get(query.registered or ""),
+        q=(query.q or "").strip(), payroll=query.payroll)
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _list_hr_docs(request, doc: str):
+    """Реестр типа: строки до ``PAGE_LIMIT``, ``total``/``truncated``, счётчики
+    вкладок состояния и итоги по всему отбору (учёт по запросу ФД)."""
+    spec, ctx, access = _hr_doc_access(request, doc, "view")
+    flags = access.flags_for(spec.node)
+    return {
+        **hr_docs_svc.list_page(spec, ctx, _hr_doc_filters(request)),
+        "can_create": "create" in flags,
+        "can_edit": "edit" in flags,
+        "can_delete": "delete" in flags,
+        # Регистрирует ведущий документы; номер вручную и задним числом —
+        # руководитель кадровой службы (``delete`` на узле типа).
+        "can_register": "edit" in flags,
+        "can_register_manual": "delete" in flags,
+        "sees_salary": ctx.sees_salary,
+        "edits_salary": ctx.edits_salary,
+    }
+
+
+@api_view(methods=("POST",), auth="jwt", status=201, module="hr", level="write")
+def _create_hr_doc(request, doc: str):
+    spec, ctx, _access = _hr_doc_access(request, doc, "create")
+    data = _hr_doc_body(_HR_DOC_SCHEMAS[spec.key][0], request)
+    return hr_docs_svc.out(spec, hr_docs_svc.create(spec, data, ctx), ctx)
+
+
+def hr_docs_collection(request, doc: str):
+    if request.method == "GET":
+        return _list_hr_docs(request, doc=doc)
+    if request.method == "POST":
+        return _create_hr_doc(request, doc=doc)
+    return json_error("Method Not Allowed", 405)
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _get_hr_doc(request, doc: str, id: int):
+    spec, ctx, _access = _hr_doc_access(request, doc, "view")
+    return hr_docs_svc.out(spec, hr_docs_svc.get(spec, id, ctx), ctx)
+
+
+@api_view(methods=("PATCH",), auth="jwt", module="hr", level="write")
+def _patch_hr_doc(request, doc: str, id: int):
+    spec, ctx, _access = _hr_doc_access(request, doc, "edit")
+    data = _hr_doc_body(_HR_DOC_SCHEMAS[spec.key][1], request)
+    try:
+        obj = hr_docs_svc.update(spec, id, data, ctx)
+    except signoff.SubjectLocked as exc:
+        return json_error(str(exc), 409)
+    return hr_docs_svc.out(spec, obj, ctx)
+
+
+@api_view(methods=("DELETE",), auth="jwt", module="hr", level="write")
+def _delete_hr_doc(request, doc: str, id: int):
+    spec, ctx, _access = _hr_doc_access(request, doc, "delete")
+    try:
+        hr_docs_svc.delete(spec, id, ctx)
+    except signoff.SubjectLocked as exc:
+        return json_error(str(exc), 409)
+    return HttpResponse(status=204)
+
+
+def hr_doc_detail(request, doc: str, id: int):
+    if request.method == "GET":
+        return _get_hr_doc(request, doc=doc, id=id)
+    if request.method == "PATCH":
+        return _patch_hr_doc(request, doc=doc, id=id)
+    if request.method == "DELETE":
+        return _delete_hr_doc(request, doc=doc, id=id)
+    return json_error("Method Not Allowed", 405)
+
+
+# ── учёт: выгрузка реестра, регистрация, журналы (запрос ФД, 20.11) ──────────
+#
+# Номер документа «12-к» ставит кадровик кнопкой у утверждённого документа
+# (``services/registration_service.py``): ``edit`` на узле типа; номер вручную,
+# прошлая дата и аннулирование — ``delete`` (руководитель кадровой службы).
+# Журнал регистрации — на всю компанию: держатель ``view`` на узле журнала с
+# областью «вся компания».
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def hr_docs_export(request, doc: str):
+    spec, ctx, _access = _hr_doc_access(request, doc, "view")
+    return hr_docs_xlsx.registry(spec, ctx, _hr_doc_filters(request))
+
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.HrDocRegisterIn,
+          module="hr", level="write")
+def hr_doc_register(request, doc: str, id: int, data: schemas.HrDocRegisterIn):
+    spec, ctx, access = _hr_doc_access(request, doc, "edit")
+    obj = hr_docs_svc.register_doc(
+        spec, id, ctx, user_id=request.token.user_id, reg_date=data.reg_date, seq=data.seq,
+        may_override="delete" in access.flags_for(spec.node))
+    return hr_docs_svc.out(spec, obj, ctx)
+
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.HrDocAnnulIn,
+          module="hr", level="write")
+def hr_doc_annul(request, doc: str, id: int, data: schemas.HrDocAnnulIn):
+    spec, ctx, _access = _hr_doc_access(request, doc, "delete")
+    obj = hr_docs_svc.annul_doc(spec, id, ctx, reason=data.reason,
+                                user_id=request.token.user_id)
+    return hr_docs_svc.out(spec, obj, ctx)
+
+
+# Передача в бухгалтерию («Начисления», ``apps.payroll``, этап B): ``edit`` на
+# узле типа — тот, кто ведёт документ. Начисляет уже бухгалтер у себя.
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.HrDocPayrollIn,
+          module="hr", level="write")
+def _hand_over_hr_doc(request, doc: str, id: int, data: schemas.HrDocPayrollIn):
+    spec, ctx, _access = _hr_doc_access(request, doc, "edit")
+    month = datetime.date(int(data.month[:4]), int(data.month[5:7]), 1)
+    obj = hr_docs_svc.hand_over_payroll(spec, id, ctx, month=month,
+                                        user_id=request.token.user_id)
+    return hr_docs_svc.out(spec, obj, ctx)
+
+
+@api_view(methods=("DELETE",), auth="jwt", module="hr", level="write")
+def _withdraw_hr_doc(request, doc: str, id: int):
+    spec, ctx, _access = _hr_doc_access(request, doc, "edit")
+    obj = hr_docs_svc.withdraw_payroll(spec, id, ctx, user_id=request.token.user_id)
+    return hr_docs_svc.out(spec, obj, ctx)
+
+
+def hr_doc_payroll(request, doc: str, id: int):
+    if request.method == "POST":
+        return _hand_over_hr_doc(request, doc=doc, id=id)
+    if request.method == "DELETE":
+        return _withdraw_hr_doc(request, doc=doc, id=id)
+    return json_error("Method Not Allowed", 405)
+
+
+def _journal_query(request) -> tuple[str, int]:
+    try:
+        query = schemas.RegistrationJournalQuery.model_validate(dict(request.GET.items()))
+    except ValidationError as exc:
+        raise hr_docs_svc.DocError(validation_detail(exc), 422) from None
+    access = rbac.resolve(request)
+    node = reg_svc.JOURNAL_NODES[query.journal]
+    if "view" not in access.flags_for(node):
+        raise hr_docs_svc.DocError(f"Missing permission: {node} (view)", 403)
+    if not access.can_read_all:
+        raise hr_docs_svc.DocError(
+            "Журнал регистрации ведут на всю компанию — нужна область «вся компания»", 403)
+    return query.journal, query.year or timezone.localdate().year
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def registration_journal(request):
+    journal, year = _journal_query(request)
+    return reg_svc.journal_out(journal, year,
+                               urls={key: spec.url for key, spec in hr_docs_svc.SPECS.items()})
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def registration_journal_xlsx(request):
+    journal, year = _journal_query(request)
+    return hr_docs_xlsx.journal(journal, year)
+
+
+_DOC_NODES = ("hr.orders", "hr.incentives", "hr.absences")
+
+
+def _settings_out(access: rbac.NodeAccess) -> dict:
+    journals = reg_svc.journal_settings()
+    return {
+        "journals": [{**row, "visible": "view" in access.flags_for(row["node"])}
+                     for row in journals.values()],
+        # Индексы журналов меняет руководитель кадровой службы на всю компанию.
+        "can_edit": "delete" in access.flags_for("hr.orders") and access.can_read_all,
+        "can_view_journals": access.can_read_all,
+        # Передача в «Начисления» — только зарегистрированных (этап B).
+        "payroll_requires_registration": reg_svc.payroll_requires_registration(),
+    }
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _get_hr_docs_settings(request):
+    access = rbac.resolve(request)
+    if not any("view" in access.flags_for(node) for node in _DOC_NODES):
+        return json_error("Missing permission: hr.orders | hr.incentives | hr.absences (view)", 403)
+    return _settings_out(access)
+
+
+@api_view(methods=("PUT",), auth="jwt", body=schemas.HrDocsSettingsIn,
+          module="hr", level="write")
+def _put_hr_docs_settings(request, data: schemas.HrDocsSettingsIn):
+    access = rbac.resolve(request)
+    if "delete" not in access.flags_for("hr.orders") or not access.can_read_all:
+        return json_error("Индексы журналов меняет руководитель кадровой службы "
+                          "с областью «вся компания»", 403)
+    reg_svc.set_journal_settings({code: row.model_dump(exclude_unset=True)
+                                  for code, row in data.journals.items()})
+    if data.payroll_requires_registration is not None:
+        reg_svc.set_payroll_requires_registration(data.payroll_requires_registration)
+    return _settings_out(access)
+
+
+def hr_docs_settings(request):
+    if request.method == "GET":
+        return _get_hr_docs_settings(request)
+    if request.method == "PUT":
+        return _put_hr_docs_settings(request)
+    return json_error("Method Not Allowed", 405)
+
+
+# Строки графика отпусков: правка — та же, что у графика (узел ``hr.absences``
+# ``edit``), и только пока график правится (черновик, на доработке).
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.VacationScheduleLineIn, status=201,
+          module="hr", level="write")
+def vacation_schedule_lines(request, id: int, data: schemas.VacationScheduleLineIn):
+    spec, ctx, _access = _hr_doc_access(request, "vacation-schedules", "edit")
+    try:
+        schedule = hr_docs_svc.add_line(id, data.model_dump(), ctx)
+    except signoff.SubjectLocked as exc:
+        return json_error(str(exc), 409)
+    return hr_docs_svc.out(spec, schedule, ctx)
+
+
+@api_view(methods=("PATCH",), auth="jwt", body=schemas.VacationScheduleLinePatch,
+          module="hr", level="write")
+def _patch_schedule_line(request, id: int, line_id: int,
+                         data: schemas.VacationScheduleLinePatch):
+    spec, ctx, _access = _hr_doc_access(request, "vacation-schedules", "edit")
+    try:
+        schedule = hr_docs_svc.update_line(id, line_id, data.model_dump(exclude_unset=True), ctx)
+    except signoff.SubjectLocked as exc:
+        return json_error(str(exc), 409)
+    return hr_docs_svc.out(spec, schedule, ctx)
+
+
+@api_view(methods=("DELETE",), auth="jwt", module="hr", level="write")
+def _delete_schedule_line(request, id: int, line_id: int):
+    spec, ctx, _access = _hr_doc_access(request, "vacation-schedules", "edit")
+    try:
+        schedule = hr_docs_svc.delete_line(id, line_id, ctx)
+    except signoff.SubjectLocked as exc:
+        return json_error(str(exc), 409)
+    return hr_docs_svc.out(spec, schedule, ctx)
+
+
+def vacation_schedule_line_detail(request, id: int, line_id: int):
+    if request.method == "PATCH":
+        return _patch_schedule_line(request, id=id, line_id=line_id)
+    if request.method == "DELETE":
+        return _delete_schedule_line(request, id=id, line_id=line_id)
+    return json_error("Method Not Allowed", 405)
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def employee_hr_documents(request, id: int):
+    """Кадровые документы одного сотрудника — раздел личного дела. Только
+    типы, на узел которых у вызывающего есть ``view``."""
+    access = rbac.resolve(request)
+    try:
+        employee = _require_visible_employee(id, access)
+    except emp_svc.EmployeeNotFound:
+        return json_error("Employee not found", 404)
+    keys = [key for key in hr_docs_svc.EMPLOYEE_DOCS
+            if "view" in access.flags_for(hr_docs_svc.SPECS[key].node)]
+    return {"documents": hr_docs_svc.for_employee(employee, _hr_docs_ctx(access), keys)}
+
+
+# ── /esutd — что внести в ЕСУТД (пункт меню «ЕСУТД») ─────────────────────────
+#
+# Невнесённые заключения, допсоглашения и прекращения по сотрудникам в
+# области вызывающего — та же область, что у реестра личных дел.
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def esutd_registry(request):
+    from .models import Employee
+
+    access = rbac.resolve(request)
+    flags = access.flags_for(PERSONNEL_FILE_NODE)
+    if "view" not in flags:
+        return json_error(f"Missing permission: {PERSONNEL_FILE_NODE} (view)", 403)
+    employees = Employee.objects.filter(is_deleted=False)
+    if not access.can_read_all:
+        if access.department_id is None:
+            return {"items": [], "can_edit": "edit" in flags}
+        employees = employees.filter(department_id=access.department_id)
+    return {"items": esutd_svc.pending(employees), "can_edit": "edit" in flags}
+
+
+# ── /employees/{id}/personnel-file/t2.xlsx — личная карточка Т-2 ─────────────
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def personnel_file_t2_export(request, id: int):
+    access, employee, err = _personnel_file_access(request, id, "view")
+    if err:
+        return err
+    return t2_export.build(
+        employee,
+        sees_personal=_sensitive_visible(access),
+        sees_family="view" in access.flags_for(FAMILY_NODE),
+        sees_military="view" in access.flags_for(MILITARY_NODE),
+        sees_incentives="view" in access.flags_for("hr.incentives"),
+        sees_absences="view" in access.flags_for("hr.absences"),
+    )
 
 
 # ═══════════════════════════════════════════════════════════════════════════

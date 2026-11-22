@@ -139,14 +139,14 @@ export const HRQuickActionsBar: React.FC = () => {
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="gap-2.5 cursor-pointer rounded-xl min-h-[44px] sm:min-h-[36px]"
-                onClick={() => navigate('/hr/recruitment?tab=vacancies')}
+                onClick={() => navigate('/hr/recruitment')}
               >
                 <FileCheck className="h-4 w-4 text-emerald-600" />
                 <span>{t('hr.quickActions.openVacancy')}</span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="gap-2.5 cursor-pointer rounded-xl min-h-[44px] sm:min-h-[36px]"
-                onClick={() => navigate('/hr/recruitment?tab=offers')}
+                onClick={() => navigate('/hr/recruitment?tab=candidates')}
               >
                 <UserPlus className="h-4 w-4 text-purple-600" />
                 <span>{t('hr.quickActions.draftOffer')}</span>

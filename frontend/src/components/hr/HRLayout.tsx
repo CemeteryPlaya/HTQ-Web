@@ -28,6 +28,9 @@ import {
   Search,
   X,
   ChevronRight,
+  FileCheck2,
+  FolderOpen,
+  Stamp,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -41,11 +44,28 @@ type HRNavItem = {
   icon: LucideIcon;
   labelKey: string;
   category: 'people' | 'org' | 'tracking' | 'admin';
+  /** Ещё адреса (префиксы), на которых пункт подсвечен: один пункт «Кадровые
+   *  документы» ведёт на семь вкладок и их карточки. */
+  also?: string[];
 };
+
+/** Кадровые документы (личное дело, этап 4) — вкладки одного экрана и
+ *  журнал регистрации (вход — кнопкой с экрана документов). */
+const HR_DOC_PATHS = [
+  '/hr/orders', '/hr/bonuses', '/hr/awards', '/hr/reprimands',
+  '/hr/leave-requests', '/hr/business-trips', '/hr/vacation-schedules',
+  '/hr/registration-journal',
+];
+
+const isActive = (item: HRNavItem, pathname: string) =>
+  pathname === item.to || Boolean(item.also?.some((prefix) => pathname.startsWith(prefix)));
 
 const navItems: HRNavItem[] = [
   // ── Персонал
   { to: '/hr/employees', icon: Users, labelKey: 'hr.nav.employees', category: 'people' },
+  { to: '/hr/personnel-files', icon: FolderOpen, labelKey: 'hr.nav.personnelFiles', category: 'people' },
+  { to: '/hr/esutd', icon: FileCheck2, labelKey: 'hr.nav.esutd', category: 'people' },
+  { to: '/hr/orders', icon: Stamp, labelKey: 'hr.nav.hrDocs', category: 'people', also: HR_DOC_PATHS },
   { to: '/hr/accounts', icon: IdCard, labelKey: 'hr.nav.accounts', category: 'people' },
   { to: '/hr/identity-requests', icon: IdCard, labelKey: 'hr.nav.identityRequests', category: 'people' },
   { to: '/hr/recruitment', icon: ClipboardList, labelKey: 'hr.nav.recruitment', category: 'people' },
@@ -145,7 +165,7 @@ export const HRLayout: React.FC<Props> = ({ title, subtitle, children }) => {
           {/* Mobile Horizontal Navigation */}
           <div className="mb-6 flex items-center gap-1.5 overflow-x-auto rounded-2xl border bg-card/80 p-2 shadow-2xs lg:hidden scrollbar-none">
             {visibleNavItems.map((item) => {
-              const active = location.pathname === item.to;
+              const active = isActive(item, location.pathname);
               return (
                 <Link
                   key={item.to}
@@ -208,7 +228,7 @@ export const HRLayout: React.FC<Props> = ({ title, subtitle, children }) => {
                       </div>
                       <nav className="flex flex-col gap-0.5">
                         {items.map((item) => {
-                          const active = location.pathname === item.to;
+                          const active = isActive(item, location.pathname);
                           return (
                             <Link
                               key={item.to}

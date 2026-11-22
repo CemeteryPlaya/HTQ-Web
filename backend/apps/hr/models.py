@@ -152,6 +152,12 @@ class Position(HrBase):
     serves_subsidiaries = models.BooleanField(
         default=False, db_default=False, db_index=True,
     )
+    # Личное дело: категории, которые должность сама добавляет делу каждого, кто
+    # на ней работает (МОЛ, коммерческая тайна, работа с детьми, медосмотр,
+    # справки диспансеров) — коды из personnel_file.catalog.POSITION_CATEGORIES.
+    # NULL и [] — одно и то же «ничего»: nullable, потому что expand-шаг
+    # тенантной аппки (миграция 0041).
+    personnel_file_categories = models.JSONField(null=True, blank=True)
     # Бывшая явная матрица прав (app/auth/hr_access.py в исходнике) — с
     # задачи 9 блока I «Единая модель прав» МЕРТВА для авторизации: права
     # кадрового домена считает apps.hr.rbac по узлам apps.access, эту
@@ -214,6 +220,9 @@ class Employee(HrBase):
     avatar_url = models.CharField(max_length=500, null=True, blank=True)
     bio = models.TextField(null=True, blank=True)
     is_deleted = models.BooleanField(default=False, db_default=False)  # soft delete
+    # Табельный номер (личное дело, этап 3; миграция 0042). Уникален среди
+    # заданных: NULL у незаданного, пустую строку сервис в базу не пишет.
+    personnel_number = models.CharField(max_length=32, null=True, blank=True, unique=True)
 
     class Meta:
         verbose_name = "Сотрудник"
@@ -635,6 +644,33 @@ class ApplicationStatus(models.TextChoices):
     HIRED = "hired", "Принят"
 
 
+class VacancyCloseReason(models.TextChoices):
+    """Почему вакансия закрыта (рекрутинг от задачи, 22.11)."""
+
+    FILLED = "filled", "Укомплектована"
+    CANCELLED = "cancelled", "Отменена"
+    MANUAL = "manual", "Закрыта"
+
+
+class ApplicationSource(models.TextChoices):
+    """Откуда пришёл кандидат — для отчёта рекрутера, не для логики."""
+
+    HH = "hh", "hh.kz"
+    REFERRAL = "referral", "Рекомендация"
+    SITE = "site", "Сайт компании"
+    SOCIAL = "social", "Соцсети"
+    AGENCY = "agency", "Кадровое агентство"
+    OTHER = "other", "Другое"
+
+
+class ApplicationEventKind(models.TextChoices):
+    CREATED = "created", "Кандидат добавлен"
+    STAGE = "stage", "Смена этапа"
+    INTERVIEW = "interview", "Собеседование назначено"
+    EDITED = "edited", "Анкета изменена"
+    EMPLOYEE = "employee", "Карточка сотрудника"
+
+
 class _CurrentDate(models.Func):
     """``CURRENT_DATE`` без скобок — Postgres не принимает ``CURRENT_DATE()``.
 
@@ -684,10 +720,39 @@ class Vacancy(HrBase):
         Employee, null=True, blank=True, on_delete=models.SET_NULL,
         related_name="assigned_vacancies",
     )
+    # ── Рекрутинг от задачи (22.11, apps/hr/recruitment) ─────────────────
+    # Заявка — задача «Подбор сотрудника» в ``apps.tasks``, вакансия — её
+    # предмет. Голый id задачи, без FK между аппками (тот же приём, что
+    # ``Task.department_id``); рекрутер — исполнитель этой задачи, поэтому
+    # ``assigned_recruiter`` новым кодом не пишется. У старых вакансий (ETL)
+    # задачи нет.
+    task_id = models.IntegerField(null=True, blank=True)
+    headcount = models.PositiveSmallIntegerField(default=1, db_default=1)
+    desired_start = models.DateField(null=True, blank=True)
+    #: Автор заявки — id учётки (``TokenPayload.user_id``), как ``created_by``.
+    requested_by = models.IntegerField(null=True, blank=True)
+    close_reason = models.CharField(
+        max_length=20, choices=VacancyCloseReason.choices, blank=True,
+        default="", db_default="",
+    )
 
     class Meta:
         verbose_name = "Вакансия"
         verbose_name_plural = "Вакансии"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["task_id"], condition=models.Q(task_id__isnull=False),
+                name="uq_hr_vacancy_task",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(headcount__gte=1, headcount__lte=100),
+                name="ck_hr_vacancy_headcount",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(close_reason__in=["", *VacancyCloseReason.values]),
+                name="ck_hr_vacancy_close_reason",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.title} ({self.status})"
@@ -703,8 +768,11 @@ class Application(HrBase):
     vacancy = models.ForeignKey(
         Vacancy, on_delete=models.PROTECT, related_name="applications",
     )
+    #: Сборка ФИО из полей ниже — для архива, админки и старых строк ETL.
     candidate_name = models.CharField(max_length=255)
-    candidate_email = models.CharField(max_length=255)
+    # Почта необязательна с 22.11 (кандидаты в РК чаще оставляют телефон):
+    # пустая строка, а не NULL — колонка была NOT NULL.
+    candidate_email = models.CharField(max_length=255, blank=True, default="", db_default="")
     candidate_phone = models.CharField(max_length=20, null=True, blank=True)
     resume_url = models.CharField(max_length=500, null=True, blank=True)
     cover_letter = models.TextField(null=True, blank=True)
@@ -716,6 +784,34 @@ class Application(HrBase):
     )
     applied_at = models.DateTimeField(db_default=Now())
     notes = models.TextField(null=True, blank=True)
+    # ── Рекрутинг от задачи (22.11, apps/hr/recruitment) ─────────────────
+    # ФИО раздельно — из них собирается карточка сотрудника принятого.
+    last_name = models.CharField(max_length=100, blank=True, default="", db_default="")
+    first_name = models.CharField(max_length=100, blank=True, default="", db_default="")
+    middle_name = models.CharField(max_length=100, blank=True, default="", db_default="")
+    source = models.CharField(
+        max_length=20, choices=ApplicationSource.choices, blank=True,
+        default="", db_default="",
+    )
+    #: Когда рекрутер отметил согласие кандидата на обработку ПДн.
+    pd_consent_at = models.DateTimeField(null=True, blank=True)
+    # Собеседование: кто проводит — учётка (``user_id``), его задача —
+    # подзадача «Собеседование» заявки (голый id задачи).
+    interview_at = models.DateTimeField(null=True, blank=True)
+    interview_place = models.CharField(max_length=255, blank=True, default="", db_default="")
+    interviewer_id = models.IntegerField(null=True, blank=True)
+    interview_task_id = models.IntegerField(null=True, blank=True)
+    # Выход: дата выхода и подзадача «Выход сотрудника».
+    start_date = models.DateField(null=True, blank=True)
+    onboarding_task_id = models.IntegerField(null=True, blank=True)
+    #: Карточка сотрудника, заведённая по кандидату.
+    employee = models.ForeignKey(
+        Employee, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="from_applications",
+    )
+    rejection_reason = models.TextField(blank=True, default="", db_default="")
+    status_changed_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.IntegerField(null=True, blank=True)
 
     class Meta:
         verbose_name = "Отклик на вакансию"
@@ -723,6 +819,32 @@ class Application(HrBase):
 
     def __str__(self) -> str:
         return f"{self.candidate_name} -> vacancy #{self.vacancy_id} ({self.status})"
+
+
+class ApplicationEvent(models.Model):
+    """Журнал кандидата: добавлен, этапы, собеседование, правка анкеты.
+
+    Удаляется вместе с кандидатом (``CASCADE``): удаление анкеты — это
+    удаление персональных данных, и история с ФИО в комментариях не должна
+    их пережить."""
+
+    application = models.ForeignKey(
+        Application, on_delete=models.CASCADE, related_name="events",
+    )
+    kind = models.CharField(max_length=20, choices=ApplicationEventKind.choices)
+    from_status = models.CharField(max_length=30, blank=True, default="", db_default="")
+    to_status = models.CharField(max_length=30, blank=True, default="", db_default="")
+    comment = models.TextField(blank=True, default="", db_default="")
+    actor_id = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        verbose_name = "Событие кандидата"
+        verbose_name_plural = "События кандидатов"
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"<ApplicationEvent app={self.application_id} {self.kind}>"
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -864,6 +986,47 @@ class EmployeeGroups(models.Model):
 #  сертификаты) — порт services/hr/app/models/employee_card.py.
 # ═══════════════════════════════════════════════════════════════════════════
 
+class Gender(models.TextChoices):
+    MALE = "male", "Мужской"
+    FEMALE = "female", "Женский"
+
+
+class MaritalStatus(models.TextChoices):
+    SINGLE = "single", "Не состоит в браке"
+    MARRIED = "married", "Состоит в браке"
+    DIVORCED = "divorced", "Разведён(а)"
+    WIDOWED = "widowed", "Вдовец (вдова)"
+
+
+class IdDocKind(models.TextChoices):
+    """Документ, удостоверяющий личность, — РЕКВИЗИТЫ, а не копия.
+
+    Бумажную копию удостоверения работодатель хранить не вправе (п. 10 ст. 7
+    Закона РК «О персональных данных и их защите», с 11.02.2024): кадровик
+    сверяет данные по оригиналу и переносит реквизиты в карточку Т-2 и
+    трудовой договор. Виды — из ст. 32 ТК РК (иностранцы, ЛБГ, кандасы).
+    """
+
+    ID_CARD = "id_card", "Удостоверение личности РК"
+    PASSPORT = "passport", "Паспорт РК"
+    RESIDENCE_PERMIT = "residence_permit", "Вид на жительство"
+    STATELESS = "stateless", "Удостоверение лица без гражданства"
+    KANDAS = "kandas", "Удостоверение кандаса"
+    FOREIGN_PASSPORT = "foreign_passport", "Паспорт иностранного гражданина"
+    REFUGEE = "refugee", "Удостоверение беженца"
+
+
+class CitizenshipKind(models.TextChoices):
+    """Вид гражданства — для подбора документов личного дела: кроме граждан
+    РК, всем нужны документы ст. 32 ТК РК (ВНЖ, удостоверение ЛБГ или
+    кандаса). Страна — по-прежнему текстом в ``EmployeeCard.citizenship``."""
+
+    KZ = "kz", "Гражданин РК"
+    FOREIGN = "foreign", "Иностранный гражданин"
+    STATELESS = "stateless", "Лицо без гражданства"
+    KANDAS = "kandas", "Кандас"
+
+
 class EmployeeCard(HrBase):
     """Порт services/hr/app/models/employee_card.py::EmployeeCard.
 
@@ -905,6 +1068,25 @@ class EmployeeCard(HrBase):
     birth_date = models.DateField(null=True, blank=True)
     birth_place = models.CharField(max_length=255, null=True, blank=True)
     citizenship = models.CharField(max_length=100, null=True, blank=True)
+
+    # Анкета личной карточки Т-2 (личное дело, этап 2) — та же секция
+    # ``personal`` и то же право (``hr.employees.passport``), что паспорт и ИИН.
+    # Все поля nullable: expand-шаг тенантной аппки.
+    gender = models.CharField(max_length=16, choices=Gender.choices, null=True, blank=True)
+    marital_status = models.CharField(max_length=16, choices=MaritalStatus.choices,
+                                      null=True, blank=True)
+    registration_address = models.TextField(null=True, blank=True)
+    residence_address = models.TextField(null=True, blank=True)
+    id_doc_kind = models.CharField(max_length=32, choices=IdDocKind.choices,
+                                   null=True, blank=True)
+    id_doc_number = models.CharField(max_length=32, null=True, blank=True)
+    id_doc_issued_by = models.CharField(max_length=255, null=True, blank=True)
+    id_doc_issued_at = models.DateField(null=True, blank=True)
+    id_doc_valid_to = models.DateField(null=True, blank=True)
+    # Вид гражданства (миграция 0041) — для подбора документов личного дела.
+    # Пусто — подбор пробует распознать «РК» в тексте ``citizenship``.
+    citizenship_kind = models.CharField(max_length=16, choices=CitizenshipKind.choices,
+                                        null=True, blank=True)
 
     class Meta:
         verbose_name = "Карточка сотрудника"
@@ -2301,3 +2483,501 @@ class OrgChangeRequest(signoff.Approvable, HrBase):
 
     def __str__(self) -> str:
         return f"<OrgChangeRequest(id={self.id}, kind='{self.kind}', department_id={self.department_id})>"
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  Личное дело сотрудника — реквизиты дела и учёт его документов.
+#  Перечень документов — apps/hr/personnel_file/catalog.py; файлы лежат в
+#  apps.files (владелец ``hr.employee``), здесь — только то, чего у файловой
+#  подсистемы нет: номер дела, категории сотрудника, отметки, реквизиты
+#  документа для описи.
+# ═══════════════════════════════════════════════════════════════════════════
+
+class PersonnelFile(HrBase):
+    """Реквизиты личного дела — одна строка на сотрудника.
+
+    Строки может и не быть: дело «существует» с первого документа, а строка
+    появляется, когда кадровик впервые задаёт номер, категории или отметку.
+    Сервис читает её через ``.first()`` и отвечает умолчаниями.
+
+    ``number`` — индекс дела по номенклатуре и в Журнале учёта личных дел;
+    ``NULL`` у незаданного, поэтому уникальность не мешает делам без номера.
+    ``categories`` — коды ``catalog.CATEGORIES``: категория включает свои
+    пункты блока 2 (МОЛ — договор о материальной ответственности и т.д.).
+    ``marks`` — отметки без файла, ``{код пункта: ISO-дата}``.
+
+    Даты закрытия и передачи в архив — ручные действия кадровика: увольнение
+    дело не закрывает само (решение 11 блока G — у согласований кадровых
+    предметов нет автоматических эффектов, кроме кадровой истории приказа).
+    Пары ``opened_at``/``closed_at`` нет в ``htqweb.date_rules.DATE_PAIRS``,
+    поэтому и ограничения ``ck_*dates`` нет — порядок дат проверяет сервис.
+    """
+
+    employee = models.OneToOneField(
+        Employee, on_delete=models.CASCADE, related_name="personnel_file", db_index=False,
+    )
+    number = models.CharField(max_length=64, null=True, blank=True, unique=True)
+    opened_at = models.DateField(null=True, blank=True)
+    closed_at = models.DateField(null=True, blank=True)
+    handed_to_archive_at = models.DateField(null=True, blank=True)
+    categories = models.JSONField(default=list, db_default=[])
+    marks = models.JSONField(default=dict, db_default={})
+    note = models.TextField(default="", db_default="", blank=True)
+
+    class Meta:
+        verbose_name = "Личное дело"
+        verbose_name_plural = "Личные дела"
+
+    def __str__(self) -> str:
+        return f"<PersonnelFile(employee_id={self.employee_id}, number={self.number!r})>"
+
+
+class PersonnelFileEntry(HrBase):
+    """Документ личного дела глазами описи (Прил. 28 Правил № 236).
+
+    Сам файл — документ ``apps.files`` (``file_document_id`` — его
+    ``document_id`` строкой; межаппный FK запрещён). Строку заводит колбэк
+    владельца на загрузке документа и снимает на его удалении
+    (``apps/hr/file_owners.py``), а дату, номер документа и число листов
+    кадровик правит сам: дата загрузки скана — не дата документа, а опись
+    идёт в хронологии документов (п. 177 Правил № 236).
+
+    ``extracted_at`` — документ временного хранения изъят из дела перед
+    сдачей в архив (``catalog.Item.archive_extract``).
+
+    ``title`` — заголовок документа в описи («Справка с места жительства»);
+    пусто — название пункта перечня. Перенос старого реестра кладёт сюда
+    название документа оттуда.
+    """
+
+    employee = models.ForeignKey(
+        Employee, on_delete=models.CASCADE, related_name="personnel_file_entries",
+    )
+    file_document_id = models.CharField(max_length=64)
+    item_code = models.CharField(max_length=64)
+    title = models.CharField(max_length=500, default="", db_default="", blank=True)
+    doc_date = models.DateField(null=True, blank=True)
+    doc_number = models.CharField(max_length=128, default="", db_default="", blank=True)
+    sheets = models.PositiveIntegerField(null=True, blank=True)
+    extracted_at = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Документ личного дела"
+        verbose_name_plural = "Документы личных дел"
+        constraints = [
+            models.UniqueConstraint(fields=["file_document_id"],
+                                    name="uq_personnel_file_entry_document"),
+        ]
+
+    def __str__(self) -> str:
+        return (f"<PersonnelFileEntry(employee_id={self.employee_id}, "
+                f"item={self.item_code!r}, document={self.file_document_id})>")
+
+
+class MilitaryStatus(models.TextChoices):
+    LIABLE = "liable", "Военнообязанный"
+    CONSCRIPT = "conscript", "Призывник"
+    NOT_LIABLE = "not_liable", "Не состоит на воинском учёте"
+
+
+class MilitaryRecord(HrBase):
+    """Сведения о воинском учёте — раздел личной карточки Т-2.
+
+    Юрлица ведут воинский учёт по личным карточкам Т-2 (Правила воинского
+    учёта, Приказ МО РК № 28, п. 71, Приложение 6) на всех работников по
+    трудовому договору; у военнообязанных и призывников заполняется раздел
+    сведений о воинском учёте. Отдельная модель, а не поля ``EmployeeCard``:
+    своё право (узел ``hr.employees.military``, ``access/0031``) — воинский
+    учёт ведёт не тот, кто видит паспорт, — и своя строка на сотрудника.
+
+    Поля — строки, а не справочники: формулировки (состав, звание, категория
+    годности) переносятся из военного билета как есть, и справочник отстал бы
+    от бланка при первой же их правке.
+    """
+
+    employee = models.OneToOneField(
+        Employee, on_delete=models.CASCADE, related_name="military_record", db_index=False,
+    )
+    status = models.CharField(
+        max_length=16, choices=MilitaryStatus.choices,
+        default=MilitaryStatus.NOT_LIABLE, db_default=MilitaryStatus.NOT_LIABLE.value,
+    )
+    reserve_category = models.CharField(max_length=16, default="", db_default="", blank=True)
+    rank = models.CharField(max_length=64, default="", db_default="", blank=True)
+    composition = models.CharField(max_length=64, default="", db_default="", blank=True)
+    specialty_code = models.CharField(max_length=32, default="", db_default="", blank=True)
+    fitness = models.CharField(max_length=32, default="", db_default="", blank=True)
+    commissariat = models.CharField(max_length=255, default="", db_default="", blank=True)
+    special_registration = models.CharField(max_length=255, default="", db_default="",
+                                            blank=True)
+    document = models.CharField(max_length=255, default="", db_default="", blank=True)
+    removed_at = models.DateField(null=True, blank=True)
+    removal_reason = models.CharField(max_length=255, default="", db_default="", blank=True)
+
+    class Meta:
+        verbose_name = "Воинский учёт"
+        verbose_name_plural = "Воинский учёт"
+
+    def __str__(self) -> str:
+        return f"<MilitaryRecord(employee_id={self.employee_id}, status={self.status!r})>"
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  Трудовой договор и ЕСУТД (личное дело, этап 3). Скан договора — файл
+#  личного дела (пункт ``pf_contract``); здесь — реквизиты и условия договора и
+#  отметки о внесении сведений в Единую систему учёта трудовых договоров.
+#  Сроки внесения считает ``apps/hr/personnel_file/esutd.py``.
+# ═══════════════════════════════════════════════════════════════════════════
+
+class ContractKind(models.TextChoices):
+    """Срок трудового договора — ст. 30 ТК РК."""
+
+    INDEFINITE = "indefinite", "На неопределённый срок"
+    FIXED_TERM = "fixed_term", "На определённый срок"
+    SPECIFIC_WORK = "specific_work", "На время выполнения определённой работы"
+    REPLACEMENT = "replacement", "На время замещения временно отсутствующего работника"
+    SEASONAL = "seasonal", "На время выполнения сезонной работы"
+
+
+class EmploymentType(models.TextChoices):
+    MAIN = "main", "Основное место работы"
+    INTERNAL_PART_TIME = "internal_part_time", "Внутреннее совместительство"
+    EXTERNAL_PART_TIME = "external_part_time", "Внешнее совместительство"
+
+
+class WorkMode(models.TextChoices):
+    """Формат работы — ст. 138 ТК РК (дистанционная работа)."""
+
+    ON_SITE = "on_site", "На рабочем месте работодателя"
+    REMOTE = "remote", "Дистанционная работа"
+    COMBINED = "combined", "Комбинированный формат"
+
+
+class AmendmentKind(models.TextChoices):
+    CHANGE = "change", "Изменение условий"
+    EXTENSION = "extension", "Продление срока"
+    REINSTATEMENT = "reinstatement", "Восстановление на работе"
+
+
+class EmploymentContract(HrBase):
+    """Трудовой договор сотрудника.
+
+    Договоров у сотрудника может быть несколько: прежний прекращённый и
+    новый, основной и внутреннее совместительство. ``signed_at`` — дата
+    подписания обеими сторонами: от неё идёт срок внесения в ЕСУТД.
+    ``terminated_at`` и ``termination_basis`` — прекращение (дата и статья ТК
+    РК); увольнение сотрудника договор само не прекращает, но реестр ЕСУТД
+    показывает уволенного с действующим договором как ждущего внесения.
+
+    ``esutd_registered_at``/``esutd_termination_registered_at`` — когда
+    сведения о заключении и о прекращении внесены в ЕСУТД (ручная отметка
+    кадровика: интеграции с ЕСУТД нет).
+    """
+
+    employee = models.ForeignKey(
+        Employee, on_delete=models.CASCADE, related_name="employment_contracts",
+    )
+    number = models.CharField(max_length=64, default="", db_default="", blank=True)
+    signed_at = models.DateField()
+    start_date = models.DateField()
+    kind = models.CharField(max_length=16, choices=ContractKind.choices,
+                            default=ContractKind.INDEFINITE,
+                            db_default=ContractKind.INDEFINITE.value)
+    end_date = models.DateField(null=True, blank=True)
+    probation_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    employment_type = models.CharField(max_length=24, choices=EmploymentType.choices,
+                                       default=EmploymentType.MAIN,
+                                       db_default=EmploymentType.MAIN.value)
+    work_mode = models.CharField(max_length=16, choices=WorkMode.choices,
+                                 default=WorkMode.ON_SITE, db_default=WorkMode.ON_SITE.value)
+    esutd_registered_at = models.DateField(null=True, blank=True)
+    terminated_at = models.DateField(null=True, blank=True)
+    termination_basis = models.CharField(max_length=255, default="", db_default="", blank=True)
+    esutd_termination_registered_at = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Трудовой договор"
+        verbose_name_plural = "Трудовые договоры"
+        constraints = [
+            # Пара ``start_date``/``end_date`` — в ``htqweb.date_rules.DATE_PAIRS``.
+            models.CheckConstraint(
+                condition=models.Q(end_date__isnull=True)
+                | models.Q(end_date__gte=models.F("start_date")),
+                name="ck_hr_employment_contract_dates"),
+        ]
+
+    def __str__(self) -> str:
+        return (f"<EmploymentContract(employee_id={self.employee_id}, "
+                f"number={self.number!r}, signed_at={self.signed_at})>")
+
+
+class ContractAmendment(HrBase):
+    """Дополнительное соглашение к трудовому договору.
+
+    Продление (``kind=extension``) несёт новую дату окончания —
+    ``new_end_date``; договор её не перезаписывает, действующий срок
+    договора — дата последнего продления (``contracts.effective_end_date``).
+    Восстановление на работе по решению суда или согласительной комиссии
+    (``reinstatement``) вносится в ЕСУТД в свой срок — 10 рабочих дней.
+    """
+
+    contract = models.ForeignKey(
+        EmploymentContract, on_delete=models.CASCADE, related_name="amendments",
+    )
+    number = models.CharField(max_length=64, default="", db_default="", blank=True)
+    signed_at = models.DateField()
+    effective_date = models.DateField(null=True, blank=True)
+    kind = models.CharField(max_length=16, choices=AmendmentKind.choices,
+                            default=AmendmentKind.CHANGE, db_default=AmendmentKind.CHANGE.value)
+    subject = models.TextField(default="", db_default="", blank=True)
+    new_end_date = models.DateField(null=True, blank=True)
+    esutd_registered_at = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Дополнительное соглашение"
+        verbose_name_plural = "Дополнительные соглашения"
+
+    def __str__(self) -> str:
+        return (f"<ContractAmendment(contract_id={self.contract_id}, "
+                f"number={self.number!r}, kind={self.kind!r})>")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  Поощрения без денег (личное дело, этап 4). Денежное поощрение — премия
+#  (``Bonus``, согласуется); здесь — благодарности, грамоты, награды, звания.
+# ═══════════════════════════════════════════════════════════════════════════
+
+class AwardKind(models.TextChoices):
+    GRATITUDE = "gratitude", "Благодарность"
+    CERTIFICATE = "certificate", "Почётная грамота"
+    GIFT = "gift", "Ценный подарок"
+    STATE_AWARD = "state_award", "Государственная награда"
+    HONORARY_TITLE = "honorary_title", "Почётное звание"
+    ACADEMIC_DEGREE = "academic_degree", "Учёная степень"
+
+
+#: Виды, при которых личное дело хранится постоянно, а не 75 лет (Перечень
+#: № 279-НҚ, п. 462 пп. 3: дела лиц, имеющих государственные награды,
+#: почётные звания, учёные степени). Используется на этапе 5 (архив).
+PERMANENT_STORAGE_AWARDS = frozenset({
+    AwardKind.STATE_AWARD.value, AwardKind.HONORARY_TITLE.value, AwardKind.ACADEMIC_DEGREE.value,
+})
+
+
+class Award(HrBase):
+    """Поощрение работника без денег: благодарность, грамота, ценный подарок,
+    государственная награда, почётное звание, учёная степень.
+
+    Не согласуется: поощрение объявляет приказ, который кадровик оформляет
+    сам, а в системе остаётся запись о факте — для личного дела (пункт
+    ``pf_award``), раздела «Поощрения и награды» личной карточки Т-2 и срока
+    хранения дела (``PERMANENT_STORAGE_AWARDS``).
+    """
+
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="awards")
+    kind = models.CharField(max_length=24, choices=AwardKind.choices,
+                            default=AwardKind.GRATITUDE, db_default=AwardKind.GRATITUDE.value)
+    title = models.CharField(max_length=255, default="", db_default="", blank=True)
+    awarded_at = models.DateField()
+    basis = models.CharField(max_length=255, default="", db_default="", blank=True)
+    note = models.TextField(default="", db_default="", blank=True)
+
+    class Meta:
+        verbose_name = "Поощрение"
+        verbose_name_plural = "Поощрения"
+
+    def __str__(self) -> str:
+        return f"<Award(id={self.id}, employee_id={self.employee_id}, kind={self.kind!r})>"
+
+
+# ── регистрация кадровых документов (учёт по запросу ФД, 20.11) ─────────────
+
+class RegistrationJournal(models.TextChoices):
+    """Журналы регистрации кадровых документов. Номер документа — порядковый
+    в журнале с начала года плюс индекс журнала («12-к»); индексы и названия
+    компания меняет в настройках (``registration_service.journal_settings``)."""
+
+    PERSONNEL = "personnel", "Приказы по личному составу"
+    LEAVE = "leave", "Отпуска"
+    TRIP = "trip", "Командировки"
+    INCENTIVE = "incentive", "Поощрения"
+    DISCIPLINE = "discipline", "Взыскания"
+
+
+class DocSequence(models.Model):
+    """Счётчик номеров журнала за год — ``last`` последний выданный номер.
+
+    Выдаёт номер атомарный upsert (``registration_service._next_seq``), как у
+    ``bpp.NumberSequence``: уникальность ``(journal, year)`` сериализует
+    одновременные регистрации без блокировок. ``base`` — последний номер,
+    выданный на бумаге до запуска системы в этом году: номера до него не
+    считаются пропусками журнала.
+    """
+
+    journal = models.CharField(max_length=16, choices=RegistrationJournal.choices)
+    year = models.PositiveSmallIntegerField()
+    last = models.PositiveIntegerField(default=0, db_default=0)
+    base = models.PositiveIntegerField(default=0, db_default=0)
+
+    class Meta:
+        verbose_name = "Счётчик журнала регистрации"
+        verbose_name_plural = "Счётчики журналов регистрации"
+        constraints = [
+            models.UniqueConstraint(fields=["journal", "year"], name="uq_hr_doc_sequence"),
+        ]
+
+    def __str__(self) -> str:
+        return f"<DocSequence({self.journal}, {self.year}, last={self.last})>"
+
+
+class DocRegistration(HrBase):
+    """Запись журнала регистрации: какой документ под каким номером.
+
+    Отдельный реестр, а не поля в каждой модели документа: журнал «Отпуска»
+    общий у заявлений на отпуск и графика, «Поощрения» — у премий и
+    поощрений, а уникальность номера в журнале держит одна таблица.
+    Документ адресуется ключом типа (``hr_documents_service.SPECS``) и id —
+    как и в ручках. Аннулированный номер остаётся в журнале и повторно не
+    выдаётся (уникальность ``(journal, year, seq)`` — без условия).
+    """
+
+    journal = models.CharField(max_length=16, choices=RegistrationJournal.choices)
+    year = models.PositiveSmallIntegerField()
+    seq = models.PositiveIntegerField()
+    #: Снимок «12-к»: смена индекса журнала старые номера не переписывает.
+    number = models.CharField(max_length=32)
+    reg_date = models.DateField()
+    doc = models.CharField(max_length=32)
+    object_id = models.PositiveIntegerField()
+    employee = models.ForeignKey(Employee, null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="doc_registrations")
+    title = models.CharField(max_length=500, default="", db_default="", blank=True)
+    registered_by = models.IntegerField(null=True, blank=True)
+    manual = models.BooleanField(default=False, db_default=False)
+    annulled_at = models.DateTimeField(null=True, blank=True)
+    annulled_by = models.IntegerField(null=True, blank=True)
+    annul_reason = models.CharField(max_length=500, default="", db_default="", blank=True)
+
+    class Meta:
+        verbose_name = "Регистрация кадрового документа"
+        verbose_name_plural = "Журнал регистрации кадровых документов"
+        constraints = [
+            models.UniqueConstraint(fields=["journal", "year", "seq"],
+                                    name="uq_hr_doc_registration_number"),
+            models.UniqueConstraint(fields=["doc", "object_id"],
+                                    condition=models.Q(annulled_at__isnull=True),
+                                    name="uq_hr_doc_registration_live"),
+        ]
+        indexes = [models.Index(fields=["doc", "object_id"], name="ix_hr_doc_registration_doc")]
+
+    def __str__(self) -> str:
+        return f"<DocRegistration({self.number} от {self.reg_date}, {self.doc}#{self.object_id})>"
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  Обучение с деньгами (учёт по запросу ФД, этап C; миграция 0046):
+#  раздел 5 Т-2 «Повышение квалификации и обучение» переехал из JSON групп
+#  анкеты (``EmployeeGroups.data["trainings"]``, перенос — 0047) в модель.
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TrainingPayer(models.TextChoices):
+    COMPANY = "company", "Компания"
+    EMPLOYEE = "employee", "Работник"
+    SHARED = "shared", "Компания и работник"
+
+
+class TrainingPayment(models.TextChoices):
+    NONE = "none", "Без оплаты"
+    INVOICE = "invoice", "Счёт учебного центра"
+    ACCOUNTABLE = "accountable", "Через подотчёт"
+    REIMBURSEMENT = "reimbursement", "Возмещение работнику"
+
+
+class TrainingRefundRule(models.TextChoices):
+    PRO_RATA = "pro_rata", "Пропорционально недоработанному сроку"
+    NONE = "none", "Не возмещается"
+
+
+class Training(HrBase):
+    """Повышение квалификации, переподготовка, обучение — раздел 5 Т-2.
+
+    Сведения (курс, организация, даты, документ) видит и правит тот, кто ведёт
+    анкету Т-2 (узел ``hr.employees.family``); деньги — стоимость, кто платит,
+    способ оплаты, счёт в «Закупках и оплатах», сумма к возмещению — только
+    держатель права «Зарплата и премия» (``hr.employees.salary``).
+
+    Договор обучения — ст. 116 п. 6 и ст. 118 п. 4 ТК РК: письменное
+    соглашение, в котором обязательны срок отработки и порядок возмещения
+    затрат пропорционально недоработанному сроку. Случаи, когда работник не
+    возмещает, определяет сам договор, поэтому система считает сумму, а
+    удержание (ст. 115 п. 2 пп. 2, не больше 50 % зарплаты в месяц — п. 3)
+    кадровик передаёт в «Начисления» сам.
+    """
+
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="trainings")
+    course = models.CharField(max_length=255)
+    organization = models.CharField(max_length=255, default="", db_default="", blank=True)
+    date_from = models.DateField(null=True, blank=True)
+    date_to = models.DateField(null=True, blank=True)
+    #: Сертификат, свидетельство: вид, серия, номер.
+    document = models.CharField(max_length=255, default="", db_default="", blank=True)
+    note = models.TextField(default="", db_default="", blank=True)
+
+    # Деньги.
+    cost = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    payer = models.CharField(max_length=16, choices=TrainingPayer.choices,
+                             default=TrainingPayer.COMPANY,
+                             db_default=TrainingPayer.COMPANY.value)
+    #: Доля компании, %: «Компания» — 100, «Работник» — 0.
+    company_share = models.DecimalField(max_digits=5, decimal_places=2, default=100,
+                                        db_default=100)
+    payment = models.CharField(max_length=16, choices=TrainingPayment.choices,
+                               default=TrainingPayment.NONE,
+                               db_default=TrainingPayment.NONE.value)
+    # Счёт учебного центра в «Закупках и оплатах» (``СЧ-ГГГГ-NNNNNN``) и
+    # последнее, что о нём узнали (``bpp.interface.find_by_number``).
+    bpp_invoice_number = models.CharField(max_length=32, default="", db_default="", blank=True)
+    invoice_status = models.CharField(max_length=32, default="", db_default="", blank=True)
+    invoice_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    invoice_paid = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    invoice_checked_at = models.DateTimeField(null=True, blank=True)
+
+    # Договор обучения и отработка.
+    agreement_number = models.CharField(max_length=64, default="", db_default="", blank=True)
+    agreement_date = models.DateField(null=True, blank=True)
+    workoff_from = models.DateField(null=True, blank=True)
+    workoff_to = models.DateField(null=True, blank=True)
+    refund_rule = models.CharField(max_length=16, choices=TrainingRefundRule.choices,
+                                   default=TrainingRefundRule.PRO_RATA,
+                                   db_default=TrainingRefundRule.PRO_RATA.value)
+
+    #: Метка строки анкеты, из которой запись перенесена (``0047``): повторный
+    #: перенос её узнаёт и не дублирует.
+    legacy_ref = models.CharField(max_length=64, default="", db_default="", blank=True)
+    created_by = models.IntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-date_from", "-id")
+        verbose_name = "Обучение сотрудника"
+        verbose_name_plural = "Обучение сотрудников"
+        constraints = [
+            models.CheckConstraint(
+                condition=(models.Q(date_from__isnull=True) | models.Q(date_to__isnull=True)
+                           | models.Q(date_from__lte=models.F("date_to"))),
+                name="ck_hr_training_dates"),
+            models.CheckConstraint(
+                condition=(models.Q(workoff_from__isnull=True) | models.Q(workoff_to__isnull=True)
+                           | models.Q(workoff_from__lte=models.F("workoff_to"))),
+                name="ck_hr_training_workoff_dates"),
+            models.CheckConstraint(condition=models.Q(cost__isnull=True) | models.Q(cost__gte=0),
+                                   name="ck_hr_training_cost"),
+            models.CheckConstraint(condition=models.Q(company_share__gte=0)
+                                   & models.Q(company_share__lte=100),
+                                   name="ck_hr_training_share"),
+            models.UniqueConstraint(fields=["employee", "legacy_ref"],
+                                    condition=~models.Q(legacy_ref=""),
+                                    name="uq_hr_training_legacy_ref"),
+        ]
+
+    def __str__(self) -> str:
+        return f"<Training({self.course}, employee={self.employee_id})>"

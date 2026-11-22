@@ -47,6 +47,8 @@ export const ACCESS_MODULES: readonly AccessModule[] = [
   { name: 'notifications', titleKey: 'access.modules.notifications', fallback: 'Уведомления' },
   // Тендерный модуль закупок (docs/plans/2026-10-06-tender-master-plan.md).
   { name: 'tender', titleKey: 'access.modules.tender', fallback: 'Тендеры' },
+  // Кадровые документы с деньгами в бухгалтерию (учёт по запросу ФД, этап B).
+  { name: 'payroll', titleKey: 'access.modules.payroll', fallback: 'Начисления' },
 ] as const;
 
 export const MODULE_NAMES: readonly string[] = ACCESS_MODULES.map((m) => m.name);

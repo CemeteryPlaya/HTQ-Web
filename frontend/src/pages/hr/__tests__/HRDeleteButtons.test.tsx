@@ -8,9 +8,9 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 //
 // HRLayout тянет Header/Footer со всем окружением приложения — к предмету
 // теста отношения не имеет (тот же приём, что в HRDepartments.test.tsx).
-// usePermissions мокаем, чтобы управлять правами явно: четыре разрушающие
-// кадровые ручки (закрытие вакансии, удаление отклика, записи учёта
-// времени, документа) стоят на сервере под module="hr", level="admin", а
+// usePermissions мокаем, чтобы управлять правами явно: разрушающие
+// кадровые ручки (удаление записи учёта времени, документа; подбор с 22.11
+// проверяет узел hr.recruitment — его кнопки в features/hr/recruitment) стоят на сервере под module="hr", level="admin", а
 // не под старым companyWide (write + область «компания») — держатель
 // именной роли с write на всю компанию, но без delete, видел бы кнопку и
 // получал 403.
@@ -52,8 +52,6 @@ vi.mock('@/api/client', () => ({
 
 import api from '@/api/client';
 import HRDocuments from '../HRDocuments';
-import HRVacancies from '../HRVacancies';
-import HRApplications from '../HRApplications';
 import HRTimeTracking from '../HRTimeTracking';
 
 const mockedApi = vi.mocked(api, true);
@@ -76,37 +74,6 @@ const DOCUMENTS = [
 
 const EMPLOYEES = [
   { id: 1, first_name: 'Иван', last_name: 'Иванов', middle_name: null, email: 'ivanov@htq.kz' },
-];
-
-const VACANCIES = [
-  {
-    id: 1,
-    title: 'Инженер-строитель',
-    department: null,
-    department_name: '',
-    status: 'open',
-    created_by_name: '',
-    applications_count: 0,
-    salary_min: null,
-    salary_max: null,
-    created_at: '2026-01-01',
-  },
-];
-
-const DEPARTMENTS: Array<{ id: number; name: string }> = [];
-
-const APPLICATIONS = [
-  {
-    id: 1,
-    vacancy: 1,
-    first_name: 'Пётр',
-    last_name: 'Петров',
-    email: 'petrov@htq.kz',
-    phone: '',
-    vacancy_title: 'Инженер-строитель',
-    status: 'new' as const,
-    created_at: '2026-01-01',
-  },
 ];
 
 const TIME_ENTRIES = [
@@ -133,9 +100,6 @@ beforeEach(() => {
   mockedApi.get.mockImplementation(((url: string) => {
     if (url === 'hr/v1/documents/') return Promise.resolve({ data: DOCUMENTS });
     if (url === 'hr/v1/employees/') return Promise.resolve({ data: EMPLOYEES });
-    if (url === 'hr/v1/vacancies/') return Promise.resolve({ data: VACANCIES });
-    if (url === 'hr/v1/departments/') return Promise.resolve({ data: DEPARTMENTS });
-    if (url === 'hr/v1/applications/') return Promise.resolve({ data: APPLICATIONS });
     if (url === 'hr/v1/time-tracking/') return Promise.resolve({ data: TIME_ENTRIES });
     return Promise.resolve({ data: [] });
   }) as never);
@@ -163,36 +127,6 @@ describe('кнопки удаления кадровых экранов', () => 
       renderWithProviders(<HRDocuments />);
       expect(await screen.findByText('Трудовой договор №1')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /удалить/i })).toBeInTheDocument();
-    });
-  });
-
-  describe('HRVacancies — закрытие вакансии', () => {
-    it('не показывает закрытие вакансии держателю write', async () => {
-      access.hr = 'write';
-      renderWithProviders(<HRVacancies />);
-      expect(await screen.findByText('Инженер-строитель')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /удалить/i })).not.toBeInTheDocument();
-    });
-
-    it('показывает закрытие вакансии держателю admin', async () => {
-      access.hr = 'admin';
-      renderWithProviders(<HRVacancies />);
-      expect(await screen.findAllByRole('button', { name: /удалить/i })).not.toHaveLength(0);
-    });
-  });
-
-  describe('HRApplications — удаление отклика', () => {
-    it('не показывает удаление отклика держателю write', async () => {
-      access.hr = 'write';
-      renderWithProviders(<HRApplications />);
-      expect(await screen.findByText('Пётр Петров')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /удалить/i })).not.toBeInTheDocument();
-    });
-
-    it('показывает удаление отклика держателю admin', async () => {
-      access.hr = 'admin';
-      renderWithProviders(<HRApplications />);
-      expect(await screen.findAllByRole('button', { name: /удалить/i })).not.toHaveLength(0);
     });
   });
 

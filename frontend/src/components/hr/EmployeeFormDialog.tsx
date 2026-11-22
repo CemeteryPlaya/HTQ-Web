@@ -40,6 +40,7 @@ import {
   type T2FormState,
 } from '@/components/hr/cardT2Fields';
 import { ShareEmployeeDialog } from '@/components/hr/ShareEmployeeDialog';
+import { T2FieldInput } from '@/components/hr/T2FieldInput';
 import EmployeeMatchNotice from '@/components/hr/EmployeeMatchNotice';
 import EmployeePrefillDialog from '@/components/hr/EmployeePrefillDialog';
 import NewAccountCredentials from '@/components/hr/NewAccountCredentials';
@@ -141,16 +142,44 @@ const blankForm = () => ({
   middle_name: '',
   email: '',
   avatar_url: '',
+  personnel_number: '',
 });
+
+/** Данные для новой карточки — например, принятого кандидата (рекрутинг). */
+export interface EmployeePrefill {
+  last_name?: string;
+  first_name?: string;
+  middle_name?: string;
+  email?: string;
+  phone?: string;
+  department_id?: number | null;
+  position_id?: number | null;
+  hire_date?: string | null;
+}
 
 interface Props {
   open: boolean;
   /** null — режим создания. */
   employee: Employee | null;
   onOpenChange: (open: boolean) => void;
+  /** Только в режиме создания: чем заполнить форму. */
+  prefill?: EmployeePrefill | null;
+  /** Только в режиме создания: карточка заведена (связать её с кандидатом). */
+  onCreated?: (employee: { id: number }) => void;
 }
 
-export function EmployeeFormDialog({ open, employee, onOpenChange }: Props) {
+const formFromPrefill = (prefill: EmployeePrefill | null | undefined) => (prefill ? {
+  last_name: prefill.last_name ?? '',
+  first_name: prefill.first_name ?? '',
+  middle_name: prefill.middle_name ?? '',
+  email: prefill.email ?? '',
+  phone: prefill.phone ?? '',
+  department: prefill.department_id ? String(prefill.department_id) : 'none',
+  position: prefill.position_id ? String(prefill.position_id) : 'none',
+  date_hired: prefill.hire_date ?? '',
+} : {});
+
+export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCreated }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -340,7 +369,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange }: Props) {
     setFieldErrors({});
     if (!employee) {
       initialFormRef.current = null;
-      setForm(blankForm());
+      setForm({ ...blankForm(), ...formFromPrefill(prefill) });
       return;
     }
     // Backend EmployeeOut использует user_id / вложенные position+department /
@@ -364,10 +393,11 @@ export function EmployeeFormDialog({ open, employee, onOpenChange }: Props) {
       middle_name: employee.middle_name || '',
       email: employee.email || '',
       avatar_url: employee.avatar_url || '',
+      personnel_number: employee.personnel_number || '',
     };
     initialFormRef.current = filled;
     setForm(filled);
-  }, [open, employee]);
+  }, [open, employee]); // eslint-disable-line react-hooks/exhaustive-deps -- prefill читается при открытии
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -383,7 +413,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange }: Props) {
         // статусе «уволен/приостановлен», и middle, сохранивший карточку с
         // нетронутыми полями, получал бы 403 за то, чего не менял.
         const initial = initialFormRef.current;
-        const changed = (key: 'status' | 'position' | 'department' | 'date_dismissed') =>
+        const changed = (key: 'status' | 'position' | 'department' | 'date_dismissed' | 'personnel_number') =>
           !initial || form[key] !== initial[key];
         const patch: Record<string, unknown> = {
           phone: form.phone || undefined,
@@ -398,6 +428,8 @@ export function EmployeeFormDialog({ open, employee, onOpenChange }: Props) {
         if (changed('position') && form.position !== 'none') patch.position_id = Number(form.position);
         if (changed('department') && form.department !== 'none') patch.department_id = Number(form.department);
         if (changed('date_dismissed') && form.date_dismissed) patch.termination_date = form.date_dismissed;
+        // Пустая строка — «снять номер» (сервер хранит незаданный как NULL).
+        if (changed('personnel_number')) patch.personnel_number = form.personnel_number.trim();
         if (cardT2) patch.card_t2 = cardT2;
         // card_t2 может нести зарплату/паспорт/ИИН — в консоль их не пишем,
         // только какие секции ушли (см. заголовок «Финансовые данные
@@ -429,6 +461,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange }: Props) {
         hire_date: form.date_hired,
         status: backendStatus,
         bio: form.notes || undefined,
+        personnel_number: form.personnel_number.trim() || undefined,
       };
       // Учётка необязательна: карточку заводят и на человека, которого в
       // платформе ещё нет, — привязать её можно позже.
@@ -467,6 +500,8 @@ export function EmployeeFormDialog({ open, employee, onOpenChange }: Props) {
       queryClient.invalidateQueries({ queryKey: ['hr-employees'] });
       queryClient.invalidateQueries({ queryKey: ['hr-employee-users'] });
       if (editing) queryClient.invalidateQueries({ queryKey: ['hr-card-t2', editing.id] });
+      const createdId = (saved as { id?: number } | undefined)?.id;
+      if (!editing && onCreated && createdId) onCreated({ id: createdId });
       onOpenChange(false);
       setFormError(null);
       setFieldErrors({});
@@ -1179,6 +1214,20 @@ export function EmployeeFormDialog({ open, employee, onOpenChange }: Props) {
                 )}
                 <DateInput value={form.date_dismissed} readOnly={!canTransferEmployee} onChange={(value) => setForm({ ...form, date_dismissed: value })} />
               </label>
+              {/* Табельный номер (личное дело, этап 3): уникален в компании,
+                  занятый — 409 с понятным текстом от сервера. */}
+              <label className="grid gap-2 text-sm">
+                {t('hr.pages.employees.fields.personnelNumber', 'Табельный номер')}
+                {fieldErrors.personnel_number && (
+                  <span className="text-xs text-destructive">{fieldErrors.personnel_number}</span>
+                )}
+                <Input
+                  value={form.personnel_number}
+                  maxLength={32}
+                  readOnly={!canWriteBasic}
+                  onChange={(e) => setForm({ ...form, personnel_number: e.target.value })}
+                />
+              </label>
             </div>
 
             <label className="grid gap-2 text-sm">
@@ -1227,19 +1276,18 @@ export function EmployeeFormDialog({ open, employee, onOpenChange }: Props) {
                           <Label htmlFor={`t2-${section}-${f.name}`} className="text-sm">
                             {t(f.labelKey, f.labelFallback)}
                           </Label>
-                          <Input
+                          <T2FieldInput
                             id={`t2-${section}-${f.name}`}
-                            type={f.kind === 'date' ? 'date' : 'text'}
-                            inputMode={f.kind === 'money' ? 'decimal' : undefined}
+                            field={f}
                             readOnly={!canEdit}
                             value={t2Form[section][f.name] ?? ''}
-                            onChange={(e) =>
+                            onChange={(value) =>
                               setT2Form((prev) => ({
                                 ...prev,
-                                [section]: { ...prev[section], [f.name]: e.target.value },
+                                [section]: { ...prev[section], [f.name]: value },
                               }))
                             }
-                            aria-invalid={Boolean(t2Errors[errorKey])}
+                            invalid={Boolean(t2Errors[errorKey])}
                           />
                           {t2Errors[errorKey] && (
                             <p className="text-xs text-destructive">{t2Errors[errorKey]}</p>

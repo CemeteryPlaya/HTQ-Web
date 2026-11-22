@@ -20,8 +20,12 @@ import { updateCardT2 } from '@/api/hr';
 
 const mockUpdate = vi.mocked(updateCardT2);
 
+// Подпись оклада в русской локали — «Зарплата», запасной текст — «Оклад»:
+// тесты загружают настоящие переводы (src/test/setup.ts), поэтому ищем по обоим.
+const SALARY = /Оклад|Зарплата/;
+
 function renderDialog(
-  section: 'financial' | 'personal' | 'certs',
+  section: 'financial' | 'personal',
   values: Record<string, string | null> | undefined,
   onClose = vi.fn(),
 ) {
@@ -56,7 +60,7 @@ describe('CardT2SectionDialog', () => {
   it('заполняет «Финансы» у сотрудника БЕЗ карточки (все значения null)', async () => {
     renderDialog('financial', { salary: null, bonus: null, bank_account: null });
 
-    typeInto(/Оклад/, '450000');
+    typeInto(SALARY, '450000');
     typeInto(/Банковский счёт/, 'KZ123');
     save();
 
@@ -77,15 +81,31 @@ describe('CardT2SectionDialog', () => {
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
     const [, section, payload] = mockUpdate.mock.calls[0]!;
     expect(section).toBe('personal');
-    expect(Object.keys(payload).sort()).toEqual(
-      ['birth_date', 'birth_place', 'citizenship', 'inn', 'passport_data'],
-    );
+    expect(Object.keys(payload).sort()).toEqual([
+      'birth_date', 'birth_place', 'citizenship', 'citizenship_kind', 'gender', 'id_doc_issued_at',
+      'id_doc_issued_by', 'id_doc_kind', 'id_doc_number', 'id_doc_valid_to', 'inn',
+      'marital_status', 'passport_data', 'registration_address', 'residence_address',
+    ]);
+  });
+
+  it('выбор из списка уходит кодом бэкенда, а не подписью', async () => {
+    renderDialog('personal', undefined);
+
+    act(() => {
+      fireEvent.change(screen.getByLabelText(/^Пол$/), { target: { value: 'female' } });
+    });
+    save();
+
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    const payload = mockUpdate.mock.calls[0]![2];
+    expect(payload.gender).toBe('female');
+    expect(payload.id_doc_kind).toBeNull();
   });
 
   it('нормализует запятую в сумме к точке', async () => {
     renderDialog('financial', undefined);
 
-    typeInto(/Оклад/, '450000,50');
+    typeInto(SALARY, '450000,50');
     save();
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
@@ -95,7 +115,7 @@ describe('CardT2SectionDialog', () => {
   it('не отправляет запрос при нечисловой сумме и показывает ошибку', () => {
     renderDialog('financial', undefined);
 
-    typeInto(/Оклад/, 'много');
+    typeInto(SALARY, 'много');
     save();
 
     expect(mockUpdate).not.toHaveBeenCalled();
@@ -103,21 +123,21 @@ describe('CardT2SectionDialog', () => {
   });
 
   it('подставляет уже сохранённые значения при открытии', () => {
-    renderDialog('certs', {
-      sro_permit_number: 'СРО-77',
-      sro_permit_expiry: '2027-01-31',
-      safety_cert_number: null,
-      safety_cert_expiry: null,
+    renderDialog('personal', {
+      id_doc_number: '045678912',
+      id_doc_valid_to: '2030-05-01',
+      marital_status: 'married',
     });
 
-    expect(screen.getByLabelText(/Номер допуска СРО/)).toHaveValue('СРО-77');
-    expect(screen.getByLabelText(/Срок действия допуска СРО/)).toHaveValue('2027-01-31');
+    expect(screen.getByLabelText(/Номер документа/)).toHaveValue('045678912');
+    expect(screen.getByLabelText(/Действителен до/)).toHaveValue('2030-05-01');
+    expect(screen.getByLabelText(/Семейное положение/)).toHaveValue('married');
   });
 
   it('закрывается после успешного сохранения', async () => {
     const { onClose } = renderDialog('financial', undefined);
 
-    typeInto(/Оклад/, '1000');
+    typeInto(SALARY, '1000');
     save();
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());

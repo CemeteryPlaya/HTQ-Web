@@ -34,6 +34,7 @@ from apps.hr.models import (
     PersonnelOrder, PersonnelOrderKind, Policy, PolicyKind, Reprimand, ReprimandSeverity,
     StaffingPosition, VacationSchedule,
 )
+from apps.hr.services import registration_service
 from apps.signoff import interface as signoff
 
 
@@ -179,6 +180,12 @@ def _personnel_order_on_approved(subject_id: int) -> None:
     # (миграция 0034 расширила историю с 64), и обрезки здесь нет намеренно —
     # молча потерять хвост номера приказа хуже, чем упасть. То, что длины
     # совпадают, держит тест ``test_a_long_basis_survives_approval``.
+    #
+    # Зарегистрированный приказ (кнопка «Зарегистрировать», учёт по запросу
+    # ФД) пишет в историю свой номер «№ 12-к от …», иначе — основание. Это
+    # содержимое того же эффекта, а не новый: номер ставит кадровик руками,
+    # здесь он лишь не затирается при повторном утверждении.
+    registration = registration_service.live("orders", order.pk)
     PersonnelHistory.objects.update_or_create(
         source_order=order,
         defaults={
@@ -188,7 +195,8 @@ def _personnel_order_on_approved(subject_id: int) -> None:
             "event_date": order.effective_date,
             "to_department_id": order.department_id,
             "to_position_id": order.position_id,
-            "order_number": order.basis,
+            "order_number": (registration_service.label(registration)
+                             if registration else order.basis),
             "comment": order.comment,
         },
     )

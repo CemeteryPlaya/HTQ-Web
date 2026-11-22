@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, X, Plus } from 'lucide-react';
@@ -22,7 +22,11 @@ import {
     createTask, fetchProjects, fetchSites, fetchTaskTypes, createTaskType,
     fetchContractors, fetchContractorWorkers, fetchRoadmaps, fetchSiteBlocks,
 } from '@/api/tasks';
-import { fetchDepartments, fetchEmployees } from '@/api/hr';
+import { fetchDepartments, fetchEmployees, fetchPositions } from '@/api/hr';
+import { RecruitmentTaskFields } from '@/features/hr/recruitment/RecruitmentTaskFields';
+import {
+    emptyRecruitmentDraft, recruitmentPayload, type RecruitmentDraft,
+} from '@/features/hr/recruitment/recruitmentDraft';
 import { reportApiError } from '@/lib/apiError';
 import { TASK_PRIORITY, TASK_PRIORITY_ORDER } from '@/lib/tasks/priority';
 import type { Task, TaskPriority, TaskStatus, AssigneeRole, TaskTypeRef } from '@/types/tasks';
@@ -44,10 +48,16 @@ export interface CreateTaskModalProps {
     defaultProject?: number;
     defaultAssignee?: number;
     defaultDepartment?: number;
+    /** Тип по умолчанию (slug): «Заявка на подбор» в Рекрутинге — `recruitment`. */
+    defaultType?: string;
 }
+
+/** Тип задачи, у которого вместо отделов и исполнителей — блок заявки на подбор. */
+const RECRUITMENT_TYPE = 'recruitment';
 
 export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     open, onOpenChange, defaultParent, defaultProject, defaultAssignee, defaultDepartment,
+    defaultType,
 }) => {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
@@ -90,6 +100,11 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     // New-type inline create state. Slug is auto-generated server-side.
     const [newType, setNewType] = useState({ open: false, name: '', color: '#6b7280' });
 
+    // Блок заявки на подбор (рекрутинг, 22.11) и последний предложенный
+    // заголовок: свой заголовок человека предложение не затирает.
+    const [recruitment, setRecruitment] = useState<RecruitmentDraft>(emptyRecruitmentDraft());
+    const autoSummary = useRef('');
+
     useEffect(() => {
         if (open) {
             setForm(prev => ({
@@ -97,7 +112,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 parent: defaultParent || prev.parent,
                 project: defaultProject ? String(defaultProject) : prev.project,
                 projectMode: defaultProject ? 'attached' : prev.projectMode,
-                task_type: defaultParent ? 'subtask' : prev.task_type,
+                task_type: defaultParent ? 'subtask' : (defaultType || prev.task_type),
             }));
             if (defaultDepartment) {
                 setDepartmentIds(prev => (prev.length ? prev : [defaultDepartment]));
@@ -108,11 +123,35 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 );
             }
         }
-    }, [open, defaultParent, defaultAssignee, defaultDepartment, defaultProject]);
+    }, [open, defaultParent, defaultAssignee, defaultDepartment, defaultProject, defaultType]);
 
     const { data: departments = [] } = useQuery({ queryKey: ['hr-departments'], queryFn: fetchDepartments, enabled: open });
     const { data: projects = [] } = useQuery({ queryKey: ['hr-projects'], queryFn: () => fetchProjects(), enabled: open });
     const { data: taskTypes = [] } = useQuery({ queryKey: ['hr-task-types'], queryFn: fetchTaskTypes, enabled: open });
+    // Типы, которые ставит только система (собеседование, выход сотрудника),
+    // в окне не предлагаются; уже выбранный тип остаётся в списке.
+    const pickableTypes = taskTypes.filter((tt) => tt.creatable !== false || tt.slug === form.task_type);
+    const selectedType = taskTypes.find((tt) => tt.slug === form.task_type);
+    const isRecruitment = form.task_type === RECRUITMENT_TYPE;
+    const { data: positions = [] } = useQuery({
+        queryKey: ['hr-positions'], queryFn: fetchPositions, enabled: open && isRecruitment,
+    });
+
+    // Заголовок заявки предлагается сам: «Подбор: Инженер ПТО — 2 чел.».
+    useEffect(() => {
+        if (!isRecruitment) return;
+        const position = positions.find((p) => String(p.id) === recruitment.position_id);
+        if (!position) return;
+        const count = Number(recruitment.headcount) || 1;
+        const suggestion = t('hr.recruitment.request.summary', 'Подбор: {{position}} — {{count}} чел.',
+            { position: position.title, count });
+        // Прежнее предложение — до перезаписи: обновитель setForm выполнится
+        // позже, когда в ref уже лежит новое.
+        const previous = autoSummary.current;
+        autoSummary.current = suggestion;
+        setForm((prev) => (prev.summary === '' || prev.summary === previous
+            ? { ...prev, summary: suggestion } : prev));
+    }, [isRecruitment, positions, recruitment.position_id, recruitment.headcount, t]);
     const { data: sites = [] } = useQuery({ queryKey: ['sites'], queryFn: () => fetchSites(), enabled: open });
     // Роудмапы сужены до выбранного проекта, блоки — до выбранного объекта:
     // то же правило, что на сервере, иначе форма предлагала бы вариант,
@@ -210,6 +249,10 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             queryClient.invalidateQueries({ queryKey: ['hr-tasks'] });
             if (defaultParent) queryClient.invalidateQueries({ queryKey: ['hr-task', String(defaultParent)] });
             queryClient.invalidateQueries({ queryKey: ['hr-projects'] });
+            // Заявка на подбор заводит вакансию — реестр Рекрутинга перечитывается.
+            queryClient.invalidateQueries({ queryKey: ['recruitment'] });
+            setRecruitment(emptyRecruitmentDraft());
+            autoSummary.current = '';
             onOpenChange(false);
             setForm({
                 summary: '', description: '', task_type: 'task', priority: 'medium',
@@ -263,6 +306,22 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
         }
         if (hasBrokenDate) {
             toast.error(INVALID_DATE);
+            return;
+        }
+        if (isRecruitment) {
+            // Заявка на подбор: отдел, срок и проверки ставит сервер, исполнителей
+            // в чужой отдел не назначают — уходят только заголовок и блок заявки.
+            const extension = recruitmentPayload(recruitment, t);
+            if (typeof extension === 'string') {
+                toast.error(extension);
+                return;
+            }
+            // `extension` у создаваемой задачи — блок заявки, а не блок карточки
+            // из ответа, поэтому через `unknown`.
+            createMutation.mutate({
+                summary: form.summary, description: form.description, task_type: RECRUITMENT_TYPE,
+                priority: form.priority, status: 'todo', extension,
+            } as unknown as Partial<Task>);
             return;
         }
         if (reversedDates) {
@@ -387,7 +446,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                             >
                                 <SelectTrigger><SelectValue /></SelectTrigger>
                                 <SelectContent>
-                                    {taskTypes.map((tt: TaskTypeRef) => (
+                                    {pickableTypes.map((tt: TaskTypeRef) => (
                                         <SelectItem key={tt.id} value={tt.slug}>
                                             <span className="inline-flex items-center gap-2">
                                                 <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: tt.color }} />
@@ -415,6 +474,12 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                         </div>
                     </div>
 
+                    {isRecruitment && (
+                        <RecruitmentTaskFields value={recruitment} onChange={setRecruitment}
+                            hint={selectedType?.hint} />
+                    )}
+
+                    {!isRecruitment && (<>
                     {/* Project attachment toggle — explicit "standalone vs attached" */}
                     <div className="border rounded-lg p-3 space-y-3 bg-muted/20">
                         <Label className="text-sm font-semibold">
@@ -901,6 +966,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                             className="mt-3"
                         />
                     </div>
+                    </>)}
                 </div>
 
                 <DialogFooter>

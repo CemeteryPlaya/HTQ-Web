@@ -24,6 +24,8 @@ export interface BoardHeaderProps {
   activeFilters: number;
   hiddenColumns: number;
   canAdmin: boolean;
+  /** Переключатель «Доска | Таблица» — у администратора задач (этап S6, F-01). */
+  showViews: boolean;
   onOpenFilter: () => void;
   onResetFilter: () => void;
   onOpenSettings: () => void;
@@ -44,7 +46,7 @@ export function BoardHeader(props: BoardHeaderProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-2 bg-black/10 px-4 py-2 backdrop-blur-sm dark:bg-black/25">
-      <TasksViewToggle current="board" />
+      {props.showViews && <TasksViewToggle current="board" />}
       <BoardSwitcher current={props.boardKey} title={props.title} />
       <span className="hidden rounded-md bg-black/10 px-2 py-0.5 text-xs font-medium sm:inline dark:bg-white/10">
         {kindLabel}

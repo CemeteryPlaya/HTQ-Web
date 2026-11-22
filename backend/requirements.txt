@@ -3,6 +3,10 @@ psycopg[binary]==3.3.4
 pydantic==2.12.4       # тот же, что в сервисах — schemas переносятся как есть
 email-validator==2.2.0 # pydantic EmailStr (ContactRequestCreate.email — как в FastAPI-схеме), пин как у сервисов
 celery==5.6.3
+# celery 5.6.3 требует kombu>=5.6.0 без верхней границы, а kombu 5.7.0 хочет
+# redis-py>=6.4 и роняет worker/beat (VersionMismatch) при нашем redis 5.2.1.
+# Поднимать kombu — только вместе с redis.
+kombu==5.6.2
 django-celery-beat==2.9.0
 django-celery-results==2.6.0
 flower==2.0.1

@@ -84,10 +84,10 @@ export const protectedRoutes: RouteConfig[] = [
   // shared register (its writes are admin-only on the backend, so leaving it
   // open here would only mean a page full of 403s).
   // Раздел «Задачи» — доски (этап S6a, решения R-01…R-04): `/tasks` ведёт на
-  // последнюю открытую доску, прежний реестр (TaskRouter — таблица) — вид
-  // «Таблица» на `/tasks/list`.
+  // последнюю открытую доску. Вид «Таблица» на `/tasks/list` — реестр
+  // администратора задач; остальных он ведёт на доску (этап S6, F-01).
   { path: '/tasks', component: lazyPages.TasksHome, requiresAuth: true },
-  { path: '/tasks/list', component: lazyPages.TaskRouter, requiresAuth: true },
+  { path: '/tasks/list', component: lazyPages.TasksTable, requiresAuth: true },
   // Канбан-доски: видимость доски решает сервер (404), поэтому гейта модуля
   // на маршруте нет — как у `/tasks`.
   { path: '/tasks/board', component: lazyPages.TasksBoard, requiresAuth: true },
@@ -187,6 +187,11 @@ export const protectedRoutes: RouteConfig[] = [
   // Портал поставщика (этап 3) — отдельно, в `publicRoutes`, без общего layout.
   { path: '/tender/*', component: lazyPages.TenderLayout, requiresAuth: true, requires: { module: 'tender', level: 'read' } },
 
+  // ─── «Начисления» (apps.payroll): экран бухгалтера ───────────────────
+  // Кадровые документы с деньгами, переданные кадрами в бухгалтерию. Модуль
+  // отдельный, чтобы бухгалтер не получал кадрового уровня.
+  { path: '/payroll', component: lazyPages.PayrollPage, requiresAuth: true, requires: { module: 'payroll', level: 'read' } },
+
   { path: '/email', component: lazyPages.EmailInbox, requiresAuth: true },
   { path: '/email/oauth/callback', component: lazyPages.OAuthCallbackPage, requiresAuth: true },
 
@@ -221,9 +226,23 @@ export const protectedRoutes: RouteConfig[] = [
   // ─── HR (admin / staff / HR-manager roles) ────────────────────────────
   { path: '/hr/employees', component: lazyPages.HREmployees, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   { path: '/hr/employees/:id', component: lazyPages.HREmployeeCard, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
+  // Состав личного дела «по решению ТОО»; ссылка — из вкладки «Личное дело»
+  // карточки сотрудника (узел `hr.personnel_file` проверяет бэкенд).
+  { path: '/hr/personnel-file/settings', component: lazyPages.HRPersonnelFileSettings, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
+  { path: '/hr/personnel-files', component: lazyPages.HRPersonnelFiles, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
+  { path: '/hr/esutd', component: lazyPages.HREsutd, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
+  // Кадровые документы (личное дело, этап 4): один экран, вкладка — из адреса;
+  // карточки — те адреса, на которые ведут уведомления согласования.
+  ...['orders', 'bonuses', 'awards', 'reprimands', 'leave-requests', 'business-trips', 'vacation-schedules']
+    .flatMap((doc) => [`/hr/${doc}`, `/hr/${doc}/:id`])
+    .map((path) => ({ path, component: lazyPages.HRDocs, requiresAuth: true, requires: { module: 'hr', level: 'read' } as const })),
+  // Журналы регистрации кадровых документов (учёт по запросу ФД); узлы и
+  // область «вся компания» проверяет бэкенд.
+  { path: '/hr/registration-journal', component: lazyPages.HRRegistrationJournal, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   { path: '/hr/departments', component: lazyPages.HRDepartments, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   { path: '/hr/time-tracking', component: lazyPages.HRTimeTracking, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   { path: '/hr/recruitment', component: lazyPages.HRRecruitment, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
+  { path: '/hr/recruitment/vacancies/:id', component: lazyPages.HRVacancy, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   { path: '/hr/documents', component: lazyPages.HRDocuments, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   { path: '/hr/logs', component: lazyPages.HRLogs, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   { path: '/hr/history', component: lazyPages.HRHistory, requiresAuth: true, requires: { module: 'hr', level: 'read' } },

@@ -193,6 +193,7 @@ def serialize(pos: Position) -> dict:
         "is_manager": pos.is_manager,
         "external_hierarchy": pos.external_hierarchy,
         "serves_subsidiaries": pos.serves_subsidiaries,
+        "personnel_file_categories": list(pos.personnel_file_categories or []),
         "created_at": pos.created_at.isoformat(),
         "updated_at": pos.updated_at.isoformat(),
     }

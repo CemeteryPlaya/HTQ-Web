@@ -58,6 +58,7 @@ from .services import task_response
 from .services import task_scope
 from .services import task_service
 from .services import transfer
+from .services import type_handlers
 from .services.automation.events import records_blocks
 
 
@@ -208,7 +209,10 @@ def label_detail(request, label_id: int):
 
 @api_view(methods=("GET",), module="tasks", level="read")
 def _list_task_types(request):
-    return [schemas.TaskTypeResponse.model_validate(row)
+    # ``managed``/``creatable``/``hint`` — от хозяина типа (type_handlers):
+    # окно «Создать задачу» прячет типы, которые ставит только система.
+    return [schemas.TaskTypeResponse.model_validate(row).model_copy(
+                update=type_handlers.describe(row.slug))
             for row in ref_svc.list_task_types()]
 
 
@@ -540,7 +544,7 @@ def _update_task(request, task_id: int, data: schemas.TaskUpdate):
 def _delete_task(request, task_id: int):
     task = task_service.load_for_action(task_id, request)
     task_service.require_full_edit(task, request)
-    task_service.delete_task(task_id)
+    task_service.delete_task(task_id, actor_id=request.token.user_id)
     return _no_content()
 
 

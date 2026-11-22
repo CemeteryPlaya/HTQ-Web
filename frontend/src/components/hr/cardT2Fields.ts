@@ -7,21 +7,40 @@
  * же правке, и одна из форм начнёт молча терять поле.
  *
  * Порядок секций в `T2_SECTIONS` совпадает с порядком полей
- * `EmployeeCardT2Patch` на бэкенде (financial, personal, certs) — именно в нём
+ * `EmployeeCardT2Patch` на бэкенде (financial, personal) — именно в нём
  * `employee_card_t2_service.upsert` применяет патч.
+ *
+ * Секции «СРО и охрана труда» (`certs`) больше нет: её колонки сняла
+ * миграция hr/0016, узла прав у неё не было, и никому она не показывалась.
+ * Допуски и сертификаты теперь — файлы личного дела (`pf_training`).
  */
 import type { CardT2, CardT2Section } from '@/api/hr';
 
-export type FieldKind = 'text' | 'money' | 'date';
+export type FieldKind = 'text' | 'money' | 'date' | 'select';
+
+export interface FieldOption {
+  value: string;
+  labelKey: string;
+  labelFallback: string;
+}
 
 export interface FieldSpec {
   name: string;
   kind: FieldKind;
   labelKey: string;
   labelFallback: string;
+  /** Только у `select`: значения — коды бэкенда (`schemas.CardPersonal`). */
+  options?: readonly FieldOption[];
 }
 
-export const T2_SECTIONS: readonly CardT2Section[] = ['financial', 'personal', 'certs'];
+const opt = (value: string, fallback: string): FieldOption => ({
+  value, labelKey: `hr.pages.employees.options.${value}`, labelFallback: fallback,
+});
+const citizenshipOpt = (value: string, fallback: string): FieldOption => ({
+  value, labelKey: `hr.pages.employees.options.citizenship_${value}`, labelFallback: fallback,
+});
+
+export const T2_SECTIONS: readonly CardT2Section[] = ['financial', 'personal'];
 
 /**
  * Узел реестра прав, которым гейтится секция, — ДОСЛОВНО
@@ -32,10 +51,6 @@ export const T2_SECTIONS: readonly CardT2Section[] = ['financial', 'personal', '
  * и карточка спрашивают `usePermissions().can(node, flag)` напрямую, а не
  * старый строковый ключ через `useHRLevel().hasPerm`.
  *
- * У `certs` узла НЕТ намеренно: ключа `hr.card.certs.*` не было ни в старом
- * каталоге прав, ни в реестре (колонки сняты миграцией hr/0016), поэтому
- * секция никому не показывалась и раньше — здесь это воспроизведено как
- * есть, а не «открыто заодно».
  */
 export const SECTION_NODE: Partial<Record<CardT2Section, string>> = {
   financial: 'hr.employees.salary',
@@ -54,20 +69,63 @@ export const SECTION_FIELDS: Record<CardT2Section, FieldSpec[]> = {
     { name: 'birth_date', kind: 'date', labelKey: 'hr.pages.employees.fields.birthDate', labelFallback: 'Дата рождения' },
     { name: 'birth_place', kind: 'text', labelKey: 'hr.pages.employees.fields.birthPlace', labelFallback: 'Место рождения' },
     { name: 'citizenship', kind: 'text', labelKey: 'hr.pages.employees.fields.citizenship', labelFallback: 'Гражданство' },
-  ],
-  certs: [
-    { name: 'sro_permit_number', kind: 'text', labelKey: 'hr.pages.employees.fields.sroPermitNumber', labelFallback: 'Номер допуска СРО' },
-    { name: 'sro_permit_expiry', kind: 'date', labelKey: 'hr.pages.employees.fields.sroPermitExpiry', labelFallback: 'Срок действия допуска СРО' },
-    { name: 'safety_cert_number', kind: 'text', labelKey: 'hr.pages.employees.fields.safetyCertNumber', labelFallback: 'Номер сертификата ОТ' },
-    { name: 'safety_cert_expiry', kind: 'date', labelKey: 'hr.pages.employees.fields.safetyCertExpiry', labelFallback: 'Срок действия сертификата ОТ' },
+    // Вид гражданства (миграция hr/0041): по нему личное дело подбирает
+    // документы иностранца. Ключи вариантов — свои: `stateless`/`kandas` уже
+    // заняты видами удостоверения ниже.
+    {
+      name: 'citizenship_kind', kind: 'select', labelKey: 'hr.pages.employees.fields.citizenshipKind', labelFallback: 'Вид гражданства',
+      options: [
+        citizenshipOpt('kz', 'Гражданин РК'), citizenshipOpt('foreign', 'Иностранный гражданин'),
+        citizenshipOpt('stateless', 'Лицо без гражданства'), citizenshipOpt('kandas', 'Кандас'),
+      ],
+    },
+    // Анкета личной карточки Т-2 (личное дело, этап 2; миграция hr/0040).
+    {
+      name: 'gender', kind: 'select', labelKey: 'hr.pages.employees.fields.gender', labelFallback: 'Пол',
+      options: [opt('male', 'Мужской'), opt('female', 'Женский')],
+    },
+    {
+      name: 'marital_status', kind: 'select', labelKey: 'hr.pages.employees.fields.maritalStatus', labelFallback: 'Семейное положение',
+      options: [
+        opt('single', 'Не состоит в браке'), opt('married', 'Состоит в браке'),
+        opt('divorced', 'Разведён(а)'), opt('widowed', 'Вдовец (вдова)'),
+      ],
+    },
+    { name: 'registration_address', kind: 'text', labelKey: 'hr.pages.employees.fields.registrationAddress', labelFallback: 'Адрес регистрации' },
+    { name: 'residence_address', kind: 'text', labelKey: 'hr.pages.employees.fields.residenceAddress', labelFallback: 'Адрес проживания' },
+    // Удостоверение — реквизитами, копию хранить нельзя (п. 10 ст. 7 Закона о ПД).
+    {
+      name: 'id_doc_kind', kind: 'select', labelKey: 'hr.pages.employees.fields.idDocKind', labelFallback: 'Документ, удостоверяющий личность',
+      options: [
+        opt('id_card', 'Удостоверение личности РК'), opt('passport', 'Паспорт РК'),
+        opt('residence_permit', 'Вид на жительство'), opt('stateless', 'Удостоверение лица без гражданства'),
+        opt('kandas', 'Удостоверение кандаса'), opt('foreign_passport', 'Паспорт иностранного гражданина'),
+        opt('refugee', 'Удостоверение беженца'),
+      ],
+    },
+    { name: 'id_doc_number', kind: 'text', labelKey: 'hr.pages.employees.fields.idDocNumber', labelFallback: 'Номер документа' },
+    { name: 'id_doc_issued_by', kind: 'text', labelKey: 'hr.pages.employees.fields.idDocIssuedBy', labelFallback: 'Кем выдан' },
+    { name: 'id_doc_issued_at', kind: 'date', labelKey: 'hr.pages.employees.fields.idDocIssuedAt', labelFallback: 'Дата выдачи' },
+    { name: 'id_doc_valid_to', kind: 'date', labelKey: 'hr.pages.employees.fields.idDocValidTo', labelFallback: 'Действителен до' },
   ],
 };
 
 export const SECTION_TITLE: Record<CardT2Section, { key: string; fallback: string }> = {
   financial: { key: 'hr.pages.employees.sections.financial', fallback: 'Финансовые данные (конфиденциально)' },
   personal: { key: 'hr.pages.employees.sections.personal', fallback: 'Личные данные' },
-  certs: { key: 'hr.pages.employees.sections.sro', fallback: 'СРО и Охрана труда' },
 };
+
+/** Подпись значения для показа: у `select` — название варианта, иначе как есть. */
+export function fieldValueLabel(
+  t: (key: string, fallback: string) => string,
+  field: FieldSpec,
+  value: string | null | undefined,
+): string | null {
+  if (value == null || value === '') return null;
+  if (field.kind !== 'select') return value;
+  const option = field.options?.find((o) => o.value === value);
+  return option ? t(option.labelKey, option.labelFallback) : value;
+}
 
 /** Деньги: бэкенд делает Decimal(str(v)) и отвечает 422 на мусор. */
 export const MONEY_RE = /^\d+([.,]\d{1,2})?$/;

@@ -372,6 +372,8 @@ def test_card_groups_get_empty_lists_when_no_data(middle):
     emp, headers = middle
     resp = Client().get(f"{BASE}/{emp.id}/card/groups", **headers)
     assert resp.status_code == 200
+    # Обучения в анкете нет с этапа C учёта (22.11): оно ведётся моделью
+    # ``Training`` (``employees/<id>/trainings``, test_trainings.py).
     assert resp.json() == {"education": [], "experience": [], "relatives": []}
 
 
@@ -409,10 +411,16 @@ def test_card_groups_put_replaces_and_get_reflects(middle):
         content_type="application/json", **headers,
     )
     assert resp.status_code == 200
-    assert resp.json() == body
+    # Схема дописывает поля личного дела (этап 2) их умолчаниями: у
+    # образования — уровень, квалификация и документ.
+    expected = {
+        **body,
+        "education": [{**body["education"][0], "kind": "", "qualification": "", "document": ""}],
+    }
+    assert resp.json() == expected
 
     get_resp = Client().get(f"{BASE}/{emp.id}/card/groups", **headers)
-    assert get_resp.json() == body
+    assert get_resp.json() == expected
     assert EmployeeGroups.objects.filter(employee_id=emp.id).count() == 1
 
 
