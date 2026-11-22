@@ -20,6 +20,8 @@ import type { TenderModule } from './modules';
 
 vi.mock('@/components/Header', () => ({ Header: () => null }));
 vi.mock('@/components/Footer', () => ({ Footer: () => null }));
+// «Обзор» спрашивает сервер (`GET overview`): без блоков — пустое состояние.
+vi.mock('@/api/client', () => ({ default: { get: vi.fn(() => Promise.resolve({ data: {} })) } }));
 
 const ORDER: AccessLevel[] = ['none', 'read', 'write', 'admin'];
 
@@ -126,11 +128,11 @@ describe('TenderLayout — меню по правам', () => {
 });
 
 describe('TenderLayout — подразделы пакета', () => {
-  it('при tender:read корень раздела ведёт на «Обзор» с заглушкой', async () => {
+  it('при tender:read корень раздела ведёт на «Обзор»', async () => {
     permissions.mockReturnValue(permissionsWith({ tender: 'read' }));
     renderSection('/tender');
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/tender/overview'));
-    expect(await screen.findByText('Здесь появятся заявки и тендеры')).toBeInTheDocument();
+    expect(await screen.findByText('В разделе нет документов, доступных вашей роли.')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Обзор' }).length).toBeGreaterThan(0);
   });
 
@@ -165,6 +167,6 @@ describe('маршрут раздела', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText('Здесь появятся заявки и тендеры')).toBeInTheDocument();
+    expect(await screen.findByText('В разделе нет документов, доступных вашей роли.')).toBeInTheDocument();
   });
 });

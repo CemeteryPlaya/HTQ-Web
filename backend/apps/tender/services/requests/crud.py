@@ -492,12 +492,19 @@ def card(ctx: Ctx, req: TenderRequest) -> dict:
     }
 
 
-def registry(ctx: Ctx, *, statuses: list[str], project_id: str | None, query: str,
-             page: int, page_size: int) -> dict:
-    require(ctx, "view")
+def visible(ctx: Ctx):
+    """Заявки, которые видит пользователь: свои, с ``*.all`` — все. Одна
+    выборка у реестра и «Обзора» — число обзора равно ``total`` реестра."""
     rows = TenderRequest.objects.all()
     if not sees_all(ctx):
         rows = rows.filter(author_id=ctx.user_id)
+    return rows
+
+
+def registry(ctx: Ctx, *, statuses: list[str], project_id: str | None, query: str,
+             page: int, page_size: int) -> dict:
+    require(ctx, "view")
+    rows = visible(ctx)
     if statuses:
         rows = rows.filter(status__in=statuses)
     if project_id:

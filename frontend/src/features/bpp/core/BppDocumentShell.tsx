@@ -98,6 +98,8 @@ export interface BppDocumentShellBaseProps<T> {
    * по типам), а не режим формы счёта.
    */
   filesReadOnly?: boolean;
+  /** Плашка под шапкой — откуда документ («Создано из тендера ТН-…»). */
+  notice?: ReactNode;
   /** Свои вкладки документа после «Файлов» («Версии» бюджета, «Исполнение»). */
   extraTabs?: { key: string; label: string; content: ReactNode }[];
   draft?: BppDocumentDraft<T>;
@@ -137,6 +139,7 @@ export function BppDocumentShell<T>({
   withFiles = true,
   readOnly: readOnlyProp,
   filesReadOnly,
+  notice,
   extraTabs = [],
   history,
   historyType,
@@ -226,6 +229,8 @@ export function BppDocumentShell<T>({
           </div>
         )}
       </header>
+
+      {notice}
 
       {showDraftBanner && stored.draft && draft && (
         <div

@@ -443,7 +443,10 @@ export function OfferEditor({ token, tender, offer, onFatal, onDeclined }: Props
         </p>
       </Section>
 
-      <FilesSection token={token} readOnly={readOnly} onFailure={handled} />
+      <FilesSection
+        token={token} readOnly={readOnly} onFailure={handled}
+        uploadsAvailable={tender.uploads_available !== false}
+      />
 
       <RequisitesSection
         value={form.requisites}

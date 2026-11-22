@@ -143,6 +143,11 @@ describe('BppDocumentShell — шапка и режимы', () => {
     expect(screen.getByText(`Файлы bpp.purchase_request ${DOC_ID} правка`)).toBeInTheDocument();
   });
 
+  it('плашка notice — под шапкой (происхождение документа)', () => {
+    renderShell({ notice: <div role="note">Создан из тендера ТН-2026-000001</div> });
+    expect(screen.getByRole('note')).toHaveTextContent('Создан из тендера ТН-2026-000001');
+  });
+
   it('у нового документа вкладок нет', () => {
     renderShell({ documentId: null, number: null, status: null });
     expect(screen.getByRole('heading', { name: 'Новый документ' })).toBeInTheDocument();

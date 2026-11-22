@@ -31,6 +31,9 @@ urlpatterns = [
     path(f"{R}/cancel/", views.request_cancel),
     path(f"{R}/parts/<str:part_id>/exclude", views.request_part_exclude),
     path(f"{R}/parts/<str:part_id>/exclude/", views.request_part_exclude),
+    # Журнал изменений заявки (ревью 22.11, M-20).
+    path(f"{R}/history", views.request_history),
+    path(f"{R}/history/", views.request_history),
     # Документы заявки (ТЗ, чертежи) — панель /api/files/v1/tender.request/<id>/files/
     # (владелец в apps/tender/file_owners.py); своих ручек файлов у заявки нет.
 ]

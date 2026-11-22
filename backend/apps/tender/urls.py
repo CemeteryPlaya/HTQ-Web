@@ -12,4 +12,5 @@ urlpatterns = [
     path("", include("apps.tender.urls_tenders")),
     path("", include("apps.tender.urls_suppliers")),
     path("", include("apps.tender.urls_supplier")),
+    path("", include("apps.tender.urls_overview")),
 ]

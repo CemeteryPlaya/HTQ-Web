@@ -2,6 +2,11 @@
  * Файлы КП поставщика (план этапа 3, T3.4): PDF, DOCX, XLSX, JPG, PNG до
  * 20 МБ, до 10 файлов. Проверка здесь — чтобы не гонять заведомый отказ;
  * сервер проверяет сам, плюс антивирус (без него загрузка — 503).
+ *
+ * Принимаются ли файлы, портал знает заранее (`uploads_available` карточки
+ * тендера, T-24): без антивируса кнопки загрузки нет, а вместо неё — понятное
+ * объяснение, что сделать (ревью 22.11, M-21). Иначе поставщик выбрал бы
+ * файл и только после этого узнал про отказ.
  */
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -24,11 +29,13 @@ const sizeText = (bytes: number) =>
 interface Props {
   token: string;
   readOnly: boolean;
+  /** Сервер принимает файлы КП (`uploads_available`); `false` — антивирус выключен. */
+  uploadsAvailable?: boolean;
   /** Отказ, который страница разбирает сама (устройство, срок, лимит). */
   onFailure: (error: unknown) => boolean;
 }
 
-export function FilesSection({ token, readOnly, onFailure }: Props) {
+export function FilesSection({ token, readOnly, uploadsAvailable = true, onFailure }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
@@ -103,7 +110,16 @@ export function FilesSection({ token, readOnly, onFailure }: Props) {
           ))}
         </ul>
       )}
-      {!readOnly && (
+      {!readOnly && !uploadsAvailable && (
+        <p
+          role="status"
+          className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40"
+        >
+          {t('tender.portal.uploadsUnavailable',
+            'Приложить файлы сейчас нельзя: у заказчика временно не работает проверка файлов на вирусы. Заполните цены и отправьте предложение без файлов — пока идёт приём, файл КП можно будет добавить новой версией предложения.')}
+        </p>
+      )}
+      {!readOnly && uploadsAvailable && (
         <div>
           <Label
             htmlFor="portal-offer-file"

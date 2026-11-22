@@ -21,6 +21,11 @@ const post = vi.hoisted(() => vi.fn());
 const del = vi.hoisted(() => vi.fn());
 vi.mock('@/api/client', () => ({ default: { get, post, patch: vi.fn(), delete: del } }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
+vi.mock('@/components/files/FilesPanel', () => ({
+  FilesPanel: ({ ownerType, ownerId, title }: { ownerType: string; ownerId: string; title?: string }) => (
+    <div data-testid="files-panel">{`${ownerType}:${ownerId}:${title ?? ''}`}</div>
+  ),
+}));
 
 const nodes = vi.hoisted(() => ({ value: {} as Record<string, string[]> }));
 vi.mock('@/hooks/usePermissions', () => ({
@@ -268,5 +273,43 @@ describe('RequestCardPage', () => {
     });
     renderCard();
     expect(await screen.findByText('Заявка не найдена или недоступна.')).toBeInTheDocument();
+  });
+
+  it('ТЗ и чертежи — панель файлов владельца tender.request', async () => {
+    serve(requestCard({ status: 'draft', allowed_actions: ['save'] }));
+    renderCard();
+    expect(await screen.findByTestId('files-panel'))
+      .toHaveTextContent(`tender.request:${REQUEST_ID}:ТЗ и чертежи`);
+    expect(screen.getByText(/увидят приглашённые поставщики на портале/)).toBeInTheDocument();
+  });
+
+  it('тендеры по заявке — номер ссылкой на карточку тендера (tenders?request_id=)', async () => {
+    nodes.value = { 'tender.tenders': ['view'] };
+    const request = requestCard({ status: 'in_tender', allowed_actions: [] });
+    get.mockImplementation((url: string, config?: { params?: Record<string, string> }) => {
+      if (url.endsWith(`tender/v1/requests/${REQUEST_ID}`)) return Promise.resolve({ data: request });
+      if (url.endsWith('tender/v1/tenders')) {
+        expect(config?.params).toEqual({ request_id: REQUEST_ID });
+        return Promise.resolve({
+          data: {
+            results: [{ id: 'tn-9', number: 'ТН-2026-000009', status: 'intake', request_id: REQUEST_ID,
+              request_number: request.number, deadline_at: null }],
+            total: 1,
+          },
+        });
+      }
+      return Promise.resolve(serveReference(url) ?? { data: [] });
+    });
+    renderCard();
+
+    await userEvent.click(await screen.findByRole('link', { name: 'ТН-2026-000009' }));
+    expect(await screen.findByText('Карточка тендера')).toBeInTheDocument();
+  });
+
+  it('без права на тендеры блока «Тендеры по заявке» нет', async () => {
+    serve(requestCard({ status: 'in_tender', allowed_actions: [] }));
+    renderCard();
+    await screen.findByTestId('files-panel');
+    expect(screen.queryByText('Тендеры по заявке')).toBeNull();
   });
 });

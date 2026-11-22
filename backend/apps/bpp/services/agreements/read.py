@@ -79,6 +79,8 @@ def card(actor: Actor, agr: Agreement, *, vat_warning: str | None = None) -> dic
     return {
         "id": str(agr.pk), "number": agr.number, "status": agr.status,
         "is_migrated": agr.is_migrated,
+        # Номер тендера, из которого создан договор (пакет B-2); пусто — свой.
+        "source_tender": agr.source_tender,
         "approval_state": agr.approval_state, "version": agr.version,
         "author_id": agr.author_id, "author_name": names.get(agr.author_id),
         "created_at": agr.created_at,
@@ -176,6 +178,8 @@ def _row(agr: Agreement, *, project_map, article_map, names, holders, invoiced) 
     return {
         "id": str(agr.pk), "number": agr.number, "status": agr.status,
         "is_migrated": agr.is_migrated,
+        # Номер тендера, из которого создан договор (пакет B-2); пусто — свой.
+        "source_tender": agr.source_tender,
         "created_at": agr.created_at, "author_id": agr.author_id,
         "author_name": names.get(agr.author_id),
         "ext_number": agr.ext_number, "ext_date": agr.ext_date, "name": agr.name,
