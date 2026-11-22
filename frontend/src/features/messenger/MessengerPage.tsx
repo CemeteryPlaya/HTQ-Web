@@ -28,6 +28,7 @@ import { messengerApi } from './api/messengerApi';
 import { useMessengerSocket, type PresenceMap } from './hooks/useMessengerSocket';
 import { decodeMessageText } from './messageContent';
 import { shouldAutoMarkRead } from './autoMarkRead';
+import { useRoomDeepLink } from './roomDeepLink';
 import { usePermissions } from '@/hooks/usePermissions';
 import type { DecodedMessage } from './messageContent';
 import type { ChatRoom, ChatMessage, ChatUser } from './types';
@@ -1247,6 +1248,13 @@ const MessengerPage: React.FC = () => {
     // a one-time jump to the latest message regardless of the pin state.
     const lastScrolledRoomRef = useRef<number | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    // `/messenger?room=<id>` — переход из колокольчика или уведомления ОС
+    // открывает чат сразу (H-16); на мобильном — сразу панель чата.
+    useRoomDeepLink((roomId) => {
+        setActiveRoomId(roomId);
+        setMobileShowChat(true);
+    });
 
     // --- Data queries ---
     const { data: me } = useQuery({
