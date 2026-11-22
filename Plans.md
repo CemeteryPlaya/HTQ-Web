@@ -170,6 +170,29 @@ Spec delta (Phase K2):
 | K2.5 | `[lane:gate]` `[tdd:required]` `TaskAssignee.seen_at` (`tasks/0029`, ETL), `is_new`, `POST tasks/<id>/seen`, `GET boards/personal/summary`; фронт — `markTaskSeen` в `TaskDetailRouter` (план Task 5) | `test_seen.py`, `test_migration_0029.py`, `test_etl_task.py` зелёные; vitest `TaskDetailRouter.test.tsx` (один вызов и в StrictMode) зелёный; `tsc -p tsconfig.app.json` ≤ 148; `makemigrations --check --dry-run` чист | K2.2 | cc:完了 [f5a3d246] |
 | K2.6 | `[lane:release]` `[tdd:skip:verification-and-review]` `API.md`, `STRUCTURE.md` §4.2, `CLAUDE.md`; регрессия; стенд; `harness-review` (план Task 6) | Регрессия бэкенда по списку плана — зелёная или только `ci-known-failures.txt`; фронт — без новых падений (давние 9 — хвост (6)); на стенде `migrate_companies` прошёл и пройдены сценарии Task 6 шага 4; Critical/Major ревью исправлены; пуш и PR — по команде пользователя | K2.3, K2.4, K2.5 | cc:完了 [3219b0b1] |
 
+## Phase C: целостность продукта, волна 1 — быстрые исправления (ветка `sanzhar`, с 22.11)
+
+Spec: [docs/plans/2026-11-22-cohesion-review-report.md](docs/plans/2026-11-22-cohesion-review-report.md) — отчёт ревью целостности (оценщики + user-story на стенде), §4 дефекты H-/M-, §7 план (волна 1 = C1.x). Решения пользователя 22.11: пин kombu — закоммитить; образ MinIO — не трогать (локальная проблема); спеки ревьюеров `frontend/tests/e2e/review/` — только локально, в git не добавлять.
+
+| Task | 内容 | DoD | Depends | Status |
+|------|------|-----|---------|--------|
+| C1.1 | `kombu==5.6.2` (H-02) | worker и beat стартуют на свежей сборке | - | cc:完了 [8322bcf1] |
+| C1.2 | `[tdd:required]` `center.py`: отказ брокера в `_enqueue` — `fallback`, не 500; `_realtime` независимо (H-01) | тест: брокер падает → действие 200, `Delivery` в outbox | - | cc:完了 [a336cd5f, 7b9af2b4] |
+| C1.4 | `backend-media-worker` во всех трёх compose (в тестовых — под профилем `media`) (H-17) | `docker compose config` трёх файлов валиден; `check-monitoring-config.sh` | - | cc:完了 [9ad23c5d] |
+| C1.5 | Поиск: `getNews` → `listNews`, изоляция источников (H-07 часть) | vitest `search` | - | cc:完了 [fd8e66c7] |
+| C1.6 | «Сводка группы»: ошибка по блокам, гейт маршрута `hr:read` или `bpp.holding`, человеческий текст (H-08) | vitest `GroupSummary` | - | cc:完了 [fd8e66c7] |
+| C1.7 | Экран «Нет доступа» вместо молчаливого редиректа (H-20) | vitest `RequireAuth` | - | cc:完了 [fd8e66c7] |
+| C1.8 | `[tdd:required]` Отзыв процесса signoff не оставляет документ БЗО в тупике; ремонт зависших (H-03) | тест: cancel процесса → документ можно отправить снова | - | cc:完了 [b4bae18a] |
+| C1.9 | `[tdd:required]` «Роли должности» сохраняют и показывают `scope_kind` (H-12) | тест: сохранение без правок не меняет область | - | cc:完了 [bc45bc3c] |
+| C1.10 | `[tdd:required]` `[feature:security]` План-факт, численность, пакеты работ — по видимости досок; владелец видит свою доску (H-04, H-05) | тесты ручек под ТД/ОД/ГД и владельцем; без утечек невидимых задач | - | cc:完了 [4c03fe8f] |
+| C1.11 | `[tdd:required]` `platform_today()` по Алматы в `hr.interface` и приёмке `tender` (M-02) | тест на 00:30 по Алматы | - | cc:完了 [c78cf196] |
+| C1.12 | `[tdd:required]` Частичная приёмка не ставит счёту «Товар принят» на весь документ (M-01) | тест частичной и полной приёмки | C1.11 | cc:完了 [c78cf196] |
+| C1.13 | Мессенджер читает `?room=`, клик по desktop-уведомлению, `/email?id` (H-16) | vitest | - | cc:完了 [20bd21ee] |
+| C1.14 | `[tdd:required]` «Ждёт вас» гаснет при решении и отзыве (M-05; живой сброс очереди на фронте — в волну 2, п. 2.7) | тест | C1.2 | cc:完了 [a336cd5f] |
+| C1.15 | Колокольчик: `aria-label`, число непрочитанных, перевод `task_*`/`status_changed:*`; автору не слать о своём действии (H-15, M-24, M-40) | vitest + pytest | - | cc:完了 [fd8e66c7, 4c03fe8f] |
+| C1.16 | Сиды стенда: держатели `tasks:admin`, `bpp-adm`, `access:admin`, `services-admin`; `bpp_assign_roles` предупреждает без `bpp-adm` (M-42, M-15 часть) | повтор сида идемпотентен | - | cc:完了 [bc45bc3c] |
+| C1.17 | Мелочи: `department_name` у должностей (M-33), русская 404, `task_transition_invalid`, прочее из §7 | по месту | - | cc:完了 [fd8e66c7, bc45bc3c] |
+
 ## 事前確認
 
 - 事項: external-send — `git push origin new-module-BPP-sanzhar`
