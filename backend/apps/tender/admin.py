@@ -114,12 +114,14 @@ class SupplierProspectAdmin(_ReadOnly, ServiceGatedAdminMixin, admin.ModelAdmin)
 
 
 # ── письма поставщикам (T4.1) ──────────────────────────────────────────────
-# Только чтение: письма заводит и шлёт outbox. Кода OTP в строке нет (тело —
-# с маской), ссылка приглашения — в теле, как ушла поставщику.
+# Только чтение: письма заводит и шлёт outbox. Тела и зашифрованная ссылка не
+# показываются вовсе (ревью безопасности этапа 4): поля перечислены явно.
 
 @admin.register(OutboundEmail)
 class OutboundEmailAdmin(_ReadOnly, ServiceGatedAdminMixin, admin.ModelAdmin):
     list_display = ("created_at", "kind", "to", "status", "attempts", "sent_at")
     list_filter = ("kind", "status")
     search_fields = ("to", "subject")
-    exclude = ("dedup_key",)
+    fields = ("invitation", "kind", "to", "subject", "status", "attempts", "last_error",
+              "last_attempt_at", "sent_at", "created_at")
+    readonly_fields = fields

@@ -22,6 +22,7 @@ from __future__ import annotations
 import uuid
 from datetime import timedelta
 from functools import partial
+from html import escape as html_escape
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives, get_connection
@@ -39,6 +40,7 @@ from apps.tender.models import (
 from htqweb.fallback import fallback
 from htqweb.tenancy import current_company_or_none
 
+from . import sealed
 from .templates import Letter
 
 MAX_ATTEMPTS = 5
@@ -77,16 +79,21 @@ def _error_text(exc: Exception) -> str:
 # ── заведение ───────────────────────────────────────────────────────────
 
 def enqueue(*, kind: str, to: str, letter: Letter, dedup_key: str,
-            invitation: Invitation | None = None,
-            actor_id: int | None = None) -> OutboundEmail | None:
+            invitation: Invitation | None = None, actor_id: int | None = None,
+            secret_link: str | None = None) -> OutboundEmail | None:
     """Завести письмо и поставить отправку после коммита. ``None`` — письмо
-    этого события уже есть (повтор), второе не заводится."""
+    этого события уже есть (повтор), второе не заводится. ``secret_link`` —
+    ссылка портала для ``sealed.LINK_PLACEHOLDER`` в теле: в строку она
+    ложится только зашифрованной."""
+    row = OutboundEmail(
+        invitation=invitation, kind=kind, to=to, subject=letter.subject[:255],
+        body_text=letter.text, body_html=letter.html, dedup_key=dedup_key[:160],
+        created_by=actor_id, updated_by=actor_id)
+    if secret_link:
+        row.link_sealed = sealed.seal(secret_link, row.pk)
     try:
         with transaction.atomic():
-            row = OutboundEmail.objects.create(
-                invitation=invitation, kind=kind, to=to, subject=letter.subject[:255],
-                body_text=letter.text, body_html=letter.html, dedup_key=dedup_key[:160],
-                created_by=actor_id, updated_by=actor_id)
+            row.save(force_insert=True)
     except IntegrityError:
         return None
     transaction.on_commit(partial(schedule, row.pk, current_company_or_none()))
@@ -114,7 +121,7 @@ def cancel_pending(invitation: Invitation, *, kinds: tuple[str, ...], reason: st
     return OutboundEmail.objects.filter(
         invitation=invitation, status=OutboundEmailStatus.PENDING, kind__in=kinds,
     ).update(status=OutboundEmailStatus.CANCELLED, last_error=reason[:ERROR_MAX],
-             updated_at=timezone.now())
+             link_sealed="", updated_at=timezone.now())
 
 
 # ── отправка ────────────────────────────────────────────────────────────
@@ -129,6 +136,15 @@ def _message(row: OutboundEmail, *, text: str | None = None,
     if body_html:
         message.attach_alternative(body_html, "text/html")
     return message
+
+
+def _final_body(row: OutboundEmail) -> tuple[str, str]:
+    """Тело к отправке: заглушка — расшифрованной ссылкой (только здесь)."""
+    if not row.link_sealed:
+        return row.body_text, row.body_html
+    link = sealed.unseal(row.link_sealed, row.pk)
+    return (row.body_text.replace(sealed.LINK_PLACEHOLDER, link),
+            row.body_html.replace(sealed.LINK_PLACEHOLDER, html_escape(link, quote=True)))
 
 
 def _obsolete(row: OutboundEmail) -> bool:
@@ -176,19 +192,23 @@ def deliver(email_id) -> str:
             return "skipped"
         if _obsolete(row):
             row.status, row.last_error = OutboundEmailStatus.CANCELLED, "приглашение отозвано"
-            row.save(update_fields=["status", "last_error", "updated_at"])
+            row.link_sealed = ""
+            row.save(update_fields=["status", "last_error", "link_sealed", "updated_at"])
             return "skipped"
         row.attempts += 1
         row.last_attempt_at = now
         try:
-            _message(row).send(fail_silently=False)
+            text, html = _final_body(row)
+            _message(row, text=text, html=html).send(fail_silently=False)
         except Exception as exc:
             row.last_error = _error_text(exc)
-            gave_up = row.attempts >= MAX_ATTEMPTS
+            # Не расшифровалось (сменился SECRET_KEY) — повтор не поможет.
+            gave_up = row.attempts >= MAX_ATTEMPTS or isinstance(exc, sealed.SealError)
             if gave_up:
                 row.status = OutboundEmailStatus.FAILED
+                row.link_sealed = ""
             row.save(update_fields=["attempts", "last_attempt_at", "last_error", "status",
-                                    "updated_at"])
+                                    "link_sealed", "updated_at"])
             _invitation_failed(row, now)
             if gave_up:
                 fallback("tender.mail.gave_up", None, exc=exc, expected=True,
@@ -199,8 +219,9 @@ def deliver(email_id) -> str:
             retry = exc
         else:
             row.status, row.sent_at, row.last_error = OutboundEmailStatus.SENT, now, ""
+            row.link_sealed = ""
             row.save(update_fields=["attempts", "last_attempt_at", "status", "sent_at",
-                                    "last_error", "updated_at"])
+                                    "last_error", "link_sealed", "updated_at"])
             _invitation_sent(row, now)
             return "sent"
     raise RetryLater(row.last_error) from retry

@@ -96,6 +96,10 @@ def test_send_mails_a_code_that_is_stored_nowhere(world):
         assert email.status == "sent"
         assert code not in email.body_text and code not in email.body_html
         assert "••••••" in email.body_text
+        # Ни ссылки, ни токена в строке письма OTP (ревью безопасности этапа 4).
+        stored = json.dumps(OutboundEmail.objects.filter(pk=email.pk).values().get(),
+                            default=str)
+        assert email.link_sealed == "" and world.token not in stored and code not in stored
         events = list(PortalEvent.objects.filter(kind="otp_sent"))
         assert len(events) == 1 and code not in json.dumps(events[0].meta)
 

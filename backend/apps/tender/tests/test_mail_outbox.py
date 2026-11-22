@@ -24,7 +24,7 @@ from apps.tender.models import (
     OutboundEmail,
     Tender,
 )
-from apps.tender.services.mail import outbox, supplier_mail, templates
+from apps.tender.services.mail import outbox, sealed, supplier_mail, templates
 from apps.tender.tests import helpers as h
 from htqweb.tenancy.db import use_company
 
@@ -282,3 +282,128 @@ def test_templates_escape_html_and_keep_the_link():
     assert 'href="https://x/s/t?a=1&amp;b=2"' in letter.html
     assert "https://x/s/t?a=1&b=2" in letter.text
     assert "(время Алматы)" in letter.text
+
+
+# ── ссылка в строке — только зашифрованной (ревью безопасности этапа 4) ────
+
+def _row_text(row: OutboundEmail) -> str:
+    """Все столбцы строки письма одной строкой — для поиска токена."""
+    import json
+
+    return json.dumps(OutboundEmail.objects.filter(pk=row.pk).values().get(), default=str)
+
+
+def _token(link: str) -> str:
+    return link.rsplit("/supplier/", 1)[1]
+
+
+def test_outbox_row_never_holds_the_raw_token(world, django_capture_on_commit_callbacks):
+    links = _publish(world, django_capture_on_commit_callbacks)
+    by_inv = {row["invitation_id"]: row["link"] for row in links}
+    sent = {m.to[0]: m for m in mail.outbox}
+    for inv in world.invited:
+        token = _token(by_inv[inv["id"]])
+        # Письмо ушло с настоящей ссылкой…
+        assert by_inv[inv["id"]] in sent[inv["email"]].body
+        assert by_inv[inv["id"]] in sent[inv["email"]].alternatives[0][0]
+        with use_company(world.slug):
+            [row] = OutboundEmail.objects.filter(invitation_id=inv["id"])
+            # …а в строке — ни токена, ни шифротекста после отправки.
+            assert token not in _row_text(row)
+            assert row.status == "sent" and row.link_sealed == ""
+            assert sealed.LINK_PLACEHOLDER in row.body_text
+
+
+def test_unsent_row_keeps_only_the_sealed_link(world):
+    card = _card(world)
+    links = h.call("post", f"tenders/{world.tender['id']}/publish", world.slug, h.SN,
+                   {"version": card["version"]}).json()["links"]
+    with use_company(world.slug):
+        for item in links:
+            [row] = OutboundEmail.objects.filter(invitation_id=item["invitation_id"])
+            assert _token(item["link"]) not in _row_text(row)
+            assert row.link_sealed and sealed.unseal(row.link_sealed, row.pk) == item["link"]
+            # Шифротекст привязан к строке: в другой строке не расшифруется.
+            with pytest.raises(sealed.SealError):
+                sealed.unseal(row.link_sealed, "другая-строка")
+
+
+def test_retry_after_smtp_failure_still_sends_the_link(world, settings):
+    card = _card(world)
+    links = h.call("post", f"tenders/{world.tender['id']}/publish", world.slug, h.SN,
+                   {"version": card["version"]}).json()["links"]
+    item = links[0]
+    with use_company(world.slug):
+        [row] = OutboundEmail.objects.filter(invitation_id=item["invitation_id"])
+        settings.EMAIL_BACKEND = REFUSING
+        with pytest.raises(outbox.RetryLater):
+            outbox.deliver(row.pk)
+        row.refresh_from_db()
+        assert row.link_sealed                              # повтору ссылка ещё нужна
+        settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+        assert outbox.deliver(row.pk) == "sent"
+        row.refresh_from_db()
+        assert row.link_sealed == "" and _token(item["link"]) not in _row_text(row)
+    [message] = mail.outbox
+    assert item["link"] in message.body
+
+
+def test_cancelled_letter_loses_its_sealed_link(world):
+    card = _card(world)
+    h.call("post", f"tenders/{world.tender['id']}/publish", world.slug, h.SN,
+           {"version": card["version"]})
+    inv_id = world.invited[0]["id"]
+    h.call("post", f"tenders/{world.tender['id']}/invitations/{inv_id}/reissue",
+           world.slug, h.SN, {})
+    with use_company(world.slug):
+        old, new = OutboundEmail.objects.filter(invitation_id=inv_id).order_by("created_at")
+        assert old.status == "cancelled" and old.link_sealed == ""
+        assert new.status == "pending" and new.link_sealed
+    h.call("post", f"tenders/{world.tender['id']}/invitations/{inv_id}/revoke",
+           world.slug, h.SN, {})
+    with use_company(world.slug):
+        new.refresh_from_db()
+        assert new.status == "cancelled" and new.link_sealed == ""
+
+
+def test_undecryptable_link_fails_without_retry(world):
+    card = _card(world)
+    h.call("post", f"tenders/{world.tender['id']}/publish", world.slug, h.SN,
+           {"version": card["version"]})
+    with use_company(world.slug):
+        row = OutboundEmail.objects.filter(invitation_id=world.invited[0]["id"]).get()
+        OutboundEmail.objects.filter(pk=row.pk).update(
+            link_sealed=sealed.seal("https://x/supplier/t", "чужая-строка"))
+        assert outbox.deliver(row.pk) == "failed"
+        row.refresh_from_db()
+        assert row.status == "failed" and row.link_sealed == ""
+    assert not mail.outbox
+
+
+def test_migration_seals_unsent_and_scrubs_sent_links(world):
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    migration = importlib.import_module("apps.tender.migrations.0012_seal_invitation_links")
+    raw = "https://t-fixture.htq.group/supplier/" + "A1b2_C3-" * 5
+    with use_company(world.slug):
+        inv = Invitation.objects.get(pk=world.invited[0]["id"])
+        letter = templates.invitation(customer="Х", name="Y", number="ТН", deadline_at=None,
+                                      link=raw)
+        pending = OutboundEmail.objects.create(
+            invitation=inv, kind="invitation", to=inv.email, subject=letter.subject,
+            body_text=letter.text, body_html=letter.html, dedup_key="legacy:pending")
+        done = OutboundEmail.objects.create(
+            invitation=inv, kind="invitation", to=inv.email, subject=letter.subject,
+            body_text=letter.text, body_html=letter.html, dedup_key="legacy:sent",
+            status="sent")
+        migration.seal_links(django_apps, None)
+        pending.refresh_from_db()
+        done.refresh_from_db()
+        assert raw not in _row_text(pending) and raw not in _row_text(done)
+        assert sealed.unseal(pending.link_sealed, pending.pk) == raw
+        assert sealed.LINK_PLACEHOLDER in pending.body_html
+        assert done.link_sealed == "" and sealed.LINK_REMOVED in done.body_text
+        assert outbox.deliver(pending.pk) == "sent"
+    assert raw in mail.outbox[-1].body

@@ -49,7 +49,7 @@ docker compose exec backend-web python manage.py migrate_shared
 docker compose exec backend-web python manage.py migrate_companies
 ```
 
-Тенантные миграции: `bpp/0021_request_source`, `bpp/0022_tender_documents` (поля счёта и договора из тендера, приёмка), `tender/0001_core` … `tender/0011_periodic_tasks` (этап 4: `0009_outbound_email` — outbox писем и статус «Ссылка выпущена» у уже выпущенных ссылок: до этапа 4 писем не было, `sent_at` очищается; `0010_otp_codes`). Миграции — только expand: колонки и таблицы добавляются, ничего не удаляется, поэтому компании без модуля их не замечают. Сводки холдинга пересобираются в конце команды. Вывод команды — строка на компанию с версиями аппок: у каждой должно быть `tender=0011_periodic_tasks` и `bpp=0022_tender_documents`.
+Тенантные миграции: `bpp/0021_request_source`, `bpp/0022_tender_documents` (поля счёта и договора из тендера, приёмка), `tender/0001_core` … `tender/0012_seal_invitation_links` (этап 4: `0009_outbound_email` — outbox писем и статус «Ссылка выпущена» у уже выпущенных ссылок: до этапа 4 писем не было, `sent_at` очищается; `0010_otp_codes`; `0012` — ссылка портала в неотправленных письмах шифруется, из прочих вычищается: сырого токена в outbox не остаётся). Миграции — только expand: колонки и таблицы добавляются, ничего не удаляется, поэтому компании без модуля их не замечают. Сводки холдинга пересобираются в конце команды. Вывод команды — строка на компанию с версиями аппок: у каждой должно быть `tender=0012_seal_invitation_links` и `bpp=0022_tender_documents`.
 
 ### Шаг 5. `tenancy_status`
 
@@ -164,6 +164,7 @@ docker compose exec backend-web python manage.py tender_configure_route --compan
 | `EMAIL_HOST` · `EMAIL_PORT` · `EMAIL_USE_TLS` | хост mailcow · `587` · `true` | SMTP submission |
 | `EMAIL_HOST_USER` · `EMAIL_HOST_PASSWORD` | `tender@htq.group` · пароль ящика | SMTP-авторизация (From — тот же ящик, иначе mailcow отклонит отправку от чужого имени) |
 | `TENDER_FROM_EMAIL` | `tender@htq.group` | отправитель писем модуля |
+| `DJANGO_SECRET_KEY` | без изменений | ключ шифрования ссылок в неотправленных письмах-приглашениях выводится из него: смена ключа делает такие письма «Не отправлено» (ссылку — «Перевыпустить») |
 | `TENDER_MAIL_TIMEOUT` | `15` (по умолчанию) | секунды на соединение SMTP: письмо с кодом OTP уходит прямо из запроса поставщика |
 | `TENDER_PORTAL_OTP_SEND_LIMIT` · `_OTP_IP_LIMIT` · `_OTP_VERIFY_IP_LIMIT` | `3` · `10` · `30` (по умолчанию) | отправок кода в час на приглашение и на IP, попыток ввода в час на IP |
 

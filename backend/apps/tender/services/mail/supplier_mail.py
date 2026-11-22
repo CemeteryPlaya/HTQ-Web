@@ -27,7 +27,7 @@ from apps.tender.models import (
 )
 from htqweb.tenancy import current_company_or_none
 
-from . import outbox, templates
+from . import outbox, sealed, templates
 
 #: Ссылка у поставщика (или уходит ему) и он не отказался — ему пишут о
 #: продлении, напоминают о сроке, сообщают об отмене.
@@ -61,17 +61,19 @@ def _linked(tender: Tender, statuses=LINKED):
 
 def invitation_link(invitation: Invitation, tender: Tender, link: str, *,
                     actor_id: int | None) -> None:
-    """Письмо со ссылкой — в той же транзакции, где выпущен сырой токен. Письмо
-    прежней ссылки, если не ушло, отменяется: поставщик получит только живую."""
+    """Письмо со ссылкой — в той же транзакции, где выпущен сырой токен. В теле —
+    заглушка, ссылка — зашифрованной (``sealed``): сырого токена в таблице нет.
+    Письмо прежней ссылки, если не ушло, отменяется: поставщик получит только
+    живую."""
     outbox.cancel_pending(invitation, kinds=(OutboundEmailKind.INVITATION,),
                           reason="ссылка перевыпущена")
     outbox.enqueue(
         kind=OutboundEmailKind.INVITATION, to=invitation.email, invitation=invitation,
         letter=templates.invitation(customer=customer(), name=invitation.name,
                                     number=tender.number, deadline_at=tender.deadline_at,
-                                    link=link),
+                                    link=sealed.LINK_PLACEHOLDER),
         dedup_key=f"invitation:{invitation.pk}:{_issue_mark(invitation.token_hash or '')}",
-        actor_id=actor_id)
+        actor_id=actor_id, secret_link=link)
 
 
 def extension(tender: Tender, *, actor_id: int | None) -> int:
