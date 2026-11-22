@@ -123,6 +123,15 @@ for file in docker-compose.yml docker-compose.test-local.yml docker-compose.test
         docker compose -f "$file" --profile antivirus config >/dev/null 2>&1 \
         || fail "$file не разбирается с профилем antivirus"
     ok "$file --profile antivirus"
+    # Третий — с профилем media: в тестовых стеках backend-media-worker
+    # (очередь conference_media, H-17) живёт под ним и без профиля не разбирается.
+    DB_HOST=ci-placeholder \
+    GRAFANA_ADMIN_PASSWORD=ci-placeholder \
+    GF_TELEGRAM_BOT_TOKEN="000000:CI-PLACEHOLDER" \
+    ALERT_EMAIL_TO="ci@example.invalid" \
+        docker compose -f "$file" --profile media config >/dev/null 2>&1 \
+        || fail "$file не разбирается с профилем media"
+    ok "$file --profile media"
 done
 
 # ─── 3. дашборды — валидный JSON ─────────────────────────────────────────────

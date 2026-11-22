@@ -242,6 +242,7 @@ def transcribe_session(session_id: int) -> int:
         session.transcript_state = TranscriptState.SKIPPED
         session.save(update_fields=["transcript_state", "updated_at"])
         _drop_raw_dir(session)
+        _notify_media_ready(session)  # видео без звука — запись всё же готова
         return 0
 
     session.transcript_state = TranscriptState.PROCESSING
@@ -295,7 +296,63 @@ def transcribe_session(session_id: int) -> int:
     _drop_raw_dir(session)
     logger.info("conference: сессия %s — %d реплик протокола", session.pk,
                 len(segments))
+    _notify_media_ready(session)
     return len(segments)
+
+
+#: Событие центра уведомлений «запись/протокол встречи готовы».
+EVENT_MEDIA_READY = "conference.media_ready"
+
+
+def _notify_media_ready(session: ConferenceSession) -> None:
+    """Сказать организатору, что запись и/или протокол встречи готовы.
+
+    Зовётся в конце цепочки «сборка → распознавание»: распознавание идёт
+    после сборки всегда (и после неудачной тоже), поэтому здесь известен
+    итог обоих шагов и уведомление одно, а не два. Организатор — первый
+    вошедший (``created_by_id``, см. модель); ссылка — карточка встречи,
+    где плеер и протокол. Нечего показать — молчим.
+
+    Встреча живёт в ``public`` (аппка не тенантная), поэтому компания
+    уведомления пустая: оно видно в колокольчике любой компании.
+    """
+    if not session.created_by_id:
+        return
+    video = session.recording_state == RecordingState.READY
+    minutes = session.transcript_state == TranscriptState.READY
+    if not (video or minutes):
+        return
+    name = session.title or "без названия"
+    if video and minutes:
+        title = f"Запись и протокол встречи «{name}» готовы"
+    elif video:
+        title = f"Запись встречи «{name}» готова"
+    else:
+        title = f"Протокол встречи «{name}» готов"
+
+    from apps.core.services import ServiceDisabled
+    from htqweb.fallback import fallback
+
+    try:
+        from apps.notifications import interface as notifications
+
+        notifications.notify(
+            recipients=[session.created_by_id], event=EVENT_MEDIA_READY,
+            title=title, text="Откройте карточку встречи, чтобы посмотреть.",
+            url=f"/conference/history/{session.pk}", company_slug=None,
+            target_type="conference_session", target_id=str(session.pk),
+            # Повтор задачи (ретрай Celery) не должен прислать второе.
+            dedupe_window_seconds=24 * 3600,
+        )
+    except ServiceDisabled as exc:
+        fallback("conference.tasks.media_ready_center_disabled", None,
+                 reason="центр уведомлений выключен — организатор не узнает о записи",
+                 expected=True, exc=exc, session=session.pk)
+    except Exception as exc:
+        # Запись и протокол уже сохранены — сбой уведомления их не откатывает.
+        fallback("conference.tasks.media_ready_notify_failed", None,
+                 reason="уведомление о готовой записи не записалось",
+                 exc=exc, session=session.pk)
 
 
 def _drop_raw_dir(session: ConferenceSession) -> None:

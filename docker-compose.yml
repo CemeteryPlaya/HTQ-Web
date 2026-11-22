@@ -83,6 +83,9 @@ x-django-env: &django-env
   # Отпечаток самоподписанного сертификата моста (том wt_certs). С
   # сертификатом от настоящего CA файла нет — и он не нужен.
   CONFERENCE_WT_CERT_HASH_FILE: ${CONFERENCE_WT_CERT_HASH_FILE:-/app/wt-certs/cert.sha256}
+  # Секрет канала SFU -> Django. Пустой ЗАКРЫВАЕТ приём фактов о
+  # встречах (так задумано), поэтому без него нет ни истории, ни записей.
+  CONFERENCE_INTERNAL_TOKEN: ${CONFERENCE_INTERNAL_TOKEN:-}
   # ── Корпоративная почта (apps/mail) ──
   # Пусто = почтовый сервер не подключён: ящики заводятся только локальной
   # строкой, сверка сообщает "сервер недоступен". Подробности и рецепты —
@@ -585,6 +588,46 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # ─── Celery-воркер записей конференций (очередь conference_media) ───────
+  # Сводит поучастниковые дорожки SFU в одно mp4 и распознаёт речь
+  # (faster-whisper). Отдельный образ backend/Dockerfile.media: ffmpeg и
+  # ctranslate2 не утяжеляют остальные backend-образы. Общий backend-worker
+  # запущен без -Q и этих задач не видит — без этого сервиса записи и
+  # протоколы не собираются вовсе (H-17). -c 1: распознавание съедает все
+  # ядра (OMP_NUM_THREADS), две встречи параллельно лишь мешали бы друг другу.
+  backend-media-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.media
+    restart: unless-stopped
+    # Доступы к 1С (D-S7-5): файл секретов, не в репозитории; нет файла — не ошибка (compose >= 2.24).
+    env_file:
+      - path: secrets/onec.env
+        required: false
+    environment:
+      <<: *django-env
+      RUN_MIGRATIONS: "0"
+      RUN_BOOTSTRAP: "0"
+      WHISPER_MODEL: ${WHISPER_MODEL:-medium}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
+    command: ["celery", "-A", "htqweb", "worker", "-l", "info", "-E", "-Q", "conference_media", "-c", "1"]
+    volumes:
+      # Сырые дорожки — тот же том, куда их пишет sfu.
+      - conference_raw:/recordings
+      # Веса Whisper (HF_HOME=/models): без тома качались бы при каждой пересборке.
+      - whisper_models:/models
+    depends_on:
+      backend-web:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   # ─── Flower (мониторинг Celery) ─────────────────────────────────────────
   flower:
     build:
@@ -655,6 +698,13 @@ services:
       TURN_URLS: ${TURN_URLS:-}
       TURN_USERNAME: ${TURN_USERNAME:-}
       TURN_CREDENTIAL: ${TURN_CREDENTIAL:-}
+      # Запись встреч: куда SFU шлёт факты о встрече. Пустой адрес выключает
+      # запись целиком; пустой секрет закрывает приём на стороне Django.
+      CONFERENCE_BACKEND_URL: ${CONFERENCE_BACKEND_URL:-http://backend-web:8000}
+      CONFERENCE_INTERNAL_TOKEN: ${CONFERENCE_INTERNAL_TOKEN:-}
+    volumes:
+      # Сырые дорожки встреч; их же читает backend-media-worker.
+      - conference_raw:/recordings
     ports:
       - "4443:4443"
       - "${WEBRTC_SERVER_PORT:-44444}:${WEBRTC_SERVER_PORT:-44444}/udp"
@@ -990,6 +1040,10 @@ services:
 
 volumes:
   clamav_db:
+  # Сырые дорожки встреч: пишет sfu, сводит и чистит backend-media-worker.
+  conference_raw:
+  # Веса Whisper для backend-media-worker (~1,5 ГБ у medium).
+  whisper_models:
   static_files:
   media_files:
   wt_certs:
