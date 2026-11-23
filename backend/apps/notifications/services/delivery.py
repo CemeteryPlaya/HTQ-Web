@@ -3,11 +3,14 @@
 Состояние ``sent`` проверяется первым: повторный запуск задачи (брокер
 доставил её дважды) письма не дублирует. Сбой — ``RetryLater``: задача
 Celery повторит с паузой; после ``MAX_ATTEMPTS`` — ``failed`` и строка
-``FALLBACK`` в лог (алерт ``htqweb-fallback-worker-logs``).
+``FALLBACK`` в лог (алерт ``htqweb-fallback-worker-logs``). Ответ 429
+Telegram — не сбой: ``attempts`` он не тратит, у него свой предел
+``RATE_LIMIT_MAX`` (счётчик ``Delivery.rate_limited``).
 """
 
 from __future__ import annotations
 
+import random
 from datetime import timedelta
 
 from django.conf import settings
@@ -16,15 +19,21 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.notifications.models import Delivery, DeliveryState, TelegramLink
+from apps.notifications.models import ChannelPrefs, Delivery, DeliveryState, TelegramLink
 from apps.companies import interface as companies
 from apps.users import interface as users
 from htqweb.fallback import fallback
 
 from . import groups, links, telegram, telegram_api, telegram_format
-from .telegram_api import TelegramBlocked, TelegramError  # noqa: F401
+from .telegram_api import TelegramBlocked, TelegramError, TelegramRateLimited  # noqa: F401
 
 MAX_ATTEMPTS = 5
+#: Ответов 429 подряд у одной доставки — дальше ``failed``.
+RATE_LIMIT_MAX = 10
+#: Потолок паузы, которую просит Telegram (``retry_after``), секунд.
+RATE_LIMIT_MAX_PAUSE = 600
+#: Разброс к паузе: доставки, упёршиеся в лимит вместе, не возвращаются пачкой.
+RATE_LIMIT_JITTER = 30
 
 # Повторная постановка застрявших доставок (``redeliver_pending``). Своего
 # времени у ``Delivery`` нет — возраст считается от уведомления: строка
@@ -78,11 +87,18 @@ def _recipient_may_receive(note) -> bool:
     return True
 
 
+def _telegram_wanted(note) -> bool:
+    """Канал и раздел события получатель мог выключить, пока доставка ждала."""
+    prefs = ChannelPrefs.objects.filter(user_id=note.recipient_id).first()
+    return bool(prefs and prefs.telegram
+                and groups.group_of(note.event, note.target_type) not in prefs.telegram_muted)
+
+
 def _send_telegram(item: Delivery) -> bool:
     token = getattr(settings, "NOTIFY_TELEGRAM_BOT_TOKEN", "")
     note = item.notification
     link = TelegramLink.objects.filter(user_id=note.recipient_id).exclude(chat_id="").first()
-    if not token or link is None:
+    if not token or link is None or not _telegram_wanted(note):
         return False
     link_slug = links.link_target(note.recipient_id, note.company_slug or None)
     company = companies.get_company(link_slug) if link_slug else None
@@ -90,7 +106,13 @@ def _send_telegram(item: Delivery) -> bool:
         group_key=groups.group_of(note.event, note.target_type),
         company_name=(company or {}).get("name"), title=note.title, text=note.text,
         url=links.absolute(note.url, link_slug))
-    telegram_api.send_message(link.chat_id, text, reply_markup=markup)
+    try:
+        telegram_api.send_message(link.chat_id, text, reply_markup=markup)
+    except TelegramBlocked as exc:
+        # Снимать — именно этот чат: пока шла отправка, человек мог
+        # привязать новый, и его отказ старого чата не касается.
+        exc.chat_id = link.chat_id
+        raise
     return True
 
 
@@ -105,6 +127,7 @@ def deliver(delivery_id: int) -> None:
         if item is None or item.state != DeliveryState.PENDING:
             return
         item.attempts += 1
+        countdown = None
         try:
             # Доступ мог измениться, пока доставка стояла в очереди: данные
             # компании не должны уйти человеку, у которого доступа больше нет.
@@ -115,8 +138,25 @@ def deliver(delivery_id: int) -> None:
             item.last_error = str(exc)[:1000]
             item.state = DeliveryState.FAILED
             item.save(update_fields=["attempts", "last_error", "state"])
-            telegram.unlink(item.notification.recipient_id)
+            telegram.unlink(item.notification.recipient_id,
+                            chat_id=getattr(exc, "chat_id", None))
             return
+        except TelegramRateLimited as exc:
+            # Лимит частоты — не сбой: попытку не засчитываем, считаем отдельно.
+            item.attempts -= 1
+            item.rate_limited += 1
+            item.last_error = str(exc)[:1000]
+            if item.rate_limited >= RATE_LIMIT_MAX:
+                item.state = DeliveryState.FAILED
+                item.save(update_fields=["rate_limited", "last_error", "state"])
+                fallback("notifications.delivery.rate_limit_gave_up", None,
+                         reason="уведомление не доставлено: лимит Telegram", exc=exc,
+                         expected=True, channel=item.channel)
+                return
+            item.save(update_fields=["rate_limited", "last_error"])
+            retry = exc
+            countdown = (min(exc.retry_after, RATE_LIMIT_MAX_PAUSE)
+                         + random.randint(0, RATE_LIMIT_JITTER))
         except Exception as exc:
             item.last_error = str(exc)[:1000]
             if item.attempts >= MAX_ATTEMPTS:
@@ -135,7 +175,7 @@ def deliver(delivery_id: int) -> None:
             item.sent_at = timezone.now() if sent else None
             item.save(update_fields=["attempts", "state", "sent_at"])
     if retry is not None:
-        raise RetryLater(str(retry), countdown=getattr(retry, "retry_after", None)) from retry
+        raise RetryLater(str(retry), countdown=countdown) from retry
 
 
 def redeliver_pending(*, limit: int = REDELIVER_BATCH) -> int:
@@ -149,11 +189,13 @@ def redeliver_pending(*, limit: int = REDELIVER_BATCH) -> int:
     from apps.notifications.tasks import deliver
 
     now = timezone.now()
+    # Ответ 429 попытку не тратит, но строка с ним — уже в цепочке повторов.
+    tried = Q(attempts__gt=0) | Q(rate_limited__gt=0)
     ids = list(Delivery.objects.filter(
         state=DeliveryState.PENDING, notification__created_at__gte=now - MAX_AGE,
     ).filter(
-        Q(attempts=0, notification__created_at__lt=now - REQUEUE_AFTER)
-        | Q(attempts__gt=0, notification__created_at__lt=now - RETRY_CHAIN_DEAD_AFTER),
+        (~tried & Q(notification__created_at__lt=now - REQUEUE_AFTER))
+        | (tried & Q(notification__created_at__lt=now - RETRY_CHAIN_DEAD_AFTER)),
     ).order_by("notification__created_at", "pk").values_list("pk", flat=True)[:limit])
     for done, delivery_id in enumerate(ids):
         try:

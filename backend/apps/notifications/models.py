@@ -58,6 +58,9 @@ class Delivery(models.Model):
                              default=DeliveryState.PENDING,
                              db_default=DeliveryState.PENDING.value)
     attempts = models.PositiveSmallIntegerField(default=0, db_default=0)
+    #: Ответы 429 Telegram — свой счётчик: лимит частоты не сбой доставки и
+    #: ``attempts`` (``MAX_ATTEMPTS``) не тратит (``services/delivery.py``).
+    rate_limited = models.PositiveSmallIntegerField(default=0, db_default=0)
     last_error = models.TextField(default="", blank=True, db_default="")
     sent_at = models.DateTimeField(null=True, blank=True)
 
@@ -74,7 +77,9 @@ class ChannelPrefs(models.Model):
     email = models.BooleanField(default=True, db_default=True)
     telegram = models.BooleanField(default=False, db_default=False)
     #: Ключи групп событий (``services/groups.py``), выключенных для Telegram.
-    telegram_muted = models.JSONField(default=list, blank=True)
+    #: ``db_default`` — строки, которые вставит код без этого поля (откат
+    #: образа после миграции), не упадут на NOT NULL.
+    telegram_muted = models.JSONField(default=list, blank=True, db_default=[])
 
 
 class TelegramLink(models.Model):

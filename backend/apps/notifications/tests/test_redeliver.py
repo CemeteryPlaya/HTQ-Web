@@ -50,6 +50,16 @@ def test_old_pending_row_is_requeued(queued):
     assert queued == [stuck.pk]
 
 
+def test_rate_limited_row_is_in_its_retry_chain(queued):
+    """429 не тратит ``attempts``, но строка уже в цепочке повторов Celery —
+    подбирается, как строка с попытками, только когда цепочка оборвалась."""
+    in_flight = _delivery(age_minutes=10)
+    dead = _delivery(age_minutes=40)
+    Delivery.objects.filter(pk__in=[in_flight.pk, dead.pk]).update(rate_limited=1)
+    assert service.redeliver_pending() == 1
+    assert queued == [dead.pk]
+
+
 def test_fresh_pending_row_is_left_to_the_commit_hook(queued):
     _delivery(age_minutes=1)
     assert service.redeliver_pending() == 0

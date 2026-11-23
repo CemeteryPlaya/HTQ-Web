@@ -4,6 +4,13 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
+    """Разделы Telegram и счётчик ответов 429.
+
+    Миграция идёт ДО нового кода даже без настроенного бота: каждый
+    ``notify`` читает ``ChannelPrefs.telegram_muted``. ``db_default`` у обоих
+    полей — чтобы вставки кода без этих полей (откат образа) не падали на
+    NOT NULL.
+    """
 
     dependencies = [
         ('notifications', '0003_redeliver_pending_periodic_task'),
@@ -13,6 +20,11 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='channelprefs',
             name='telegram_muted',
-            field=models.JSONField(blank=True, default=list),
+            field=models.JSONField(blank=True, db_default=[], default=list),
+        ),
+        migrations.AddField(
+            model_name='delivery',
+            name='rate_limited',
+            field=models.PositiveSmallIntegerField(db_default=0, default=0),
         ),
     ]

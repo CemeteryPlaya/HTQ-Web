@@ -49,9 +49,10 @@ def test_cannot_disable_every_channel():
 
 @pytest.mark.django_db
 def test_bell_cannot_be_switched_off():
-    """События задач, календаря, мессенджера, конференций и кадров приходят
-    ТОЛЬКО в колокольчик (deliver=False): выключенный колокольчик при
-    включённом e-mail тихо отрезал бы их все."""
+    """События задач, календаря, мессенджера, конференций и кадров идут без
+    e-mail (deliver=False) — в колокольчик и, если чат привязан и канал
+    включён, в Telegram: выключенный колокольчик при включённом e-mail тихо
+    отрезал бы их у всех, у кого нет Telegram."""
     refused = Client().patch(f"{BASE}/prefs", data=json.dumps({"bell": False, "email": True}),
                              content_type="application/json", **_auth())
     assert refused.status_code == 422 and refused.json()["code"] == "E-NTF-01"

@@ -3,7 +3,10 @@ from celery import shared_task
 from apps.core.services import require_service
 
 
-@shared_task(bind=True, max_retries=5, default_retry_delay=60)
+# ``max_retries=None``: попытки считает сама доставка (``MAX_ATTEMPTS`` и
+# отдельный предел ответов 429) и кончает их ``failed``; свой предел Celery
+# оборвал бы цепочку раньше, оставив строку ``pending``.
+@shared_task(bind=True, max_retries=None, default_retry_delay=60)
 def deliver(self, delivery_id: int) -> None:
     require_service("notifications")
     from apps.notifications.services import delivery

@@ -134,7 +134,111 @@ def test_rate_limit_retries_after_given_pause(setup, monkeypatch):
     item = _delivery(setup)
     with pytest.raises(delivery.RetryLater) as exc:
         delivery.deliver(item.id)
-    assert exc.value.countdown == 7
+    # Пауза Telegram плюс разброс до 30 с — чтобы повторы не пришли пачкой.
+    assert 7 <= exc.value.countdown <= 7 + delivery.RATE_LIMIT_JITTER
+
+
+def test_rate_limit_pause_is_clamped(setup, monkeypatch):
+    _respond(monkeypatch, 429, {"ok": False, "parameters": {"retry_after": 5000}})
+    item = _delivery(setup)
+    with pytest.raises(delivery.RetryLater) as exc:
+        delivery.deliver(item.id)
+    assert (delivery.RATE_LIMIT_MAX_PAUSE <= exc.value.countdown
+            <= delivery.RATE_LIMIT_MAX_PAUSE + delivery.RATE_LIMIT_JITTER)
+
+
+def test_rate_limit_does_not_use_up_attempts(setup, monkeypatch):
+    """429 — не сбой доставки: при лимите на последней попытке она не теряется."""
+    _respond(monkeypatch, 429, {"ok": False, "parameters": {"retry_after": 3}})
+    item = _delivery(setup)
+    Delivery.objects.filter(pk=item.pk).update(attempts=delivery.MAX_ATTEMPTS - 1)
+    with pytest.raises(delivery.RetryLater):
+        delivery.deliver(item.id)
+    item.refresh_from_db()
+    assert (item.state, item.attempts, item.rate_limited) == (
+        "pending", delivery.MAX_ATTEMPTS - 1, 1)
+
+
+def test_rate_limit_has_its_own_cap(setup, monkeypatch):
+    _respond(monkeypatch, 429, {"ok": False, "parameters": {"retry_after": 3}})
+    item = _delivery(setup)
+    Delivery.objects.filter(pk=item.pk).update(rate_limited=delivery.RATE_LIMIT_MAX - 1)
+    delivery.deliver(item.id)  # без RetryLater: лимит повторов исчерпан
+    item.refresh_from_db()
+    assert (item.state, item.attempts, item.rate_limited) == (
+        "failed", 0, delivery.RATE_LIMIT_MAX)
+
+
+def test_task_passes_the_countdown_to_celery(monkeypatch):
+    from apps.notifications import tasks
+
+    monkeypatch.setattr(tasks, "require_service", lambda name: None)
+
+    def rate_limited(delivery_id):
+        raise delivery.RetryLater("429", countdown=42)
+
+    seen = {}
+
+    def retry(**kwargs):
+        seen.update(kwargs)
+        return RuntimeError("retry")
+
+    monkeypatch.setattr(delivery, "deliver", rate_limited)
+    monkeypatch.setattr(tasks.deliver, "retry", retry)
+    with pytest.raises(RuntimeError):
+        tasks.deliver.run(1)
+    assert seen["countdown"] == 42
+
+
+def test_celery_does_not_cap_retries_before_the_service():
+    """Счёт попыток ведёт ``Delivery`` (``MAX_ATTEMPTS`` и отдельный лимит 429):
+    свой предел Celery оборвал бы цепочку повторов раньше, оставив строку pending."""
+    from apps.notifications import tasks
+
+    assert tasks.deliver.max_retries is None
+
+
+def test_blocked_bot_keeps_a_newer_link(setup, monkeypatch):
+    """Пока шла отправка в старый чат, человек привязал новый: 403 старого
+    чата новую привязку не снимает."""
+    def fake(url, **kwargs):
+        TelegramLink.objects.filter(user_id=setup.pk).update(chat_id="777")
+        return httpx.Response(403, request=httpx.Request("POST", url),
+                              json={"ok": False, "description": "Forbidden: bot was blocked"})
+
+    monkeypatch.setattr(telegram_api.httpx, "post", fake)
+    item = _delivery(setup)
+    delivery.deliver(item.id)
+    assert Delivery.objects.get(pk=item.id).state == "failed"
+    assert TelegramLink.objects.get(user_id=setup.pk).chat_id == "777"
+    assert ChannelPrefs.objects.get(user_id=setup.pk).telegram is True
+
+
+def test_chat_not_found_is_treated_as_blocked(setup, monkeypatch):
+    _respond(monkeypatch, 400, {"ok": False, "description": "Bad Request: chat not found"})
+    item = _delivery(setup)
+    delivery.deliver(item.id)
+    item.refresh_from_db()
+    assert (item.state, item.attempts) == ("failed", 1)
+    assert TelegramLink.objects.get(user_id=setup.pk).chat_id == ""
+    assert ChannelPrefs.objects.get(user_id=setup.pk).telegram is False
+
+
+def test_telegram_switched_off_meanwhile_is_skipped(setup, calls):
+    """Настройки могли измениться, пока доставка стояла в очереди."""
+    item = _delivery(setup)
+    ChannelPrefs.objects.filter(user_id=setup.pk).update(telegram=False)
+    delivery.deliver(item.id)
+    assert Delivery.objects.get(pk=item.id).state == "skipped"
+    assert calls == []
+
+
+def test_group_muted_meanwhile_is_skipped(setup, calls):
+    item = _delivery(setup)  # событие tasks.task — раздел «tasks»
+    ChannelPrefs.objects.filter(user_id=setup.pk).update(telegram_muted=["tasks"])
+    delivery.deliver(item.id)
+    assert Delivery.objects.get(pk=item.id).state == "skipped"
+    assert calls == []
 
 
 def test_token_never_in_error(setup, monkeypatch):

@@ -73,12 +73,14 @@ def _telegram_rejects(monkeypatch, token):
 
 @pytest.mark.django_db
 def test_telegram_error_does_not_leak_the_bot_token(row, settings, monkeypatch, caplog):
-    from apps.notifications.models import TelegramLink
+    from apps.notifications.models import ChannelPrefs, TelegramLink
 
     token = "123456:SECRET-bot-token"
     settings.NOTIFY_TELEGRAM_BOT_TOKEN = token
     settings.FALLBACK_MODE = "log"
     TelegramLink.objects.create(user_id=row.recipient_id, chat_id="555")
+    # Канал включён: выключенный отправка теперь пропускает (проверка при отправке).
+    ChannelPrefs.objects.create(user_id=row.recipient_id, telegram=True)
     _telegram_rejects(monkeypatch, token)
 
     retried = Delivery.objects.create(notification=row, channel="telegram")

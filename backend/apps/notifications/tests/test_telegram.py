@@ -40,10 +40,26 @@ def test_link_flow(settings):
 @pytest.mark.django_db
 def test_expired_or_unknown_code_does_not_link(settings):
     settings.NOTIFY_TELEGRAM_WEBHOOK_SECRET = "s3cret"
-    update = {"message": {"chat": {"id": 555}, "text": "/start nosuchcode"}}
-    Client().post(f"{BASE}/telegram/webhook", data=json.dumps(update),
-                  content_type="application/json", HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="s3cret")
+    update = {"message": {"chat": {"id": 555, "type": "private"}, "text": "/start nosuchcode"}}
+    response = Client().post(f"{BASE}/telegram/webhook", data=json.dumps(update),
+                             content_type="application/json",
+                             HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="s3cret")
+    assert response.json()["text"].startswith("Ссылка устарела")
     assert not TelegramLink.objects.exclude(chat_id="").exists()
+
+
+@pytest.mark.django_db
+def test_expired_code_does_not_link(settings):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    _bot(settings)
+    code = _code(7)
+    TelegramLink.objects.filter(user_id=7).update(
+        code_expires_at=timezone.now() - timedelta(seconds=1))
+    assert _say(f"/start {code}").json()["text"].startswith("Ссылка устарела")
+    assert TelegramLink.objects.get(user_id=7).chat_id == ""
 
 
 @pytest.mark.django_db
@@ -139,6 +155,19 @@ def test_plain_text_gets_help(settings):
     _bot(settings)
     for text in ("/start", "привет"):
         assert _say(text).json()["text"].startswith("Это бот уведомлений портала HTQ")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("chat", ["555", [555], {"id": None}, {"id": [1]}, {"id": {"x": 1}},
+                                  {"id": True}, {"id": "9" * 100}, {"id": 10 ** 40}])
+def test_malformed_chat_is_ignored(settings, chat):
+    """Чужое тело с кривым ``chat`` — 200 и молчание, а не 500."""
+    _bot(settings)
+    update = {"message": {"chat": chat, "text": "/stop"}}
+    response = Client().post(f"{BASE}/telegram/webhook", data=json.dumps(update),
+                             content_type="application/json",
+                             HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="s3cret")
+    assert response.status_code == 200 and response.json() == {"ok": True}
 
 
 @pytest.mark.django_db

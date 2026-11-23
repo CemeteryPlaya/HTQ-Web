@@ -70,14 +70,27 @@ def _linked_text() -> str:
     return text
 
 
+#: Id чата Telegram — до 52 бит; длиннее — не Telegram (и не влезет в ``chat_id``).
+_CHAT_ID_MAX_LEN = 20
+
+
+def _valid_chat_id(value) -> bool:
+    """Тело вебхука — чужие данные: кривой ``chat.id`` — молчание, а не 500."""
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        return False
+    text = str(value)
+    digits = text.removeprefix("-")
+    return 0 < len(text) <= _CHAT_ID_MAX_LEN and digits.isascii() and digits.isdigit()
+
+
 def handle_update(update: dict) -> dict | None:
     """Ответ бота на обновление — телом ответа на вебхук (без исходящего запроса)."""
     message = update.get("message")
     if not isinstance(message, dict) or not isinstance(message.get("text"), str):
         return None
-    chat = message.get("chat") or {}
-    chat_id = chat.get("id")
-    if chat_id is None:
+    chat = message.get("chat")
+    chat_id = chat.get("id") if isinstance(chat, dict) else None
+    if not _valid_chat_id(chat_id):
         return None
     text = message["text"].strip()
     command, _, arg = text.partition(" ")
@@ -85,7 +98,7 @@ def handle_update(update: dict) -> dict | None:
     if command == "/stop":
         for user_id in list(TelegramLink.objects.filter(chat_id=str(chat_id))
                             .values_list("user_id", flat=True)):
-            unlink(user_id)
+            unlink(user_id, chat_id=str(chat_id))
         return _reply(chat_id, STOPPED)
     if command == "/start" and arg.strip():
         if chat.get("type") != "private":
@@ -103,7 +116,7 @@ def _bind(code: str, chat_id: str) -> bool:
         if link is None:
             return False
         for other in TelegramLink.objects.filter(chat_id=chat_id).exclude(pk=link.pk):
-            unlink(other.user_id)
+            unlink(other.user_id, chat_id=chat_id)
         link.chat_id, link.link_code, link.code_expires_at = chat_id, "", None
         link.linked_at = timezone.now()
         link.save(update_fields=["chat_id", "link_code", "code_expires_at", "linked_at"])
@@ -131,11 +144,19 @@ def is_linked(user_id: int) -> bool:
     return TelegramLink.objects.filter(user_id=user_id).exclude(chat_id="").exists()
 
 
-def unlink(user_id: int) -> bool:
-    """Снять привязку (бот заблокирован): стереть чат и выключить Telegram."""
+def unlink(user_id: int, chat_id: str | None = None) -> bool:
+    """Снять привязку (бот заблокирован): стереть чат и выключить Telegram.
+
+    ``chat_id`` — снимать, только если привязан именно этот чат: отказ
+    старого чата не должен снимать привязку, сделанную тем временем заново.
+    Привязан другой — ничего не меняется."""
     from apps.notifications.models import ChannelPrefs
 
-    cleared = TelegramLink.objects.filter(user_id=user_id).exclude(chat_id="").update(
-        chat_id="", link_code="", code_expires_at=None)
+    links = TelegramLink.objects.filter(user_id=user_id).exclude(chat_id="")
+    if chat_id is not None:
+        links = links.filter(chat_id=str(chat_id))
+    cleared = links.update(chat_id="", link_code="", code_expires_at=None)
+    if chat_id is not None and not cleared:
+        return False
     switched = ChannelPrefs.objects.filter(user_id=user_id, telegram=True).update(telegram=False)
     return bool(cleared or switched)
