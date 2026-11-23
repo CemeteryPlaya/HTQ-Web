@@ -4,7 +4,7 @@ import pytest
 from django.db import transaction
 
 from apps.notifications import interface
-from apps.notifications.models import ChannelPrefs, Delivery, Notification
+from apps.notifications.models import ChannelPrefs, Delivery, Notification, TelegramLink
 
 
 @pytest.fixture(autouse=True)
@@ -50,6 +50,7 @@ def test_default_channels_are_bell_and_email():
 @pytest.mark.django_db
 def test_channels_follow_prefs():
     ChannelPrefs.objects.create(user_id=7, bell=True, email=False, telegram=True)
+    TelegramLink.objects.create(user_id=7, chat_id="555")
     _notify()
     assert set(Delivery.objects.values_list("channel", flat=True)) == {"telegram"}
 
@@ -91,12 +92,38 @@ def test_dedupe_window():
 
 
 @pytest.mark.django_db
-def test_bell_only_notification_has_no_deliveries():
-    """Лента задач переехала в центр как есть — только колокольчик: письмо о
-    каждом сообщении мессенджера было бы новым поведением, а не переездом."""
+def test_deliver_false_skips_email_but_not_telegram():
+    ChannelPrefs.objects.create(user_id=7, email=True, telegram=True)
+    TelegramLink.objects.create(user_id=7, chat_id="555")
+    _notify(deliver=False)
+    assert Notification.objects.count() == 1
+    assert set(Delivery.objects.values_list("channel", flat=True)) == {"telegram"}
+
+
+@pytest.mark.django_db
+def test_deliver_false_without_telegram_has_no_deliveries():
+    ChannelPrefs.objects.create(user_id=7, email=True, telegram=True)
     _notify(deliver=False)
     assert Notification.objects.count() == 1
     assert not Delivery.objects.exists()
+
+
+@pytest.mark.django_db
+def test_telegram_without_link_is_not_queued():
+    ChannelPrefs.objects.create(user_id=7, email=True, telegram=True)
+    _notify()
+    assert set(Delivery.objects.values_list("channel", flat=True)) == {"email"}
+
+
+@pytest.mark.django_db
+def test_muted_group_is_not_sent_to_telegram():
+    ChannelPrefs.objects.create(user_id=7, email=True, telegram=True, telegram_muted=["bpp"])
+    TelegramLink.objects.create(user_id=7, chat_id="555")
+    _notify()
+    assert set(Delivery.objects.values_list("channel", flat=True)) == {"email"}
+    Delivery.objects.all().delete()
+    _notify(event="tasks.task", deliver=False)
+    assert set(Delivery.objects.values_list("channel", flat=True)) == {"telegram"}
 
 
 @pytest.mark.django_db

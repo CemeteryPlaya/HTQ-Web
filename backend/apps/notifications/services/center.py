@@ -13,7 +13,8 @@ from apps.notifications.models import Channel, ChannelPrefs, Delivery, Notificat
 from htqweb.fallback import fallback
 from htqweb.http import uuid_or_404
 
-from . import links
+from . import links, telegram
+from .groups import group_of
 
 
 def prefs_of(user_id: int) -> ChannelPrefs:
@@ -80,9 +81,10 @@ def notify(*, recipients, event, title, text="", url="", company_slug=None,
            deliver=True, dedupe_window_seconds=None) -> list[str]:
     """Записать уведомление каждому получателю.
 
-    ``deliver=False`` — только колокольчик, без e-mail/Telegram: так пишет
-    лента задач, переехавшая в центр (письмо о каждом сообщении мессенджера
-    было бы новым поведением, а не переездом). ``dedupe_window_seconds`` —
+    ``deliver`` управляет только e-mail: ``False`` — письма нет (так пишет
+    лента задач — письмо о каждом сообщении мессенджера было бы шумом).
+    Telegram получает любое событие, если у получателя привязан чат и раздел
+    события не выключен (``ChannelPrefs.telegram_muted``). ``dedupe_window_seconds`` —
     не писать, если такое же уведомление (получатель, актор, заголовок, цель)
     уже есть за это окно; такому получателю id не возвращается.
     """
@@ -111,9 +113,13 @@ def notify(*, recipients, event, title, text="", url="", company_slug=None,
             is_read=not prefs.bell, read_at=None if prefs.bell else timezone.now(),
         )
         rows.append(row)
-        for channel, enabled in ((Channel.EMAIL, prefs.email), (Channel.TELEGRAM, prefs.telegram)):
-            if deliver and enabled:
-                deliveries.append(Delivery.objects.create(notification=row, channel=channel).id)
+        if deliver and prefs.email:
+            deliveries.append(Delivery.objects.create(notification=row, channel=Channel.EMAIL).id)
+        # Telegram получает все события, но только по выбранным разделам
+        # получателя и только если чат привязан; ``deliver`` на него не влияет.
+        if (prefs.telegram and group_of(event, target_type) not in prefs.telegram_muted
+                and telegram.is_linked(user_id)):
+            deliveries.append(Delivery.objects.create(notification=row, channel=Channel.TELEGRAM).id)
     transaction.on_commit(lambda: _after_commit(deliveries, rows))
     return [str(r.id) for r in rows]
 

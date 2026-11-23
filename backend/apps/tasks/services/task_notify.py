@@ -36,8 +36,8 @@ from .automation import context as automation_context
 
 logger = logging.getLogger(__name__)
 
-#: Только колокольчик (K-33). Будущий бот для сотрудников включит доставку
-#: здесь, не трогая мест, откуда события шлются.
+#: Почту не шлём (K-33); Telegram центр уведомлений шлёт сам — всем событиям,
+#: по выбранным разделам получателя.
 DELIVER = False
 
 STATUS_LABELS = {

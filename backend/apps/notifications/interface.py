@@ -13,7 +13,8 @@ def notify(*, recipients: list[int], event: str, title: str, text: str = "", url
            company_slug: str | None, target_type: str = "", target_id: str = "",
            actor_id: int | None = None, actor_avatar_url: str | None = None,
            deliver: bool = True, dedupe_window_seconds: int | None = None) -> list[str]:
-    """Записать уведомление; ``deliver=False`` — только колокольчик,
+    """Записать уведомление; ``deliver`` — слать ли на почту (Telegram — всем,
+    по выбранным разделам получателя; колокольчик — всегда),
     ``dedupe_window_seconds`` — без дубля за окно (см. ``services.center.notify``)."""
     require_service("notifications")
     return center.notify(recipients=recipients, event=event, title=title, text=text, url=url,

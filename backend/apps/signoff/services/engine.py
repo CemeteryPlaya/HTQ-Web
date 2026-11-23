@@ -1461,8 +1461,8 @@ def _notify_center(user_ids: list[int], payload: dict) -> bool:
                 target_id=str(payload.get("subject_id") or ""),
                 # Документы модуля БЗО — колокольчик и выбранные каналы (e-mail,
                 # Telegram; ТЗ §22). Остальные предметы (кадры, заявки
-                # конструктора, договоры) — только колокольчик, как было до
-                # центра (план этапа 2, задача 1; решение 27.09).
+                # конструктора, договоры) — без почты (решение 27.09); Telegram
+                # центр шлёт всем, по выбранным разделам получателя.
                 deliver=subject_type.startswith("bpp."))
     except ServiceDisabled:
         return False
