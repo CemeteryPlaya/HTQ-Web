@@ -74,10 +74,20 @@ def test_email_link_points_to_company_subdomain(settings):
     settings.PUBLIC_BASE_URL = "https://htq.group"
     Company.objects.create(slug="htq-kz", name="HTQ KZ", kind=CompanyKind.CONSTRUCTION,
                            subdomain="htq")
-    user = User.objects.create(username="petrov", email="petrov@htq.test", password="x")
+    user = User.objects.create(username="petrov", email="petrov@htq.test", password="x",
+                               status="active")
     companies.grant_membership("htq-kz", user.pk)
     note = Notification.objects.create(recipient_id=user.pk, company_slug="htq-kz",
                                        event="e", title="Задача", url="/tasks/5")
     item = Delivery.objects.create(notification=note, channel="email")
     delivery.deliver(item.id)
     assert "https://htq.htq.group/tasks/5" in mail.outbox[0].body
+
+
+@pytest.mark.django_db
+def test_absolute_for_unenterable_company_falls_back_to_bare_domain(settings):
+    settings.PUBLIC_BASE_URL = "https://htq.group"
+    Company.objects.create(slug="htq-kz", name="HTQ KZ", kind=CompanyKind.CONSTRUCTION,
+                           subdomain="htq")
+    companies.grant_membership("htq-kz", UID, login_allowed=False)
+    assert links.absolute_for(UID, "htq-kz", "/tasks/5") == "https://htq.group/tasks/5"

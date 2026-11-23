@@ -82,7 +82,7 @@ def _send_telegram(item: Delivery) -> bool:
     token = getattr(settings, "NOTIFY_TELEGRAM_BOT_TOKEN", "")
     note = item.notification
     link = TelegramLink.objects.filter(user_id=note.recipient_id).exclude(chat_id="").first()
-    if not token or link is None or not _recipient_may_receive(note):
+    if not token or link is None:
         return False
     link_slug = links.link_company(note.recipient_id, note.company_slug or None)
     company = companies.get_company(link_slug) if link_slug else None
@@ -106,7 +106,10 @@ def deliver(delivery_id: int) -> None:
             return
         item.attempts += 1
         try:
-            sent = _SENDERS[item.channel](item)
+            # Доступ мог измениться, пока доставка стояла в очереди: данные
+            # компании не должны уйти человеку, у которого доступа больше нет.
+            sent = (_recipient_may_receive(item.notification)
+                    and _SENDERS[item.channel](item))
         except TelegramBlocked as exc:
             # Бот заблокирован: повторы бесполезны, привязку снимаем.
             item.last_error = str(exc)[:1000]

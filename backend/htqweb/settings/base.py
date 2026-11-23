@@ -355,6 +355,10 @@ LOGGING = {
         "django.request": {"level": "WARNING", "filters": ["mask_secret_paths"]},
         "django.server": {"filters": ["mask_secret_paths"]},
         "django.db.backends": {"level": "WARNING"},
+        # httpx пишет каждый URL запроса на INFO, а в адресе Telegram Bot API —
+        # токен бота (/bot<token>/): ниже WARNING его в логи не пускаем.
+        "httpx": {"level": "WARNING"},
+        "httpcore": {"level": "WARNING"},
         "apps": {"level": env("APP_LOG_LEVEL", "INFO")},
         "htqweb": {"level": env("APP_LOG_LEVEL", "INFO")},
         # Fallback'и — свой уровень, отдельно от остальных htqweb.*: строки

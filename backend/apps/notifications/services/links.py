@@ -64,4 +64,9 @@ def absolute(path: str, slug: str | None) -> str:
 
 
 def absolute_for(user_id: int, slug: str | None, path: str) -> str:
-    return absolute(path, link_company(user_id, slug))
+    resolved = link_company(user_id, slug)
+    if resolved is not None and not companies.user_may_enter_company(user_id, resolved):
+        # Поддомен, куда человека не пустят, — не ссылка: ведём на голый домен,
+        # там выбор компании.
+        resolved = None
+    return absolute(path, resolved)

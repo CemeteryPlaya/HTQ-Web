@@ -145,3 +145,10 @@ def test_token_never_in_error(setup, monkeypatch):
     item.refresh_from_db()
     assert "***" in item.last_error and TOKEN not in item.last_error
     assert TOKEN not in str(exc.value)
+
+
+def test_httpx_does_not_log_request_urls():
+    import logging
+    # В адресе запроса к Bot API — токен бота.
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+    assert logging.getLogger("httpcore").getEffectiveLevel() >= logging.WARNING

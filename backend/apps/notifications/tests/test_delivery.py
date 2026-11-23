@@ -92,3 +92,13 @@ def test_telegram_error_does_not_leak_the_bot_token(row, settings, monkeypatch, 
     retried.save(update_fields=["attempts"])
     delivery.deliver(retried.id)  # сдаётся: fallback пишет исключение в лог
     assert token not in caplog.text
+
+
+@pytest.mark.django_db
+def test_inactive_user_gets_no_email(row):
+    User.objects.filter(pk=row.recipient_id).update(status="suspended")
+    item = Delivery.objects.create(notification=row, channel="email")
+    delivery.deliver(item.id)
+    item.refresh_from_db()
+    assert (item.state, item.sent_at) == ("skipped", None)
+    assert mail.outbox == []
