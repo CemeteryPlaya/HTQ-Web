@@ -55,7 +55,7 @@ def task_deadline_reminder() -> int:
     Ported from ``workers/scheduler.py::task_deadline_reminder`` (hourly, on
     the minute). The original enqueued a Dramatiq message per task; here the
     notification is written directly — since A1.5 of the BZO module into the
-    notification center (``apps.notifications``, bell only), which is what
+    notification center (``apps.notifications``, no e-mail; Telegram per the recipient's groups), which is what
     that message was always going to do.
 
     The verb keeps the original's ``task_due_<N>d`` shape, so the frontend's
@@ -84,7 +84,7 @@ def task_deadline_reminder() -> int:
     company = current_company_or_none()
     written = 0
     for task in due:
-        # Лента — в центре уведомлений (A1.5), только колокольчик, как было.
+        # Лента — в центре уведомлений (A1.5), без почты, как было; Telegram — по разделам получателя.
         written += len(notifications.notify(
             recipients=[task.assignee_id], event="tasks.task_due",
             title=f"task_due_{(task.due_date - today).days}d", company_slug=company,
@@ -123,7 +123,7 @@ def calendar_event_reminder() -> int:
     de-duplicate across the two scheduler processes.
 
     This writes a notification-center row instead (``apps.notifications``,
-    bell only, since A1.5 of the BZO module) and de-duplicates on the
+    no e-mail, since A1.5 of the BZO module; Telegram per the recipient's groups) and de-duplicates on the
     database (``notifications.interface.unread_pairs``): a participant
     already holding an unread notification about the same event is skipped. That survives restarts and concurrent workers, which
     the in-memory list never did.
@@ -162,7 +162,7 @@ def calendar_event_reminder() -> int:
             continue
         starts_in = max(0, int(
             (participant.event.start_at - now).total_seconds() // 60))
-        # Лента — в центре уведомлений (A1.5), только колокольчик, как было.
+        # Лента — в центре уведомлений (A1.5), без почты, как было; Telegram — по разделам получателя.
         written += len(notifications.notify(
             recipients=[participant.user_id], event="tasks.calendar_reminder",
             title=f"calendar_event_starts_in_{starts_in}m", company_slug=company,

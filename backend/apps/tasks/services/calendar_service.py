@@ -293,7 +293,7 @@ def _notify_invitees(event: CalendarEvent, *, actor_id: int | None,
     title = (event.title or "")[:140]
     prefix = _VERB_TEXT.get(verb)
     readable = f"{prefix} «{title}»" if prefix else f"{verb}: «{title}»"
-    # Лента — в центре уведомлений (A1.5), только колокольчик, как было.
+    # Лента — в центре уведомлений (A1.5), без почты, как было; Telegram — по разделам получателя.
     notifications.notify(
         recipients=sorted(targets), event=f"tasks.{verb}", title=readable,
         company_slug=current_company_or_none(), target_type="calendar_event",

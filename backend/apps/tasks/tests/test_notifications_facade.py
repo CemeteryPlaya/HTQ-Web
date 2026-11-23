@@ -26,7 +26,7 @@ def test_push_notification_writes_to_the_center(company_context):
     assert (row.recipient_id, row.title, row.target_type, row.target_id) == \
         (7, "вам написали", "chat", "5")
     assert row.company_slug == company_context["slug"]
-    # только колокольчик, как было: письма о каждом сообщении нет
+    # без почты, как было: письма о каждом сообщении нет; Telegram — по разделам получателя
     assert not Delivery.objects.exists()
 
 
