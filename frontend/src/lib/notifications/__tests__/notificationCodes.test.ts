@@ -50,6 +50,15 @@ describe('formatNotificationText — коды задач', () => {
     expect(formatNotificationText({ verb: 'brand_new_code:X-1' })).toBe('brand_new_code:X-1');
   });
 
+  it('готовые заголовки напоминаний отдаёт как есть, старые коды сроков переводит', () => {
+    for (const verb of [
+      'Срок задачи «Смета» — завтра',
+      'Задача «Смета» просрочена на 3 дн.',
+      'Событие «Планёрка» начнётся через 15 мин.',
+    ]) expect(formatNotificationText({ verb })).toBe(verb);
+    expect(formatNotificationText({ verb: 'task_due_0d' })).not.toBe('task_due_0d');
+  });
+
   it('прежние разборы календаря не сломаны', () => {
     expect(formatNotificationText({ verb: 'calendar_invited:event:42:Совещание' }))
       .toBe('пригласил(а) на событие «Совещание»');

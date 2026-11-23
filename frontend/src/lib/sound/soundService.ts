@@ -579,9 +579,19 @@ export interface NotificationLike {
  * поэтому ноль — «истекает сегодня», отрицательное — «уже просрочено»: и то и
  * другое срочное.
  *
+ * С 23.11 напоминания пишутся готовыми фразами с названием (их читает и
+ * Telegram): «Срок задачи «…» — сегодня / — завтра», «Задача «…» просрочена
+ * на N дн.», «Событие «…» начнётся через N мин.» / «… начинается». Коды выше
+ * остаются у старых строк ленты, поэтому разбираются оба вида.
+ *
  * Вынесено отдельно от воспроизведения намеренно — это чистая функция, и
  * таблицу выше можно проверить тестами, не поднимая Web Audio.
  */
+// Готовые заголовки напоминаний apps/tasks/tasks.py (verb уже в нижнем регистре).
+const STARTS_TITLE = /^событие «.*» (?:начнётся через \d+ мин\.|начинается)$/;
+const DUE_URGENT_TITLE = /^(?:срок задачи «.*» — сегодня|задача «.*» просрочена на \d+ дн\.)$/;
+const DUE_TITLE = /^срок задачи «.*» — (?:завтра|через \d+ дн\.)$/;
+
 export function pickNotificationSound(notification: NotificationLike): SoundKind {
   const target = (notification.target_type || '').trim().toLowerCase();
   const verb = (notification.verb || '').trim().toLowerCase();
@@ -589,12 +599,15 @@ export function pickNotificationSound(notification: NotificationLike): SoundKind
   if (target === 'chat') return 'messenger';
 
   if (target === 'calendar_event') {
-    return verb.startsWith('calendar_event_starts_in') ? 'meeting' : 'event';
+    if (verb.startsWith('calendar_event_starts_in')) return 'meeting';
+    return STARTS_TITLE.test(verb) ? 'meeting' : 'event';
   }
 
   if (target === 'task') {
     const due = /^task_due_(-?\d+)d$/.exec(verb);
     if (due) return Number(due[1]) <= 0 ? 'deadline-urgent' : 'deadline';
+    if (DUE_URGENT_TITLE.test(verb)) return 'deadline-urgent';
+    if (DUE_TITLE.test(verb)) return 'deadline';
     return 'system';
   }
 

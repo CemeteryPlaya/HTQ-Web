@@ -59,18 +59,50 @@ def _disable_tasks():
 @pytest.mark.django_db(transaction=True)
 def test_deadline_reminder_notifies_assignees_due_today_and_tomorrow(company_context):
     today = timezone.localdate()
-    due_today = _mk_task(due_date=today, assignee_id=11)
+    due_today = _mk_task(due_date=today, assignee_id=11, summary="Смета на фасад")
     due_tomorrow = _mk_task(due_date=today + dt.timedelta(days=1),
-                            assignee_id=12)
+                            assignee_id=12, summary="Акт сверки")
+    overdue = _mk_task(due_date=today - dt.timedelta(days=3), assignee_id=14,
+                       summary="Отчёт по объекту")
     _mk_task(due_date=today + dt.timedelta(days=5), assignee_id=13)   # later
 
-    assert celery_tasks.task_deadline_reminder(company_slug=company_context["slug"]) == 2
+    assert celery_tasks.task_deadline_reminder(company_slug=company_context["slug"]) == 3
     verbs = dict(Notification.objects.values_list("recipient_id", "title"))
-    assert verbs[11] == "task_due_0d"
-    assert verbs[12] == "task_due_1d"
+    # Заголовок — готовая фраза с названием задачи: его читает и Telegram,
+    # который коды фронта не переводит.
+    assert verbs[11] == "Срок задачи «Смета на фасад» — сегодня"
+    assert verbs[12] == "Срок задачи «Акт сверки» — завтра"
+    assert verbs[14] == "Задача «Отчёт по объекту» просрочена на 3 дн."
     assert 13 not in verbs
     assert set(Notification.objects.values_list("target_id", flat=True)) == {
-        str(due_today.id), str(due_tomorrow.id)}
+        str(due_today.id), str(due_tomorrow.id), str(overdue.id)}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_deadline_reminder_is_sent_once_a_day(company_context):
+    """Напоминание ежечасное: без дедупликации просроченная задача слала бы
+    исполнителю сообщение каждый час (и в Telegram)."""
+    today = timezone.localdate()
+    _mk_task(due_date=today - dt.timedelta(days=2), assignee_id=11, summary="Акт")
+    _mk_task(due_date=today, assignee_id=12, summary="Смета")
+    slug = company_context["slug"]
+    assert celery_tasks.task_deadline_reminder(company_slug=slug) == 2
+    assert celery_tasks.task_deadline_reminder(company_slug=slug) == 0
+    assert Notification.objects.count() == 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_deadline_reminder_counts_the_day_from_midnight(company_context):
+    """«Раз в день» — по календарному дню, а не скользящим окном: вчерашнее
+    напоминание (даже за минуту до полуночи) сегодняшнее не гасит."""
+    today = timezone.localdate()
+    task = _mk_task(due_date=today - dt.timedelta(days=1), assignee_id=11, summary="Акт")
+    slug = company_context["slug"]
+    assert celery_tasks.task_deadline_reminder(company_slug=slug) == 1
+    midnight = timezone.make_aware(dt.datetime.combine(today, dt.time.min))
+    Notification.objects.update(created_at=midnight - dt.timedelta(minutes=1))
+    assert celery_tasks.task_deadline_reminder(company_slug=slug) == 1
+    assert Notification.objects.filter(target_id=str(task.id)).count() == 2
 
 
 @pytest.mark.django_db(transaction=True)
@@ -134,7 +166,7 @@ def test_calendar_reminder_notifies_participants_in_the_window(company_context):
     row = Notification.objects.get(recipient_id=11)
     assert row.target_type == "calendar_event"
     assert row.target_id == str(soon.id)
-    assert row.title.startswith("calendar_event_starts_in_")
+    assert row.title == "Событие «Планёрка» начнётся через 9 мин." or         row.title == "Событие «Планёрка» начнётся через 10 мин."
 
 
 @pytest.mark.django_db(transaction=True)

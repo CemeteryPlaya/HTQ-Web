@@ -115,6 +115,24 @@ describe('pickNotificationSound', () => {
             .toBe('deadline');
     });
 
+    it('напоминания с готовыми заголовками (с 23.11) звучат как прежние коды', async () => {
+        const { pickNotificationSound } = await loadService();
+        // apps/tasks/tasks.py пишет фразы с названием — их читает и Telegram.
+        expect(pickNotificationSound({
+            target_type: 'calendar_event', verb: 'Событие «Планёрка» начнётся через 5 мин.',
+        })).toBe('meeting');
+        expect(pickNotificationSound({
+            target_type: 'calendar_event', verb: 'Событие «Планёрка» начинается',
+        })).toBe('meeting');
+        expect(pickNotificationSound({ target_type: 'task', verb: 'Срок задачи «Смета» — сегодня' }))
+            .toBe('deadline-urgent');
+        expect(pickNotificationSound({
+            target_type: 'task', verb: 'Задача «Смета» просрочена на 3 дн.',
+        })).toBe('deadline-urgent');
+        expect(pickNotificationSound({ target_type: 'task', verb: 'Срок задачи «Смета» — завтра' }))
+            .toBe('deadline');
+    });
+
     it('назначение и делегирование задачи — системный сигнал', async () => {
         const { pickNotificationSound } = await loadService();
         expect(pickNotificationSound({ target_type: 'task', verb: 'task_assigned:TASK-1' }))

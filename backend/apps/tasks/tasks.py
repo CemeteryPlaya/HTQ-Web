@@ -36,7 +36,7 @@ What did NOT come across, and why:
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from celery import shared_task
 from django.utils import timezone
@@ -45,6 +45,35 @@ from apps.core.services import require_service
 from htqweb.tenancy.celery import company_dispatch_task, company_task, fan_out_to_companies
 
 logger = logging.getLogger(__name__)
+
+
+#: Название в заголовке напоминания — с запасом до 255 символов заголовка.
+_NAME_LIMIT = 200
+
+
+def _name(value: str) -> str:
+    value = (value or "").strip()
+    return value if len(value) <= _NAME_LIMIT else value[:_NAME_LIMIT - 1] + "…"
+
+
+def _due_title(summary: str, days: int) -> str:
+    """Заголовок напоминания о сроке: готовая фраза — её читает и Telegram."""
+    name = _name(summary)
+    if days < 0:
+        return f"Задача «{name}» просрочена на {-days} дн."
+    if days == 0:
+        return f"Срок задачи «{name}» — сегодня"
+    if days == 1:
+        return f"Срок задачи «{name}» — завтра"
+    return f"Срок задачи «{name}» — через {days} дн."
+
+
+def _starts_title(title: str, minutes: int) -> str:
+    """Заголовок напоминания о событии календаря — готовая фраза."""
+    name = _name(title)
+    if minutes <= 0:
+        return f"Событие «{name}» начинается"
+    return f"Событие «{name}» начнётся через {minutes} мин."
 
 
 @shared_task(name="apps.tasks.tasks.task_deadline_reminder")
@@ -58,9 +87,13 @@ def task_deadline_reminder() -> int:
     notification center (``apps.notifications``, no e-mail; Telegram per the recipient's groups), which is what
     that message was always going to do.
 
-    The verb keeps the original's ``task_due_<N>d`` shape, so the frontend's
-    verb parsing is unchanged. Returns the number of notifications written —
-    useful in flower and asserted by the tests.
+    The title is a ready sentence with the task's name (``_due_title``), not
+    the old ``task_due_<N>d`` code: Telegram shows the title as is, and only
+    the bell knew how to translate the code (old rows still render there).
+    The job runs hourly, so each task is reminded at most once per calendar
+    day: the title is stable within a day and ``dedupe_window_seconds``
+    reaches back to local midnight. Returns the number of notifications
+    written — useful in flower and asserted by the tests.
 
     Called as ``task_deadline_reminder.delay(company_slug="...")`` — the
     ``@company_task`` wrapper consumes ``company_slug`` before this body
@@ -82,13 +115,17 @@ def task_deadline_reminder() -> int:
     ).exclude(status__in=[Status.DONE, Status.CANCELLED]))
 
     company = current_company_or_none()
+    # Окно дедупликации — с местной полуночи: одно напоминание о задаче в день.
+    midnight = timezone.make_aware(datetime.combine(today, time.min))
+    since_midnight = int((timezone.now() - midnight).total_seconds()) + 1
     written = 0
     for task in due:
         # Лента — в центре уведомлений (A1.5), без почты, как было; Telegram — по разделам получателя.
         written += len(notifications.notify(
             recipients=[task.assignee_id], event="tasks.task_due",
-            title=f"task_due_{(task.due_date - today).days}d", company_slug=company,
-            target_type="task", target_id=str(task.id), deliver=False))
+            title=_due_title(task.summary, (task.due_date - today).days),
+            company_slug=company, target_type="task", target_id=str(task.id),
+            deliver=False, dedupe_window_seconds=since_midnight))
     if written:
         logger.info("task_deadline_reminder wrote %d notifications", written)
     return written
@@ -165,7 +202,7 @@ def calendar_event_reminder() -> int:
         # Лента — в центре уведомлений (A1.5), без почты, как было; Telegram — по разделам получателя.
         written += len(notifications.notify(
             recipients=[participant.user_id], event="tasks.calendar_reminder",
-            title=f"calendar_event_starts_in_{starts_in}m", company_slug=company,
+            title=_starts_title(participant.event.title, starts_in), company_slug=company,
             target_type="calendar_event", target_id=str(participant.event_id),
             deliver=False))
     if written:
