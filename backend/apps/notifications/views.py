@@ -18,6 +18,7 @@ from htqweb.http import api_view, json_error
 from . import interface, schemas
 from .models import ChannelPrefs
 from .services import center, telegram
+from .services.groups import GROUPS, KEYS
 
 
 def _company(request):
@@ -89,9 +90,13 @@ def delete_one(request, notification_id: str):
 
 def _prefs_payload(user_id: int) -> dict:
     prefs = center.prefs_of(user_id)
+    muted = set(prefs.telegram_muted or [])
     return {"bell": prefs.bell, "email": prefs.email, "telegram": prefs.telegram,
             "telegram_linked": telegram.is_linked(user_id),
-            "telegram_available": telegram.available()}
+            "telegram_available": telegram.available(),
+            "telegram_groups": [
+                {"key": g.key, "label": g.label, "enabled": g.key not in muted}
+                for g in GROUPS]}
 
 
 @api_view(methods=("GET",))
@@ -103,7 +108,19 @@ def _prefs_get(request):
 def _prefs_patch(request, data: schemas.PrefsPatch):
     user_id = request.token.user_id
     prefs = center.prefs_of(user_id)
-    for key, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    groups = changes.pop("telegram_groups", None)
+    if groups:
+        for key in groups:
+            if key not in KEYS:
+                raise DomainError(
+                    "E-NTF-04", f"Неизвестный раздел уведомлений: {key}.",
+                    fields=[{"field": "telegram_groups", "message": "неизвестный раздел"}])
+        muted = set(prefs.telegram_muted or [])
+        for key, enabled in groups.items():
+            (muted.discard if enabled else muted.add)(key)
+        prefs.telegram_muted = [g.key for g in GROUPS if g.key in muted]
+    for key, value in changes.items():
         if value is not None:
             setattr(prefs, key, value)
     # Колокольчик выключить нельзя: события задач, календаря, мессенджера,
@@ -112,8 +129,7 @@ def _prefs_patch(request, data: schemas.PrefsPatch):
     if not prefs.bell:
         raise DomainError(
             "E-NTF-01",
-            "Колокольчик выключить нельзя: события задач, календаря и мессенджера "
-            "приходят только в него.",
+            "Колокольчик выключить нельзя: это лента всех уведомлений портала.",
             fields=[{"field": "bell", "message": "колокольчик обязателен"}])
     # Telegram без привязанного чата — канал, который ничего не доставит.
     if prefs.telegram and not telegram.is_linked(user_id):

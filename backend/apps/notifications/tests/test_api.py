@@ -41,9 +41,10 @@ def test_cannot_disable_every_channel():
     refused = Client().patch(url, data=json.dumps({"bell": False}),
                              content_type="application/json", **_auth())
     assert refused.status_code == 422 and refused.json()["code"] == "E-NTF-01"
-    assert Client().get(url, **_auth()).json() == {"bell": True, "email": False,
-                                                   "telegram": False, "telegram_linked": False,
-                                                   "telegram_available": False}
+    body = Client().get(url, **_auth()).json()
+    body.pop("telegram_groups")
+    assert body == {"bell": True, "email": False, "telegram": False,
+                    "telegram_linked": False, "telegram_available": False}
 
 
 @pytest.mark.django_db
@@ -89,3 +90,34 @@ def test_prefs_report_telegram_availability(settings):
     settings.NOTIFY_TELEGRAM_BOT_NAME = "htq_notify_bot"
     settings.NOTIFY_TELEGRAM_WEBHOOK_SECRET = "s3cret"
     assert Client().get(f"{BASE}/prefs", **_auth()).json()["telegram_available"] is True
+
+
+@pytest.mark.django_db
+def test_prefs_list_telegram_groups():
+    from apps.notifications.services.groups import GROUPS
+
+    body = Client().get(f"{BASE}/prefs", **_auth()).json()
+    assert [g["key"] for g in body["telegram_groups"]] == [g.key for g in GROUPS]
+    assert all(g["enabled"] is True for g in body["telegram_groups"])
+
+
+@pytest.mark.django_db
+def test_patch_telegram_groups_is_partial():
+    from apps.notifications.models import ChannelPrefs
+
+    url = f"{BASE}/prefs"
+    body = Client().patch(url, data=json.dumps({"telegram_groups": {"tasks": False}}),
+                          content_type="application/json", **_auth()).json()
+    enabled = {g["key"]: g["enabled"] for g in body["telegram_groups"]}
+    assert enabled.pop("tasks") is False and all(enabled.values())
+    assert ChannelPrefs.objects.get(user_id=7).telegram_muted == ["tasks"]
+    Client().patch(url, data=json.dumps({"telegram_groups": {"tasks": True}}),
+                   content_type="application/json", **_auth())
+    assert ChannelPrefs.objects.get(user_id=7).telegram_muted == []
+
+
+@pytest.mark.django_db
+def test_patch_unknown_group_is_422():
+    resp = Client().patch(f"{BASE}/prefs", data=json.dumps({"telegram_groups": {"nope": False}}),
+                          content_type="application/json", **_auth())
+    assert resp.status_code == 422 and resp.json()["code"] == "E-NTF-04"
