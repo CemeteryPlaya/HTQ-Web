@@ -21,6 +21,8 @@ from apps.notifications.models import Delivery, DeliveryState, TelegramLink
 from apps.users import interface as users
 from htqweb.fallback import fallback
 
+from . import links
+
 MAX_ATTEMPTS = 5
 
 # Повторная постановка застрявших доставок (``redeliver_pending``). Своего
@@ -48,18 +50,13 @@ class TelegramError(Exception):
     """Сбой отправки в Telegram — текст без адреса запроса (в нём токен бота)."""
 
 
-def _absolute(url: str) -> str:
-    base = getattr(settings, "PUBLIC_BASE_URL", "").rstrip("/")
-    return f"{base}{url}" if url.startswith("/") and base else url
-
-
 def _send_email(item: Delivery) -> bool:
     briefs = users.get_users_brief([item.notification.recipient_id])
     email = briefs[0]["email"] if briefs else ""
     if not email:
         return False
     note = item.notification
-    body = "\n\n".join(part for part in (note.title, note.text, _absolute(note.url)) if part)
+    body = "\n\n".join(part for part in (note.title, note.text, links.absolute_for(note.recipient_id, note.company_slug or None, note.url)) if part)
     send_mail(note.title, body, None, [email], fail_silently=False)
     return True
 
@@ -71,7 +68,7 @@ def _send_telegram(item: Delivery) -> bool:
     if not token or link is None:
         return False
     note = item.notification
-    text = "\n".join(part for part in (note.title, note.text, _absolute(note.url)) if part)
+    text = "\n".join(part for part in (note.title, note.text, links.absolute_for(note.recipient_id, note.company_slug or None, note.url)) if part)
     try:
         response = httpx.post(f"https://api.telegram.org/bot{token}/sendMessage",
                               json={"chat_id": link.chat_id, "text": text,

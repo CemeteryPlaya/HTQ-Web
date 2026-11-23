@@ -13,6 +13,8 @@ from apps.notifications.models import Channel, ChannelPrefs, Delivery, Notificat
 from htqweb.fallback import fallback
 from htqweb.http import uuid_or_404
 
+from . import links
+
 
 def prefs_of(user_id: int) -> ChannelPrefs:
     return ChannelPrefs.objects.filter(user_id=user_id).first() or ChannelPrefs(user_id=user_id)
@@ -87,6 +89,7 @@ def notify(*, recipients, event, title, text="", url="", company_slug=None,
     rows, deliveries = [], []
     title = title[:255]
     target_type, target_id = target_type or "", str(target_id or "")
+    url = url or links.path_for(target_type, target_id)
     for user_id in dict.fromkeys(int(r) for r in recipients):
         # Компания — часть ключа: id задач и событий у каждой схемы свои, а
         # таблица центра одна на группу.

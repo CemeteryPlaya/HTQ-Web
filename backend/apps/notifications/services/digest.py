@@ -24,14 +24,12 @@ from __future__ import annotations
 
 from typing import Callable
 
-from django.conf import settings
-
 from apps.companies import interface as companies
 from apps.users import interface as users
 from htqweb.fallback import fallback
 from htqweb.tenancy.db import use_company
 
-from . import center
+from . import center, links
 
 _SOURCES: dict[str, tuple[Callable[[int], list[dict]], bool, str | None, str]] = {}
 
@@ -50,32 +48,6 @@ def _companies_of(user_id: int) -> list[str]:
     return [slug for slug in companies.user_company_slugs(user_id) if slug in active]
 
 
-def _link_company(user_id: int, slug: str | None) -> str | None:
-    """Компания, на чей поддомен вести человека по позиции компании ``slug``.
-
-    Решение 19.10: ПМ без входа в головной офис работает с его БЗО через свою
-    компанию (``Company.bpp_data_company``) — туда и ссылка; на поддомен
-    головного офиса его просто не пустят.
-    """
-    if slug is None or companies.user_may_enter_company(user_id, slug):
-        return slug
-    for delegator in companies.companies_delegating_bpp_to(slug):
-        if companies.user_may_enter_company(user_id, delegator):
-            return delegator
-    return slug
-
-
-def _absolute(url: str, slug: str | None) -> str:
-    """Ссылка позиции — абсолютная: в письме и Telegram относительный путь не
-    кликабелен. Позиция компании ведёт на её поддомен (там её таблицы),
-    общая — на голый домен ``PUBLIC_BASE_URL``."""
-    if not url.startswith("/"):
-        return url
-    base = companies.public_url(slug) if slug else None
-    base = base or (getattr(settings, "PUBLIC_BASE_URL", "") or "").rstrip("/")
-    return f"{base}{url}" if base else url
-
-
 def _collect(user_id: int) -> list[dict]:
     items: list[dict] = []
     for key, (fn, tenant, section, landing_url) in _SOURCES.items():
@@ -91,8 +63,8 @@ def _collect(user_id: int) -> list[dict]:
                 fallback("notifications.digest.source_failed", None,
                          reason="источник сводки упал", exc=exc, expected=True, source=key)
                 continue
-            link_slug = _link_company(user_id, slug)
-            items.extend({**item, "url": _absolute(item.get("url") or "", link_slug),
+            link_slug = links.link_company(user_id, slug)
+            items.extend({**item, "url": links.absolute(item.get("url") or "", link_slug),
                           "path": item.get("url") or "", "section": section,
                           "landing_url": landing_url}
                          for item in got or [])

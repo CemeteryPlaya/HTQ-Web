@@ -345,11 +345,11 @@ def test_bell_shows_host_events_to_member_without_login(pair):
 
 @pytest.mark.django_db
 def test_digest_links_member_without_login_to_own_subdomain(pair):
-    from apps.notifications.services import digest
+    from apps.notifications.services import links
 
     delegator, host = pair
     companies.grant_membership(delegator, PM)
     companies.grant_membership(host, PM, login_allowed=False)
 
-    assert digest._link_company(PM, host) == delegator
-    assert digest._link_company(PM, delegator) == delegator
+    assert links.link_company(PM, host) == delegator
+    assert links.link_company(PM, delegator) == delegator
