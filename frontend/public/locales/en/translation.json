@@ -6621,6 +6621,26 @@
     "bell": "Notifications",
     "bellUnread": "Notifications, unread: {{count}}",
     "showAll": "Showing the latest {{shown}} of {{total}} — show all",
+    "groups": {
+      "tasks": "Tasks & boards",
+      "calendar": "Calendar",
+      "signoff": "Approvals",
+      "bpp": "Procurement & payments",
+      "tender": "Tenders",
+      "hr": "HR",
+      "conference": "Meetings",
+      "digest": "Morning digest",
+      "other": "Other"
+    },
+    "settings": {
+      "bellHint": "Feed of all portal notifications in the header. Always on",
+      "telegramHint": "A message from the portal bot, for the sections you choose",
+      "telegramLinked": "Connected",
+      "unlinkTelegram": "Disconnect",
+      "unlinkError": "Could not disconnect Telegram",
+      "groupsTitle": "Telegram sections",
+      "groupsHint": "What to send to Telegram"
+    },
     "code": {
       "task_assigned": "assigned you the task {{ref}}",
       "task_assigned_plain": "You were assigned the task {{ref}}",

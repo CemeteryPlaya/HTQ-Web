@@ -6627,6 +6627,26 @@
     "bell": "Уведомления",
     "bellUnread": "Уведомления, непрочитанных: {{count}}",
     "showAll": "Показаны последние {{shown}} из {{total}} — показать все",
+    "groups": {
+      "tasks": "Задачи и доски",
+      "calendar": "Календарь",
+      "signoff": "Согласования",
+      "bpp": "Закупки и оплаты",
+      "tender": "Тендеры",
+      "hr": "Кадры",
+      "conference": "Конференции",
+      "digest": "Утренняя сводка",
+      "other": "Прочее"
+    },
+    "settings": {
+      "bellHint": "Лента всех уведомлений портала в шапке. Всегда включён",
+      "telegramHint": "Сообщение от бота портала — по выбранным разделам",
+      "telegramLinked": "Подключён",
+      "unlinkTelegram": "Отключить",
+      "unlinkError": "Не удалось отключить Telegram",
+      "groupsTitle": "Разделы в Telegram",
+      "groupsHint": "О чём присылать сообщения в Telegram"
+    },
     "code": {
       "task_assigned": "назначил(а) вам задачу {{ref}}",
       "task_assigned_plain": "Вам назначена задача {{ref}}",

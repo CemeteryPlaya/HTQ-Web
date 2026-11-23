@@ -2,9 +2,10 @@
  * NotificationSettings — каналы уведомлений пользователя (/settings/notifications).
  *
  * Колокольчик, e-mail, Telegram (ТЗ §22, центр уведомлений `apps.notifications`).
- * Колокольчик выключить нельзя: события задач, календаря и мессенджера приходят
- * только в него (сервер отвечает 422 `E-NTF-01`). Telegram включается только
- * после привязки чата (422 `E-NTF-02`) — иначе доставки молча пропускались бы.
+ * Колокольчик — лента всех уведомлений портала, выключить его нельзя
+ * (сервер отвечает 422 `E-NTF-01`). Telegram включается только
+ * после привязки чата (422 `E-NTF-02`) — иначе доставки молча пропускались бы;
+ * при включённом Telegram пользователь выбирает разделы, о которых писать боту.
  */
 import React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -34,6 +35,7 @@ export default function NotificationSettings() {
   const { data: prefs, isLoading } = useQuery({
     queryKey: QUERY_KEY,
     queryFn: async () => (await notificationsApi.prefs()).data,
+    refetchOnWindowFocus: true,
   });
 
   const save = useMutation({
@@ -50,12 +52,18 @@ export default function NotificationSettings() {
     onError: (error) => reportApiError(error, t('notifications.settings.linkError', 'Не удалось получить ссылку на бота')),
   });
 
+  const unlink = useMutation({
+    mutationFn: async () => (await notificationsApi.unlinkTelegram()).data,
+    onSuccess: (next: NotificationPrefs) => queryClient.setQueryData(QUERY_KEY, next),
+    onError: (error) => reportApiError(error, t('notifications.settings.unlinkError', 'Не удалось отключить Telegram')),
+  });
+
   const rows: { key: Channel; icon: React.ElementType; label: string; hint: string }[] = [
     {
       key: 'bell',
       icon: Bell,
       label: t('notifications.settings.bell', 'Колокольчик'),
-      hint: t('notifications.settings.bellHint', 'Уведомления в шапке портала. Всегда включён: события задач, календаря и мессенджера приходят только сюда'),
+      hint: t('notifications.settings.bellHint', 'Лента всех уведомлений портала в шапке. Всегда включён'),
     },
     {
       key: 'email',
@@ -67,7 +75,7 @@ export default function NotificationSettings() {
       key: 'telegram',
       icon: Send,
       label: t('notifications.settings.telegram', 'Telegram'),
-      hint: t('notifications.settings.telegramHint', 'Сообщение от бота портала'),
+      hint: t('notifications.settings.telegramHint', 'Сообщение от бота портала — по выбранным разделам'),
     },
   ];
 
@@ -94,6 +102,7 @@ export default function NotificationSettings() {
         {isLoading || !prefs ? (
           <p className="text-muted-foreground">{t('common.loading', 'Загрузка…')}</p>
         ) : (
+          <div className="space-y-6">
           <div className="bg-card rounded-2xl border divide-y">
             {rows.map(({ key, icon: Icon, label, hint }) => (
               <div key={key} className="flex items-center justify-between gap-4 p-4">
@@ -102,6 +111,21 @@ export default function NotificationSettings() {
                   <div className="min-w-0">
                     <div className="font-medium">{label}</div>
                     <div className="text-sm text-muted-foreground">{hint}</div>
+                    {key === 'telegram' && prefs.telegram_linked && (
+                      <div className="mt-2 flex items-center gap-3">
+                        <span className="text-sm text-muted-foreground">
+                          {t('notifications.settings.telegramLinked', 'Подключён')}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => unlink.mutate()}
+                          disabled={unlink.isPending}
+                        >
+                          {t('notifications.settings.unlinkTelegram', 'Отключить')}
+                        </Button>
+                      </div>
+                    )}
                     {key === 'telegram' && !prefs.telegram_linked && !prefs.telegram_available && (
                       <div className="text-sm text-muted-foreground mt-1">
                         {t('notifications.settings.telegramUnavailable', 'Telegram-бот портала пока не настроен.')}
@@ -128,6 +152,35 @@ export default function NotificationSettings() {
                 />
               </div>
             ))}
+          </div>
+          {prefs.telegram && (
+            <div className="bg-card rounded-2xl border">
+              <div className="p-4 border-b">
+                <div className="font-medium">
+                  {t('notifications.settings.groupsTitle', 'Разделы в Telegram')}
+                </div>
+                <div className="text-sm text-muted-foreground">
+                  {t('notifications.settings.groupsHint', 'О чём присылать сообщения в Telegram')}
+                </div>
+              </div>
+              <div className="divide-y">
+                {prefs.telegram_groups.map(({ key, label, enabled }) => {
+                  const text = t(`notifications.groups.${key}`, label);
+                  return (
+                    <div key={key} className="flex items-center justify-between gap-4 p-4">
+                      <span>{text}</span>
+                      <Switch
+                        aria-label={text}
+                        checked={enabled}
+                        disabled={save.isPending}
+                        onCheckedChange={(checked) => save.mutate({ telegram_groups: { [key]: checked } })}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           </div>
         )}
       </main>

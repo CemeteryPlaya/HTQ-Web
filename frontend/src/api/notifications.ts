@@ -8,6 +8,8 @@
 import api from './client';
 import { apiPath } from './endpoints';
 
+export type TelegramGroup = { key: string; label: string; enabled: boolean };
+
 export interface NotificationPrefs {
   bell: boolean;
   email: boolean;
@@ -16,9 +18,17 @@ export interface NotificationPrefs {
   telegram_linked: boolean;
   /** Бот портала настроен — без него подключить Telegram нельзя (503 `E-NTF-03`). */
   telegram_available: boolean;
+  /** Разделы, о которых бот присылает сообщения (порядок задаёт сервер). */
+  telegram_groups: TelegramGroup[];
 }
 
-export type NotificationPrefsPatch = Partial<Omit<NotificationPrefs, 'telegram_linked' | 'telegram_available'>>;
+export type NotificationPrefsPatch = {
+  bell?: boolean;
+  email?: boolean;
+  telegram?: boolean;
+  /** Частичное обновление: только присланные разделы. */
+  telegram_groups?: Record<string, boolean>;
+};
 
 const path = (suffix: string) => apiPath('notifications', suffix);
 
@@ -28,4 +38,6 @@ export const notificationsApi = {
   savePrefs: (body: NotificationPrefsPatch) => api.patch<NotificationPrefs>(path('prefs'), body),
   /** Ссылка на бота с одноразовым кодом (15 минут). */
   linkTelegram: () => api.post<{ url: string }>(path('telegram/link')),
+  /** Отвязать чат; ответ — актуальные настройки. */
+  unlinkTelegram: () => api.delete<NotificationPrefs>(path('telegram/link')),
 };
