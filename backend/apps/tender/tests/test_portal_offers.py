@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.tender.models import (
     Invitation,
@@ -93,10 +94,10 @@ def _items(world):
 
 def _filled(world, **over) -> dict:
     a, b = _items(world)
-    return {"valid_until": timezone.localdate() + timedelta(days=30),
+    return {"valid_until": platform_today() + timedelta(days=30),
             "with_vat": True, "vat_rate": "12",
             "lines": [{"item_id": str(a.pk), "participates": True, "price": "95",
-                       "qty": "10", "delivery_date": timezone.localdate() + timedelta(days=5)},
+                       "qty": "10", "delivery_date": platform_today() + timedelta(days=5)},
                       {"item_id": str(b.pk), "participates": True, "price": "240",
                        "qty": "4"}],
             "extras": {"delivery": {"amount": "450", "included_in_price": False}},
@@ -265,7 +266,7 @@ def test_submit_needs_consent_once_and_resubmit_is_version_two(world):
 
 
 def test_submit_checks_completeness(world):
-    data = _filled(world, valid_until=timezone.localdate() - timedelta(days=1))
+    data = _filled(world, valid_until=platform_today() - timedelta(days=1))
     _save(world, data)
     err = _error(lambda: _submit(world, pd_consent=True))
     assert err.fields[0]["field"] == "valid_until"
@@ -378,7 +379,7 @@ def test_http_offer_flow_and_journal(company_context, portal_env):
 
     saved = _put(portal, client, world, {
         "version": offer["version"],
-        "valid_until": str(timezone.localdate() + timedelta(days=30)),
+        "valid_until": str(platform_today() + timedelta(days=30)),
         "lines": [{"item_id": line["item_id"], "participates": True, "price": "750",
                    "qty": "10"}],
         "extras": {"works": {"amount": "450000", "note": "Монтаж за 10 дней"}},
@@ -501,7 +502,7 @@ def test_double_submit_keeps_one_version(company_context, portal_env):
     offer = portal.get(client, world.slug, f"{world.token}/offer").json()
     saved = _put(portal, client, world, {
         "version": offer["version"],
-        "valid_until": str(timezone.localdate() + timedelta(days=30)),
+        "valid_until": str(platform_today() + timedelta(days=30)),
         "lines": [{"item_id": offer["lines"][0]["item_id"], "participates": True,
                    "price": "750", "qty": "10"}],
         "extras": {"works": {"amount": "450000", "note": "Монтаж"}}}).json()

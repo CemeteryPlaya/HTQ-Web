@@ -14,7 +14,11 @@
 #   2. Справочники: статьи бюджета (в refdata их ведёт управляющая компания; МРП 4325
 #      и ставки НДС сеет миграция refdata/0002) и счёт организации с шаблоном выписки 1С
 #      (нужны SC-006).
-#   3. bpp_assign_roles — роли bpp-* должностям.
+#   2b. Администраторы пилота: членство суперпользователя admin в пилоте
+#      (company_grant) и личные роли bpp-adm, services-admin, platform-admin
+#      демо-человеку (access_grant, по почте).
+#   3. bpp_assign_roles — роли bpp-* должностям (предупредит, если держателя
+#      bpp-adm нет).
 #   4. bpp_configure_routes — маршруты согласования заявки, договора, счёта.
 #   5. seed_bpp_demo — демо-проекты ДЕМО-01/02 и документы во всех статусах
 #      (сценарии на них НЕ опираются — у каждого свой проект и свои номера, — но
@@ -101,6 +105,20 @@ with use_company("${COMPANY}"):
              "currency": "KZT", "template_id": str(tpl.pk)}, actor_id=None)
         print("счёт организации заведён: " + IBAN)
 PY
+
+echo "== 2b. Администраторы пилота =="
+# M-42 / M-15 ревью связности 22.11: без этого шага в пилоте нет ни одного
+# держателя администраторских ролей, а суперпользователь admin не входит на
+# поддомен пилота (403 — нет членства). Личные роли (не должности) — одному
+# демо-человеку, «Специалисту технической поддержки» холдинга: его нет в
+# сценариях SC-*, и platform-admin (полный доступ к модулям, в т.ч. уровень
+# admin задач, прав, компаний и signoff) не меняет прав ФД/ТД/ОД/ГД/СН/ПМ/БУХ,
+# на которых построены сценарии. Обе команды идемпотентны.
+PILOT_ADMIN_EMAIL="${E2E_ADMIN_EMAIL:-abishev.n@htq.kz}"
+manage company_grant --company "$COMPANY" --user admin
+for role in bpp-adm services-admin platform-admin; do
+  manage access_grant --company "$COMPANY" --role "$role" --user "$PILOT_ADMIN_EMAIL"
+done
 
 echo "== 3. Роли bpp-* должностям =="
 manage bpp_assign_roles --company "$COMPANY"

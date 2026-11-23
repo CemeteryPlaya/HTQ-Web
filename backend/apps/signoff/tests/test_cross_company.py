@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
-from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -37,6 +36,7 @@ from apps.signoff.services import engine, registry, route_service
 from apps.signoff.tests.helpers import BASE, SUBJECT, auth, make_doc, post_json, token
 from apps.signoff.tests.testapp import hooks
 from apps.users.models import User, UserStatus
+from htqweb.platform_time import platform_today
 from htqweb.tenancy.db import use_company
 
 pytestmark = pytest.mark.django_db
@@ -196,7 +196,7 @@ def test_acting_holder_of_holding_position_gets_the_task(group):
     with use_company(group.holding):
         ActingAssignment.objects.create(
             position_id=fd_pos, employee=Employee.objects.get(user_id=deputy.pk),
-            date_from=date.today(), date_to=date.today(), basis="Приказ №1")
+            date_from=platform_today(), date_to=platform_today(), basis="Приказ №1")
     child_route(group, [{"company": group.holding, "position_id": fd_pos}])
 
     _, process = start_in_child(group)

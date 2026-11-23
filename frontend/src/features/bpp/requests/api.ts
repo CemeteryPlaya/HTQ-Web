@@ -73,6 +73,10 @@ export interface PurchaseRequestCard {
   current_holders: CurrentHolders | null;
   files: { id: string; filename: string; version: number }[];
   allowed_actions: string[];
+  /** `tender` — ЗЗ тендерной заявки (T-07): ведётся из тендерного модуля. */
+  source?: 'bpp' | 'tender' | string;
+  /** Номер тендерной заявки `ЗТ-…` у ЗЗ из тендера. */
+  tender_number?: string;
 }
 
 export interface RequestRow {

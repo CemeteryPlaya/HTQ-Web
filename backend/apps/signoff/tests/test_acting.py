@@ -10,13 +10,13 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
-from django.utils import timezone
 
 from apps.hr.models import ActingAssignment, Department, Employee, Position
 from apps.signoff.models import ApprovalTask, Quorum
 from apps.signoff.services import engine
 from apps.signoff.tests.helpers import make_doc, make_route, make_user, task_for
 from apps.signoff.tests.testapp import hooks
+from htqweb.platform_time import platform_today
 
 pytestmark = pytest.mark.django_db
 
@@ -36,7 +36,7 @@ def _vacant_position() -> Position:
 
 
 def _act(position: Position, user, *, days: int = 7) -> ActingAssignment:
-    today = timezone.localdate()
+    today = platform_today()
     return ActingAssignment.objects.create(
         position=position, employee=Employee.objects.get(user_id=user.pk),
         date_from=today, date_to=today + dt.timedelta(days=days), basis="Приказ")

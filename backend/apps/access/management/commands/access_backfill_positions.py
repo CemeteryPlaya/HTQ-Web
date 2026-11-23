@@ -48,7 +48,7 @@ resolve._position_role_ids`` читает ``PositionRole`` на каждом б�
 про проверку search_path).
 
 Штатный API выдачи (``apps.access.services.assignment.set_position_roles``)
-``scope_kind`` не принимает и, что важнее, ЗАМЕНЯЕТ набор ролей должности
+задумана под экран и, что важнее, ПРИВОДИТ набор ролей должности к заданному
 целиком — для переноса, который обязан не трогать вручную назначенные роли,
 не подходит вовсе. Эта команда пишет ``PositionRole`` напрямую через ORM.
 
@@ -426,8 +426,16 @@ class Command(BaseCommand):
             return None
 
         scope_kind = ScopeKind.COMPANY if VIEW_ALL_KEY in keys else ScopeKind.DEPARTMENT
+        # Сравниваются только узлы старой таблицы ключей: узлы, заведённые
+        # после переноса (личное дело, кадровые документы, рекрутинг —
+        # access/0030+), роли уровней получили своими строками, а старый
+        # пресет их знать не мог — иначе «список = пресет» не узнавался бы
+        # никогда и каталог зарастал бы копиями ролей уровней.
+        table_nodes = {node for node, _flags in key_to_node.values()}
         for level, code in ROLE_CODE_BY_LEVEL.items():
-            if level_rows.get(code) == nodes and SCOPE_KIND_BY_LEVEL[level] == scope_kind:
+            legacy_rows = {node: flags for node, flags in level_rows.get(code, {}).items()
+                           if node in table_nodes}
+            if legacy_rows == nodes and SCOPE_KIND_BY_LEVEL[level] == scope_kind:
                 return level
 
         entry = _Custom(

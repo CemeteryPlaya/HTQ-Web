@@ -24,7 +24,6 @@ from collections import defaultdict
 from decimal import Decimal
 
 from django.db import transaction
-from django.utils import timezone
 
 from apps.bpp import interface as bpp
 from apps.files import interface as files
@@ -41,6 +40,7 @@ from apps.tender.services.core import audit
 from apps.tender.services.core.errors import check_version
 from apps.tender.services.tenders import tenders
 from apps.tender.services.tenders.ctx import Ctx
+from htqweb.platform_time import platform_today
 
 ZERO = Decimal("0")
 OFFER_OWNER, OFFER_FILE_TYPE = "tender.offer", "tender_offer"
@@ -99,7 +99,7 @@ def handover(ctx: Ctx, tender_id, *, expected_version: int | None) -> dict:
         if award.amount > 0:                   # «в цене» документа не даёт
             groups[(award.offer.invitation_id, str(award.part_id))].append(award)
     parts = {str(p.pk): p for p in tender.request.parts.filter(excluded_at__isnull=True)}
-    threshold = refdata.contract_threshold(timezone.localdate())
+    threshold = refdata.contract_threshold(platform_today())
 
     docs = []
     for (invitation_id, part_id), rows in groups.items():

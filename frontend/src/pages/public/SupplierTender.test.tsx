@@ -107,7 +107,56 @@ describe('вход по ссылке', SLOW, () => {
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Открыть предложение' }));
     expect(await screen.findByRole('heading', { name: 'Ссылка открыта на другом устройстве' })).toBeInTheDocument();
-    expect(screen.getByText(/обратитесь к закупщику/)).toBeInTheDocument();
+    expect(screen.getByText(/попросите закупщика сбросить привязку/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Получить код по e-mail' })).toBeInTheDocument();
+  });
+
+  it('другое устройство: код на e-mail → ввод кода → форма (T4.2)', async () => {
+    let boundNow = false;
+    routes({
+      'GET /': () => fakeResponse(200, portalCard({ bound: boundNow })),
+      'POST /bind': fakeResponse(409, { detail: 'Ссылка уже открыта', code: 'E-TND-06', details: { rebind: 'otp' } }),
+      'POST /otp/send': fakeResponse(200, { sent: true, email: 's***@alfa.kz', expires_in: 600 }),
+      'POST /otp/verify': (init) => {
+        const { code } = JSON.parse(init.body as string) as { code: string };
+        if (code !== '123456') {
+          return fakeResponse(422, { detail: 'Неверный код. Осталось попыток: 4.', code: 'E-TND-15', details: { attempts_left: 4 } });
+        }
+        boundNow = true;
+        return fakeResponse(200, portalCard({ bound: true }));
+      },
+      'GET /tender': fakeResponse(200, portalTender()),
+      'GET /offer': fakeResponse(200, portalOffer()),
+      'GET /offer/files': fakeResponse(200, []),
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Открыть предложение' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Получить код по e-mail' }));
+    expect(await screen.findByText(/Код отправлен на s\*\*\*@alfa\.kz/)).toBeInTheDocument();
+
+    const input = screen.getByLabelText('Код из письма');
+    await userEvent.type(input, '000000');
+    await userEvent.click(screen.getByRole('button', { name: 'Подтвердить' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Неверный код. Осталось попыток: 4.');
+
+    await userEvent.clear(input);
+    await userEvent.type(input, '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Подтвердить' }));
+    expect(await screen.findByText('Швеллер 12П')).toBeInTheDocument();
+    expect(bodyOf('POST', '/otp/verify')).toEqual({ code: '000000' });
+  });
+
+  it('другое устройство: 429 при отправке кода — «повторите через N с»', async () => {
+    routes({
+      'GET /': fakeResponse(200, portalCard({ bound: true })),
+      'GET /tender': fakeResponse(403, { detail: 'x', code: 'E-TND-06', details: { rebind: 'otp' } }),
+      'GET /offer': fakeResponse(403, { detail: 'x', code: 'E-TND-06' }),
+      'GET /offer/files': fakeResponse(403, { detail: 'x', code: 'E-TND-06' }),
+      'POST /otp/send': fakeResponse(429, { detail: 'Лимит', code: 'E-RATE-01' }, { 'Retry-After': '900' }),
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Получить код по e-mail' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Слишком много попыток, повторите через 900 с');
   });
 
   it('привязано, но cookie не та (403 E-TND-06) — тот же экран', async () => {

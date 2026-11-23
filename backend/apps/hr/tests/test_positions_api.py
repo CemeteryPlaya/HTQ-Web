@@ -134,10 +134,40 @@ def test_list_returns_paginated_envelope_ordered_by_weight(admin_auth, dep):
     assert body["limit"] == 20
     assert body["pages"] == 1
     assert [p["title"] for p in body["items"]] == ["Первый", "Второй"]
-    assert {"id", "title", "department_id", "grade", "description", "requirements",
-            "is_active", "weight", "permissions", "level", "is_system",
+    assert {"id", "title", "department_id", "department_name", "grade", "description",
+            "requirements", "is_active", "weight", "permissions", "level", "is_system",
             "is_manager", "external_hierarchy", "serves_subsidiaries",
             "personnel_file_categories", "created_at", "updated_at"} == set(body["items"][0])
+
+
+@pytest.mark.django_db
+def test_list_returns_department_name_without_n_plus_one(admin_auth, dep,
+                                                         django_assert_max_num_queries):
+    """M-33 ревью связности 22.11: список должностей показывал «Без отдела»
+    всем — API не отдавал название отдела. Название берётся одним JOIN, а не
+    запросом на каждую должность."""
+    other = Department.objects.create(name="Финансы", path="fin")
+    for i in range(6):
+        _pos(f"P{i}", dep if i % 2 else other, weight=100 + i)
+
+    client = Client()
+    client.get(f"{BASE}/", **admin_auth)  # прогрев кэшей гейта и реестра сервисов
+    with django_assert_max_num_queries(12) as ctx:
+        resp = client.get(f"{BASE}/", **admin_auth)
+    names = {p["title"]: p["department_name"] for p in resp.json()["items"]}
+    assert names == {"P0": "Финансы", "P1": "ИТ", "P2": "Финансы",
+                     "P3": "ИТ", "P4": "Финансы", "P5": "ИТ"}
+    dept_queries = [q for q in ctx.captured_queries
+                    if 'FROM "hr_department"' in q["sql"]]
+    assert not dept_queries, "название отдела должно приходить JOIN'ом в выборке должностей"
+
+
+@pytest.mark.django_db
+def test_get_position_returns_department_name(admin_auth, dep):
+    pos = _pos("Инженер", dep, weight=100)
+    resp = Client().get(f"{BASE}/{pos.id}/", **admin_auth)
+    assert resp.status_code == 200
+    assert resp.json()["department_name"] == "ИТ"
 
 
 @pytest.mark.django_db

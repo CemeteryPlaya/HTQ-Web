@@ -9,13 +9,19 @@
  *   номер ссылкой на её карточку в «Закупках и оплатах», статус — тот же
  *   бейдж, что в БЗО. «Исключить часть» — только у отклонённой части.
  * - Отказ 409 `E-CON-01` — плашка «заявку уже изменили» с «Обновить».
+ * - «ТЗ и чертежи» — панель файлов владельца `tender.request` (`apps.files`):
+ *   добавляет автор в «Черновике» и «На доработке» (решает сервер,
+ *   `can_modify`), приглашённые поставщики видят их на портале.
+ * - «Тендеры по заявке» — реестр `tenders?request_id=` (держателю
+ *   `tender.tenders` view): номер ссылкой на карточку тендера и статус.
  */
 import { useCallback, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, Pencil } from 'lucide-react';
+import { AlertTriangle, Gavel, Pencil } from 'lucide-react';
 
+import { FilesPanel } from '@/components/files/FilesPanel';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -23,7 +29,7 @@ import {
 } from '@/components/ui/table';
 import { DocumentActionButton, type BppDocumentAction } from '@/features/bpp/core/DocumentActionButton';
 import { StatusBadge } from '@/features/bpp/core/StatusBadge';
-import { formatDate, formatMoney } from '@/features/bpp/format';
+import { formatDate, formatDateTime, formatMoney } from '@/features/bpp/format';
 import { lineAmount } from '@/features/bpp/requests/requestForm';
 import { sumMoney } from '@/features/bpp/budgets/cents';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -36,13 +42,15 @@ import {
   bppRequestHref, TENDER_REQUESTS_BASE, tenderRequestHref, tenderRequestKeys, tenderRequestsApi,
   type TenderRequestCard, type TenderRequestPart,
 } from './api';
-import { tenderHref, tendersApi } from '../tenders/api';
+import { tenderHref, tenderKeys, tendersApi } from '../tenders/api';
 import { BackToRequests } from './BackToRequests';
 import { PART_KIND_LABELS, PURCHASE_TYPE_LABELS, ROLE_LABELS } from './labels';
 import { COMMENT_MIN } from './requestForm';
 import { useArticleNames, useUomNames } from './reference';
 
 const KZT = 'KZT';
+/** Владелец файлов заявки в `apps.files` (`apps/tender/file_owners.py`). */
+export const REQUEST_FILE_OWNER = 'tender.request';
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -69,6 +77,12 @@ export function RequestCardPage() {
   });
   const articles = useArticleNames();
   const uoms = useUomNames();
+  const seesTenders = permissions.can('tender.tenders', 'view');
+  const tenders = useQuery({
+    queryKey: tenderKeys.list({ request_id: id }),
+    queryFn: () => tendersApi.list({ request_id: id }),
+    enabled: Boolean(id) && seesTenders,
+  });
 
   const onPendingChange = useCallback((key: string, pending: boolean) => {
     setBusy((current) => (current[key] === pending ? current : { ...current, [key]: pending }));
@@ -344,6 +358,55 @@ export function RequestCardPage() {
           </Table>
         </div>
       </section>
+
+      <FilesPanel
+        ownerType={REQUEST_FILE_OWNER}
+        ownerId={card.id}
+        title={t('tender.requests.files', 'ТЗ и чертежи')}
+      />
+      <p className="-mt-4 text-xs text-muted-foreground">
+        {t('tender.requests.filesHint',
+          'Эти файлы увидят приглашённые поставщики на портале. Добавлять и заменять их можно, пока заявка в черновике или на доработке.')}
+      </p>
+
+      {seesTenders && (
+        <section className="space-y-2">
+          <h3 className="flex items-center gap-2 text-lg font-semibold">
+            <Gavel className="h-4 w-4" />
+            {t('tender.requests.tenders', 'Тендеры по заявке')}
+          </h3>
+          {(tenders.data ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {card.status === 'approved'
+                ? t('tender.requests.noTendersYet', 'Тендер ещё не объявлен — кнопка «Объявить тендер» выше.')
+                : t('tender.requests.noTenders', 'Тендеров по заявке нет.')}
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border bg-card">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('tender.tenders.number', 'Номер')}</TableHead>
+                    <TableHead>{t('tender.tenders.deadline', 'Срок приёма предложений')}</TableHead>
+                    <TableHead>{t('tender.tenders.status', 'Статус')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(tenders.data ?? []).map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="font-medium">
+                        <Link to={tenderHref(row.id)} className="text-primary hover:underline">{row.number}</Link>
+                      </TableCell>
+                      <TableCell>{formatDateTime(row.deadline_at)}</TableCell>
+                      <TableCell><TenderStatusBadge kind="tender" status={row.status} /></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="space-y-2">
         <h3 className="text-lg font-semibold">{t('tender.requests.parts', 'Части заявки в БЗО')}</h3>

@@ -14,15 +14,17 @@
  * Notifications are deliberately conservative: no permission prompt on load
  * (browsers penalise that), we only ask the first time the user actually
  * clicks the badge. Nothing is shown while the messenger page is open — the
- * message is already on screen there.
+ * message is already on screen there. Clicking a notification focuses the
+ * window and opens that chat (`/messenger?room=<id>`, see roomDeepLink.ts).
  */
 import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { MessageCircle } from 'lucide-react';
 
 import { messengerApi } from './api/messengerApi';
 import { getMessengerSocket } from './api/socket';
+import { messengerRoomPath } from './roomDeepLink';
 import { getAccessToken } from '@/lib/auth/profileStorage';
 import { requestDesktopPermission, showDesktopNotification } from '@/lib/notifications/desktop';
 import { useTranslation } from 'react-i18next';
@@ -31,6 +33,7 @@ export const MessengerBadge = () => {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const location = useLocation();
+    const navigate = useNavigate();
     const onMessengerPage = location.pathname.startsWith('/messenger');
     const notifiedRef = useRef<Set<string>>(new Set());
 
@@ -76,6 +79,8 @@ export const MessengerBadge = () => {
                 title: sender?.full_name || sender?.username || t('messenger.newMessage'),
                 body: body || t('messenger.attachment'),
                 tag: `messenger-room-${payload.room_id}`,
+                // Клик — в этот чат (H-16). Фокус окна делает обёртка.
+                onClick: () => navigate(messengerRoomPath(payload.room_id)),
             });
         };
 
@@ -85,7 +90,7 @@ export const MessengerBadge = () => {
             socket.off('message_new', onNew);
             socket.off('message_read', refresh);
         };
-    }, [queryClient, onMessengerPage, t]);
+    }, [queryClient, onMessengerPage, t, navigate]);
 
     if (!getAccessToken()) return null;
 

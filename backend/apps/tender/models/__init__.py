@@ -8,8 +8,9 @@
 from .award import Award
 from .core import AuditLog, NumberSequence, TenderModel, VersionedModel
 from .delivery import Handover, Receipt, ReceiptKind, ReceiptLine
+from .mail import OutboundEmail, OutboundEmailKind, OutboundEmailStatus
 from .offer import ExtraKind, Offer, OfferExtra, OfferLine, OfferStatus
-from .portal import PortalEvent, PortalEventKind
+from .portal import OtpCode, PortalEvent, PortalEventKind
 from .request import (
     InitiatorRole,
     PartKind,
@@ -37,8 +38,8 @@ from .tender import (
 )
 
 __all__ = [
-    "Award", "Handover", "PortalEvent", "PortalEventKind", "Receipt", "ReceiptKind",
-    "ReceiptLine",
+    "Award", "Handover", "OtpCode", "PortalEvent", "PortalEventKind", "Receipt",
+    "ReceiptKind", "ReceiptLine", "OutboundEmail", "OutboundEmailKind", "OutboundEmailStatus",
     "ExtraKind", "Offer", "OfferExtra", "OfferLine", "OfferStatus",
     "ACTIVE_TENDER_STATUSES", "DeviceBinding", "Invitation", "InvitationStatus",
     "PaymentKind", "PaymentScheme", "PaymentStage", "PaymentTrigger", "SupplierContact",

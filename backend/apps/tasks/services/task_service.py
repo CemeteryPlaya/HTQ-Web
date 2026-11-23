@@ -164,6 +164,19 @@ def visibility_q(scope) -> Q | None:
     return q
 
 
+def visible_ids(ids, scope) -> set[int]:
+    """Какие из этих задач вызывающий видит — одним запросом. ``scope=None``
+    или администратор — все. Для лент, где задача приходит не сама, а
+    строкой чужой сущности (отчёт, план/факт пакета, занятость техники):
+    видимость пакета работ не означает видимости каждой его задачи."""
+    ids = set(ids)
+    condition = visibility_q(scope)
+    if not ids or condition is None:
+        return ids
+    return set(Task.objects.filter(id__in=ids, is_deleted=False).filter(condition)
+               .values_list("id", flat=True).distinct())
+
+
 def _report_visibility_q(user_id: int, department_id: int | None) -> Q:
     q = Q(Q(assignee_id=user_id) | Q(assignees__user_id=user_id),
           status__in=list(TERMINAL_STATUSES))

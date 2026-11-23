@@ -4,11 +4,13 @@
  *   действующего (иначе сервер ответит 422 `E-TND-02`, поэтому прочие видны,
  *   но закрыты). Адрес — действующий контакт поставщика (`contacts`) или
  *   e-mail карточки контрагента (тогда `contact_id` не передаётся);
+ *   контакты поставщика заводятся и правятся здесь же (`ContactsEditor`,
+ *   узел `tender.prospects`) — карточку контрагента БЗО закупщик не правит;
  * - потенциальный поставщик — из справочника `/tender/prospects`.
  * Ответ после публикации несёт `link` — его показывает карточка.
  */
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 
@@ -20,11 +22,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useIdempotentAction } from '@/features/bpp/core/useIdempotentAction';
+import { usePermissions } from '@/hooks/usePermissions';
 
 import { prospectKeys, prospectsApi } from '../prospects/api';
 import {
   tenderKeys, tendersApi, type Counterparty, type InvitationInput,
 } from './api';
+import { ContactsEditor } from './ContactsEditor';
 
 const SEARCH_DELAY_MS = 250;
 /** Выбор «e-mail из карточки контрагента» — без `contact_id`. */
@@ -49,6 +53,10 @@ interface Props {
 
 export function AddParticipantDialog({ open, onOpenChange, onInvite, onError }: Props) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const permissions = usePermissions();
+  const canCreateContact = permissions.can('tender.prospects', 'create');
+  const canEditContact = permissions.can('tender.prospects', 'edit');
   const [mode, setMode] = useState<'counterparty' | 'prospect'>('counterparty');
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<Counterparty | null>(null);
@@ -175,7 +183,10 @@ export function AddParticipantDialog({ open, onOpenChange, onInvite, onError }: 
               <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
             ) : activeContacts.length === 0 && !cardEmail ? (
               <p className="text-sm text-muted-foreground">
-                {t('tender.tenders.noEmails', 'У контрагента нет e-mail. Добавьте контакт в карточке контрагента.')}
+                {canCreateContact
+                  ? t('tender.tenders.noEmailsAdd', 'У контрагента нет e-mail для приглашения — добавьте контакт ниже.')
+                  : t('tender.tenders.noEmailsAsk',
+                    'У контрагента нет e-mail для приглашения. Контакты поставщиков заводит сотрудник с правом «Потенциальные поставщики и контакты» — обратитесь к нему или к администратору.')}
               </p>
             ) : (
               <RadioGroup value={contact} onValueChange={setContact} className="grid gap-1.5">
@@ -200,6 +211,19 @@ export function AddParticipantDialog({ open, onOpenChange, onInvite, onError }: 
                   </label>
                 )}
               </RadioGroup>
+            )}
+            {!contacts.isLoading && (
+              <ContactsEditor
+                counterpartyId={picked.id}
+                contacts={contacts.data ?? []}
+                canCreate={canCreateContact}
+                canEdit={canEditContact}
+                onChanged={(saved) => {
+                  void queryClient.invalidateQueries({ queryKey: tenderKeys.contacts(picked.id) });
+                  if (saved?.is_active) setContact(saved.id);
+                  else if (saved && contact === saved.id) setContact('');
+                }}
+              />
             )}
           </div>
         )}

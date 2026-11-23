@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 from django.db import connection
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.project.models import Project
 from apps.tender.models import (
@@ -73,7 +73,7 @@ def test_buyer_creates_a_draft(world):
     resp = _create(world)
     assert resp.status_code == 201, resp.content
     card = resp.json()
-    year = timezone.localdate().year
+    year = platform_today().year
     assert card["number"] == f"ЗТ-{year}-000001"
     assert card["status"] == "draft" and card["version"] == 1
     assert card["initiator_role"] == "sn"

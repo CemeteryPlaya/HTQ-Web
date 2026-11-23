@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from htqweb.errors import DomainError
 from htqweb.http import api_view, json_error
@@ -298,7 +298,7 @@ def invoice_threshold(request):
     """GetMrpThreshold (ТЗ §23): порог 1000 МРП на дату счёта для формы."""
     raw = request.GET.get("date")
     try:
-        on_date = date.fromisoformat(raw) if raw else timezone.localdate()
+        on_date = date.fromisoformat(raw) if raw else platform_today()
     except ValueError as exc:
         raise DomainError("E-VAL-01", "Дата — в формате ГГГГ-ММ-ДД.") from exc
     return {"date": on_date, "threshold": calc.threshold(on_date)}

@@ -20,3 +20,12 @@ def send_daily_digest() -> int:
     from apps.notifications.services import digest
 
     return digest.send()
+
+
+@shared_task
+def redeliver_pending() -> int:
+    """Раз в 5 минут: застрявшие в outbox доставки — снова в очередь (H-01)."""
+    require_service("notifications")
+    from apps.notifications.services import delivery
+
+    return delivery.redeliver_pending()

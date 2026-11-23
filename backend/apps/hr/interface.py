@@ -23,6 +23,7 @@ from apps.core.services import require_service
 
 from apps.hr.models import Department, Employee, EmployeeStatus, Position
 from apps.users import interface as users
+from htqweb.platform_time import platform_today
 
 _BRIEF_FIELDS = ("id", "name", "path", "is_active")
 
@@ -392,7 +393,8 @@ def resolve_position_users(position_ids: list[int], *,
     remains attributable to one concrete JWT identity.
 
     Кроме держателей — временные исполнители должности, действующие на
-    ``on_date`` (по умолчанию сегодня; мастер-план БЗО, D-22): так этап
+    ``on_date`` (по умолчанию сегодня по Алматы — ``platform_today``, а не
+    дата UTC, M-02; мастер-план БЗО, D-22): так этап
     должности, чей держатель в отпуске или ещё не назначен, получает
     исполнителя. Держатели идут первыми, исполнители — за ними, без дублей.
     """
@@ -412,7 +414,7 @@ def resolve_position_users(position_ids: list[int], *,
             position__is_active=True,
         ).values("position_id", "user_id")
     )
-    acting = acting_service.active_user_ids(ids, on_date or timezone.localdate())
+    acting = acting_service.active_user_ids(ids, on_date or platform_today())
     candidates: dict[int, list[int]] = {position_id: [] for position_id in ids}
     for row in rows:
         candidates[row["position_id"]].append(row["user_id"])
@@ -612,7 +614,7 @@ def substitutes_for(position_id: int, on_date: date | None = None) -> list[dict]
     require_service("hr")
     from apps.hr.services import substitution_service
 
-    rows = substitution_service.active_for_position(position_id, on_date or timezone.localdate())
+    rows = substitution_service.active_for_position(position_id, on_date or platform_today())
     return [{"position_id": row.substitute_position_id,
              "kind": row.kind,
              "basis": row.basis}

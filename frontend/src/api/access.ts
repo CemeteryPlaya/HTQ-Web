@@ -18,6 +18,7 @@ import type {
   AccessFunctionsResponse,
   AccessMe,
   PositionRole,
+  PositionRoleInput,
   Role,
   RoleAssignment,
   RoleInput,
@@ -78,10 +79,10 @@ export const accessApi = {
   // ─── §4.3 Роли должности — штатный путь ───────────────────────────────
   getPositionRoles: (positionId: number) =>
     api.get<PositionRole[]>(path(`positions/${positionId}/roles`)),
-  putPositionRoles: (positionId: number, roleIds: number[]) =>
-    api.put<PositionRole[]>(path(`positions/${positionId}/roles`), {
-      role_ids: roleIds,
-    }),
+  // Набор уходит с областью каждой роли: без неё сервер оставил бы область
+  // как есть, но диалог показывает и правит её (H-12 ревью связности 22.11).
+  putPositionRoles: (positionId: number, roles: PositionRoleInput[]) =>
+    api.put<PositionRole[]>(path(`positions/${positionId}/roles`), { roles }),
 
   // ─── §4.4 Личные назначения — исключительный путь ──────────────────────
   getAssignments: (userId: number) =>

@@ -92,17 +92,23 @@ interface Props extends HistoryFieldOptions {
   /** Тип объекта журнала — `app_label.model`: `bpp.purchaserequest`. */
   objectType: string;
   objectId: string;
+  /**
+   * Ручка журнала другого модуля с тем же ответом (тендер:
+   * `/api/tender/v1/tenders/<id>/history`); по умолчанию — журнал БЗО.
+   */
+  endpoint?: string;
+  /** Подписи действий своего модуля — поверх общих (`{published: 'Опубликован'}`). */
+  actionLabels?: Record<string, string>;
 }
 
 export function HistoryTab({
-  objectType, objectId, fieldLabels, moneyFields, valueLabels,
+  objectType, objectId, fieldLabels, moneyFields, valueLabels, endpoint, actionLabels,
 }: Props) {
   const { t } = useTranslation();
+  const url = endpoint ?? apiPath('bpp', `history/${objectType}/${objectId}`);
   const { data = [], isLoading, error } = useQuery({
-    queryKey: ['bpp', 'history', objectType, objectId],
-    queryFn: () =>
-      api.get<HistoryEntry[]>(apiPath('bpp', `history/${objectType}/${objectId}`))
-        .then((r) => r.data),
+    queryKey: ['bpp', 'history', objectType, objectId, url],
+    queryFn: () => api.get<HistoryEntry[]>(url).then((r) => r.data),
   });
 
   if (isLoading) {
@@ -137,6 +143,7 @@ export function HistoryTab({
   const valueOf = (field: string, value: string | undefined) =>
     (value === undefined ? undefined : valueLabels?.[field]?.[value] ?? value);
   const actionOf = (action: string) => {
+    if (actionLabels?.[action]) return actionLabels[action];
     const known = ACTIONS[action];
     return known ? t(known[0], known[1]) : action;
   };

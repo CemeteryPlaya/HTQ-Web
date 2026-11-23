@@ -17,6 +17,11 @@ urlpatterns = [
     path(f"{S}/", views.portal_card),
     path(f"{S}/bind", views.portal_bind),
     path(f"{S}/bind/", views.portal_bind),
+    # Перепривязка устройства кодом из письма (T4.2).
+    path(f"{S}/otp/send", views.portal_otp_send),
+    path(f"{S}/otp/send/", views.portal_otp_send),
+    path(f"{S}/otp/verify", views.portal_otp_verify),
+    path(f"{S}/otp/verify/", views.portal_otp_verify),
     path(f"{S}/tender", views.portal_tender),
     path(f"{S}/tender/", views.portal_tender),
     path(f"{S}/files/<str:doc_id>", views.portal_spec_file),

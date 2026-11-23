@@ -11,6 +11,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import AgreementStatus, AuditLog, Counterparty, CounterpartyStatus
 from apps.bpp.services.agreements import agreements as service
@@ -85,7 +86,7 @@ def _draft(slug, *amounts, counterparty=None, limit=10_000, with_file=True):
     agr = service.create_from_plan(sn, [str(i.id) for i in req.items.all()])
     cp = counterparty or _counterparty()
     agr, _ = service.update_draft(sn, agr.id, expected_version=None, data={
-        "counterparty_id": str(cp.pk), "ext_number": "145", "ext_date": timezone.localdate()})
+        "counterparty_id": str(cp.pk), "ext_number": "145", "ext_date": platform_today()})
     if with_file:
         _attach(agr)
     return sn, proj, req, agr

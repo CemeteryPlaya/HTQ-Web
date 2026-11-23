@@ -11,13 +11,15 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import timedelta
 
 import pytest
+from django.core import mail
 from django.core.cache import cache
 from django.test import Client
 from django.urls import resolve
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.tests.test_files import PDF, memory_storage  # noqa: F401  (фикстура)
 from apps.core.tests.test_antivirus import clamd  # noqa: F401  (фикстура)
@@ -101,7 +103,7 @@ def test_every_portal_route_answers_a_whitelist(company_context, memory_storage,
     offer = walk(phone, "get", "offer", expect=200).json()
     saved = walk(phone, "put", "offer", body={
         "version": offer["version"],
-        "valid_until": str(timezone.localdate() + timedelta(days=30)),
+        "valid_until": str(platform_today() + timedelta(days=30)),
         "lines": [{"item_id": offer["lines"][0]["item_id"], "participates": True,
                    "price": "750", "qty": "10"}],
         "extras": {"works": {"amount": "450000", "note": "Монтаж"}}}, expect=200).json()
@@ -131,6 +133,18 @@ def test_every_portal_route_answers_a_whitelist(company_context, memory_storage,
     cache.clear()
     walk(phone, "get", "tender", expect=200)
     walk(phone, "get", "tender", expect=429)
+    settings.TENDER_PORTAL_TOKEN_LIMIT = 120
     cache.clear()
+
+    # Перепривязка кодом из письма (T4.2): чужое устройство получает код,
+    # неверный и битый ввод — отказ, верный — это устройство привязано.
+    walk(stranger, "post", "otp/send", body={}, expect=200)
+    code = re.search(r"устройстве: (\d{6})", mail.outbox[-1].body).group(1)
+    walk(stranger, "post", "otp/verify", body={"code": f"{(int(code) + 1) % 10**6:06d}"},
+         expect=422)
+    walk(stranger, "post", "otp/verify", raw=b"{oops", expect=422)
+    walk(stranger, "post", "otp/verify", body={"code": code}, expect=200)
+    walk(phone, "get", "tender", expect=403)
+    walk(stranger, "get", "tender", expect=200)
 
     assert walk.routes == _expected_routes()

@@ -41,7 +41,7 @@ def test_seed_builds_stage5_scenarios_once(company_context, memory_storage):  # 
     assert ready.request.parts.count() == 3                      # основные, доставка, СМР
     assert {p.bpp_status for p in ready.request.parts.all()} == {"approved"}
     statuses = sorted(ready.invitations.values_list("status", flat=True))
-    assert statuses == ["declined", "sent", "submitted", "submitted", "submitted"]
+    assert statuses == ["declined", "link_issued", "submitted", "submitted", "submitted"]
     sent = Offer.objects.filter(invitation__tender=ready, status="submitted")
     assert {o.currency_code for o in sent} == {"KZT", "USD"}
     partial = sent.get(currency_code="USD")

@@ -19,7 +19,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     InitiatorRole,
@@ -393,7 +393,7 @@ def _check_required(req: PurchaseRequest) -> None:
             f"повторите отправку.",
             fields=[{"field": field, "message": f"Не заполнено поле „{FIELD_LABELS[field]}“"}
                     for field in missing])
-    today = timezone.localdate()
+    today = platform_today()
     late = [item.sys_number for item in req.items.all() if item.need_date < today]
     if req.need_date < today or late:
         raise DomainError(
@@ -560,7 +560,7 @@ def copy(actor: Actor, request_id) -> PurchaseRequest:
     _guard_tender(source, False)
     roles = actor.initiator_roles()
     wanted = source.initiator_role if source.initiator_role in roles else None
-    today = timezone.localdate()
+    today = platform_today()
     # Статья переносится как есть: копирующий в другой роли получит на ней
     # 403 E-REQ-04 (BR-010), а не заявку с молча выброшенной статьёй.
     data = {

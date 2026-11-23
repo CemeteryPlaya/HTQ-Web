@@ -21,6 +21,7 @@ from apps.refdata import interface as refdata
 from apps.signoff import interface as signoff
 from apps.users import interface as users
 from htqweb.errors import DomainError
+from htqweb.platform_time import platform_date
 
 from . import requests as service
 
@@ -131,9 +132,9 @@ def _visible(actor: Actor, filters: dict):
     if filters.get("author_id"):
         rows = rows.filter(author_id=filters["author_id"])
     if filters.get("created_from"):
-        rows = rows.filter(created_at__date__gte=filters["created_from"])
+        rows = rows.alias(day_from=platform_date("created_at")).filter(day_from__gte=filters["created_from"])
     if filters.get("created_to"):
-        rows = rows.filter(created_at__date__lte=filters["created_to"])
+        rows = rows.alias(day_to=platform_date("created_at")).filter(day_to__lte=filters["created_to"])
     if filters.get("search"):
         rows = rows.filter(number__icontains=filters["search"])
     return rows.order_by("-created_at")

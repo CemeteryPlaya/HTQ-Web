@@ -291,7 +291,10 @@ def documents_status(request_ids: list[str]) -> list[DocumentStatusOut]:
 def set_acceptance(invoice_ids: list[str], *, received_at, originals_at, originals_to: str,
                    actor: TenderActor) -> None:
     """Отметка «Товар принят, оригиналы переданы» на счетах из тендера; у
-    счёта «после приёмки» — срок оплаты = приёмка + N банковских дней."""
+    счёта «после приёмки» — срок оплаты = приёмка + N банковских дней.
+    ``received_at=None`` — товар по документу ещё не принят целиком (тендер
+    ставит дату, только когда принято всё, M-01); счёт без изменений не
+    трогается."""
     require_service("bpp")
     require_service("bpp_invoices")
     from apps.bpp.services.requests import tender_documents

@@ -56,8 +56,9 @@ from apps.tender.models import (
     TenderStatus,
 )
 from apps.tender.services.core.errors import check_version
-from apps.tender.services.tenders import schemes
+from apps.tender.services.tenders import notices, schemes
 from htqweb.errors import DomainError
+from htqweb.platform_time import platform_today
 
 from . import access
 from .actor import portal_actor
@@ -586,7 +587,7 @@ def _check_complete(offer: Offer, tender: Tender, inv: Invitation) -> None:
             raise _bad(f"lines[{index}].price", "укажите цену за единицу")
         if line.qty is None:
             raise _bad(f"lines[{index}].qty", "укажите количество")
-    if offer.valid_until is None or offer.valid_until < timezone.localdate():
+    if offer.valid_until is None or offer.valid_until < platform_today():
         raise _bad("valid_until", "срок действия предложения — не раньше сегодняшнего дня")
     for extra in offer.extras.order_by("kind"):
         if extra.amount is None and not extra.included_in_price:
@@ -623,6 +624,9 @@ def submit(ctx, data: dict, *, event: Event = _no_event) -> Offer:
     inv.status = InvitationStatus.SUBMITTED
     inv.save(update_fields=["status", "updated_at"])
     event("offer_submitted", {"offer_id": str(offer.pk), "number": offer.number})
+    # Закупщику — в колокольчик; ответили все — можно вскрыть досрочно (T4.3).
+    notices.offer_received(tender, inv, offer)
+    notices.after_answer(tender)
     return offer
 
 
@@ -665,4 +669,5 @@ def decline(ctx, data: dict, *, event: Event = _no_event) -> Invitation:
     inv.status = InvitationStatus.DECLINED
     inv.save(update_fields=["status", "updated_at"])
     event("declined", {"reason": reason})
+    notices.after_answer(tender)
     return inv

@@ -14,6 +14,7 @@ from htqweb.errors import DomainError
 from htqweb.http import api_view, json_error
 
 from . import schemas
+from .services.core import audit
 from .services.requests import crud, form, submit
 
 
@@ -142,3 +143,13 @@ def request_projects(request):
     params = request.GET
     return form.project_list(crud.Ctx.from_request(request),
                              query=(params.get("q") or "").strip(), role=params.get("role"))
+
+
+# ── журнал изменений (ревью 22.11, M-20) ────────────────────────────────
+
+@api_view(methods=("GET",), module="tender", level="read")
+def request_history(request, request_id):
+    """Журнал изменений заявки — тем, кто видит заявку; иначе 404 (T-28)."""
+    if not audit.can_view_history(request, crud.OBJECT_TYPE, str(request_id)):
+        raise DomainError("E-NOT-FOUND", "Заявка не найдена.", status=404)
+    return audit.history_with_names(crud.OBJECT_TYPE, str(request_id))

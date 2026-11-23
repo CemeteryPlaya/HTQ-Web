@@ -29,10 +29,10 @@ function serve(rows: unknown = ROWS) {
   }));
 }
 
-function renderPage() {
+function renderPage(route = '/tender/tenders') {
   return render(
     <QueryClientProvider client={createTestQueryClient()}>
-      <MemoryRouter initialEntries={['/tender/tenders']}>
+      <MemoryRouter initialEntries={[route]}>
         <TendersPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -72,5 +72,32 @@ describe('TendersPage', () => {
     serve([]);
     renderPage();
     expect(await screen.findByText(/Тендер объявляется с карточки утверждённой заявки/)).toBeInTheDocument();
+  });
+
+  it('очередь из адреса (ссылка «Обзора») уходит в запрос и сбрасывается', async () => {
+    serve();
+    renderPage('/tender/tenders?queue=to_open');
+    await screen.findByRole('link', { name: 'ТН-2026-000003' });
+    expect(get).toHaveBeenCalledWith(
+      expect.stringContaining('tender/v1/tenders'),
+      { params: expect.objectContaining({ queue: 'to_open' }) },
+    );
+    expect(screen.getByText(/К вскрытию/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Сбросить/ }));
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith(
+      expect.stringContaining('tender/v1/tenders'),
+      { params: expect.not.objectContaining({ queue: 'to_open' }) },
+    ));
+  });
+
+  it('статус из адреса — фильтр реестра', async () => {
+    serve();
+    renderPage('/tender/tenders?status=on_approval');
+    await screen.findByRole('link', { name: 'ТН-2026-000003' });
+    expect(get).toHaveBeenCalledWith(
+      expect.stringContaining('tender/v1/tenders'),
+      { params: expect.objectContaining({ status: 'on_approval' }) },
+    );
   });
 });

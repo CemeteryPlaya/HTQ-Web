@@ -1,5 +1,6 @@
 """Доски задач «Проектов» для держателя «Доски задач проекта» (решение
-Руслана 01.10, узел ``project.board`` — ТД, ОД, АДМ, ПМ).
+Руслана 01.10, узел ``project.board`` — ТД, ОД, АДМ, ПМ; с канбана K1.2
+(``access/0028``) — и ГД, только явной строкой).
 
 Обычному сотруднику доски видны по отделу (``project_service.scope_for``).
 Держатель узла видит ещё и доски тех «Проектов» БЗО, что видит в модуле: с
@@ -39,6 +40,14 @@ def refs_for_request(request):
     from .task_scope import for_request
 
     return for_request(request).board_refs
+
+
+def covers(refs, project_ref: str | None) -> bool:
+    """Доска с этой ссылкой на «Проект» — среди досок держателя (то же
+    правило, что ``board_q``, для одной уже загруженной доски)."""
+    if not project_ref or refs is None:
+        return False
+    return refs == ALL_LINKED or project_ref in refs
 
 
 def board_q(refs, prefix: str = "") -> Q | None:

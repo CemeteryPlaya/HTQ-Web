@@ -2,12 +2,14 @@
  * Реестр заявок на тендер (`/tender/requests`, T1.4; план §3.4): свои
  * заявки, с узлом `tender.requests.all` — все (выборку режет сервер).
  * Фильтры — статус и поиск по номеру или наименованию (`q`); «Создать
- * заявку» — по узлу `tender.requests` `create`.
+ * заявку» — по узлу `tender.requests` `create`. Статус приходит и адресом
+ * (`?status=draft` — ссылки «Обзора»): число карточки обзора совпадает с
+ * `total` реестра по этой ссылке.
  */
 import { useDeferredValue, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -35,7 +37,8 @@ export function RequestsPage() {
   const { t } = useTranslation();
   const permissions = usePermissions();
   const canCreate = permissions.can('tender.requests', 'create');
-  const [status, setStatus] = useState('');
+  const [searchParams] = useSearchParams();
+  const [status, setStatus] = useState(() => searchParams.get('status') ?? '');
   const [search, setSearch] = useState('');
   const q = useDeferredValue(search.trim());
   const params = { status, q };

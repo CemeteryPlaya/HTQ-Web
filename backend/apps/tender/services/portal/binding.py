@@ -10,8 +10,9 @@ cookie обслуживает несколько приглашений), или
 ответ не меняет — отказ остаётся отказом, а не 500).
 
 Первая привязка открывает приглашение: ``first_opened_at``, статус
-«Отправлено» / «Ошибка доставки» → «Открыто». Тендер не на приёме —
-привязка всё равно возможна (поставщик смотрит итог, TND-035), правка — нет.
+«Ссылка выпущена» / «Письмо отправлено» / «Ошибка отправки» → «Открыто».
+Тендер не на приёме — привязка всё равно возможна (поставщик смотрит итог,
+TND-035), правка — нет.
 """
 
 from __future__ import annotations
@@ -27,7 +28,10 @@ from htqweb.fallback import fallback
 
 from . import access
 
-_OPENS = (InvitationStatus.SENT, InvitationStatus.DELIVERY_ERROR)
+#: Ссылка дошла до поставщика (письмом или закупщик передал её сам) — первая
+#: привязка переводит приглашение в «Открыто».
+OPENS = (InvitationStatus.LINK_ISSUED, InvitationStatus.SENT,
+         InvitationStatus.DELIVERY_ERROR)
 
 
 def _refused() -> DomainError:
@@ -54,7 +58,7 @@ def bind(invitation: Invitation, request) -> tuple[DeviceBinding, str | None]:
             now = timezone.now()
             if inv.first_opened_at is None:
                 inv.first_opened_at = now
-            if inv.status in _OPENS:
+            if inv.status in OPENS:
                 inv.status = InvitationStatus.OPENED
             inv.save(update_fields=["first_opened_at", "status", "updated_at"])
             access.log_event(inv, PortalEventKind.BOUND, ip=ip, user_agent=agent,

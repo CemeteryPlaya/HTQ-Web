@@ -11,7 +11,7 @@
  * `{detail, code, fields, details}` и секундами `Retry-After` (429).
  */
 import type {
-  OfferInput, PortalCard, PortalFile, PortalOffer, PortalTender,
+  OfferInput, OtpSent, PortalCard, PortalFile, PortalOffer, PortalTender,
 } from './types';
 
 export class PortalError extends Error {
@@ -107,6 +107,11 @@ async function request<T>(token: string, path: string, options: RequestOptions =
 export const portalApi = {
   card: (token: string) => request<PortalCard>(token, ''),
   bind: (token: string) => request<unknown>(token, '/bind', { method: 'POST', json: {} }),
+  /** Код подтверждения на адрес приглашения — перепривязка устройства (T4.2). */
+  sendCode: (token: string) => request<OtpSent>(token, '/otp/send', { method: 'POST', json: {} }),
+  /** Верный код — это устройство привязано (cookie), прежнее отвязано. */
+  verifyCode: (token: string, code: string) =>
+    request<PortalCard>(token, '/otp/verify', { method: 'POST', json: { code } }),
   tender: (token: string) => request<PortalTender>(token, '/tender'),
   /** Файл ТЗ — обычная ссылка: сервер отвечает 302 на скачивание, cookie идёт сама. */
   fileHref: (token: string, docId: string) => `${portalBase(token)}/files/${encodeURIComponent(docId)}`,

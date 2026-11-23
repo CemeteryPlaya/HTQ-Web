@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import type { AxiosError } from "axios";
 import { ForcePasswordChange } from "./ForcePasswordChange";
@@ -9,12 +9,13 @@ import { meetsRequirement, type RouteRequirement } from "@/app/routing/types";
 import { useTranslation } from 'react-i18next';
 import { companyFromHost } from "@/lib/auth/companySwitch";
 import { canRestoreSession, restoreSessionOnce } from "@/lib/auth/sessionRestore";
+import { NoAccess } from "@/pages/NoAccess";
 
 /** Экран выбора компании — единственный защищённый маршрут голого домена. */
 const COMPANY_PICKER_PATH = "/companies/choose";
 
 interface RequireAuthProps {
-    children: JSX.Element;
+    children: ReactElement;
     /** Путь маршрута — для проверки, не закрыта ли страница ролью. */
     page?: string;
     /** Гейт по модулю и уровню (§4 контракта стадии 2). */
@@ -110,8 +111,12 @@ const RequireAuth = ({ children, requires, page }: RequireAuthProps) => {
 
     // Страница — слой ВЫШЕ глубины: закрытая отменяет всё, что разрешено
     // модулями. Проверяется первой именно поэтому, а не для скорости.
+    //
+    // Отказ — экран «Нет доступа» на месте страницы, а не молчаливый уход на
+    // профиль (H-20): адрес остаётся тем, что открывали, и человек видит, в
+    // какой раздел его не пустили.
     if (page && !permissions.isLoading && permissions.pageHidden(page)) {
-        return <Navigate to="/myprofile" replace state={{ from: location, accessDenied: true }} />;
+        return <NoAccess />;
     }
 
     // Гейт по модулю и уровню. Это UX-рубеж — настоящий отказ выдаёт бэкенд на
@@ -153,9 +158,9 @@ const RequireAuth = ({ children, requires, page }: RequireAuthProps) => {
             );
         }
         if (!meetsRequirement(permissions, requires)) {
-            // Отправляем в безопасное место, а не по кругу на /login: профиль —
-            // универсальная посадочная страница «вы вошли».
-            return <Navigate to="/myprofile" replace state={{ from: location, accessDenied: true }} />;
+            // Не по кругу на /login (человек вошёл) и не молча на профиль:
+            // экран называет раздел и нужный уровень, «Назад»/«На главную».
+            return <NoAccess requires={requires} />;
         }
     }
 

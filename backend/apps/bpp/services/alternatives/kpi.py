@@ -30,6 +30,7 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     AgreementStatus,
@@ -123,7 +124,7 @@ def _agreement_kzt(agr: Agreement, previous: Decimal | None) -> Decimal | None:
         return money(agr.amount)
     try:
         return money_calc.to_kzt(agr.amount, agr.currency_code,
-                                 agr.ext_date or timezone.localdate()).amount_kzt
+                                 agr.ext_date or platform_today()).amount_kzt
     except DomainError:
         return previous
 

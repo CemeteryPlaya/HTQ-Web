@@ -46,13 +46,66 @@ def receive(world, key: str, lines, *, kind="goods", when="2026-10-20"):
 
 
 def test_partial_receipt_and_acceptance_on_invoices(world, docs):
+    """M-01: частичная приёмка не ставит счёту «Товар принят» — срок оплаты
+    «после приёмки» на всю сумму не начинается; дату получает счёт, когда
+    принято всё по его строкам."""
     inv = docs.add(world, "B", status="paid", amount="100", paid="100")
     resp = receive(world, "B", [(award(world, "B", n=1), "4")])
     assert resp.status_code == 201, resp.content
     assert stage_of(world, "B")["stage"] == "partially_received"
-    assert docs.acceptance == [([inv.doc_id], date(2026, 10, 20), "")]
+    assert docs.acceptance == [([inv.doc_id], None, "")]
     with use_company(world.slug):
         assert Tender.objects.get(pk=world.tender.pk).status == "delivery"
+
+    rest = receive(world, "B", [(award(world, "B", n=1), "6"), (award(world, "B", n=2), "3")],
+                   when="2026-10-21")
+    assert rest.status_code == 201, rest.content
+    assert docs.acceptance[-1] == ([inv.doc_id], date(2026, 10, 21), "")
+
+
+@pytest.mark.parametrize("status", ["draft", "under_review", "returned"])
+def test_receipt_on_unapproved_document_is_409(world, docs, status):
+    """Приёмка — только по согласованному документу БЗО (low «приёмка на
+    черновике»): иначе 409 ``E-STS-01`` с номерами документов, ничего не
+    записано."""
+    inv = docs.add(world, "B", status=status, amount="100")
+    resp = receive(world, "B", [(award(world, "B", n=1), "4")])
+    assert resp.status_code == 409, resp.content
+    body = resp.json()
+    assert body["code"] == "E-STS-01"
+    assert body["details"]["documents"] == [inv.number]
+    assert docs.acceptance == []
+    with use_company(world.slug):
+        assert not Tender.objects.get(pk=world.tender.pk).receipts.exists()
+
+
+def test_receipt_under_active_agreement_with_draft_invoice_is_allowed(world, docs):
+    agreement = docs.add(world, "B", doc_type="agreement", status="active", amount="100")
+    draft = docs.add(world, "B", status="draft", amount="100", tender_key="")
+    draft.agreement_id = agreement.doc_id
+    assert receive(world, "B", [(award(world, "B", n=1), "4")]).status_code == 201
+
+
+def test_receipt_today_is_taken_in_almaty(world, docs, monkeypatch):
+    """M-02: в 01:00 по Алматы 21.10 (в UTC ещё 20.10) приёмка «сегодня» — не
+    «в будущем»."""
+    import datetime as dt
+
+    from django.utils import timezone
+
+    from apps.tender.services.delivery import receipts
+    from apps.tender.services.tenders.ctx import Ctx
+
+    monkeypatch.setattr(timezone, "now",
+                        lambda: dt.datetime(2026, 10, 20, 20, 0, tzinfo=dt.timezone.utc))
+    line_award = award(world, "B", n=1)
+    with use_company(world.slug):
+        out = receipts.create(Ctx(SimpleNamespace(user_id=h.SN, is_superuser=False), world.slug),
+                              world.tender.pk, {"invitation_id": str(world.inv["B"].id),
+                                                "received_at": "2026-10-21", "kind": "goods",
+                                                "lines": [{"award_id": str(line_award.pk),
+                                                           "qty": "1"}]})
+    assert out["received_at"] == "2026-10-21"
 
 
 def test_receipt_above_awarded_is_422(world, docs):
@@ -98,7 +151,8 @@ def test_originals_go_to_the_invoice(world, docs):
     resp = h.call("patch", f"tenders/{world.tender.id}/receipts/{rid}", world.slug, h.SN,
                   {"originals_at": "2026-10-20", "originals_to": "Бухгалтерия, Иванова А."})
     assert resp.status_code == 200, resp.content
-    assert docs.acceptance[-1] == ([inv.doc_id], date(2026, 10, 20), "Бухгалтерия, Иванова А.")
+    # Принято 4 из 10 — товар не принят, а оригиналы уже в бухгалтерии.
+    assert docs.acceptance[-1] == ([inv.doc_id], None, "Бухгалтерия, Иванова А.")
 
 
 def test_scans_go_to_the_invoice_only_when_requested(world, docs, memory_storage):  # noqa: F811

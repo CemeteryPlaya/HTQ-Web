@@ -11,7 +11,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.test import RequestFactory
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.access.models import Role, RoleAssignment, ScopeKind
 from apps.access.tests.helpers import token
@@ -106,7 +106,7 @@ def approved_budget(slug: str | None, proj, limits: dict, *, superuser=False) ->
 
 def items(*pairs, days: int = 10) -> list[dict]:
     """Позиции ``(qty, price)`` — одна штука по цене = сумма."""
-    need = timezone.localdate() + timedelta(days=days)
+    need = platform_today() + timedelta(days=days)
     return [{"name": f"Позиция {n}", "uom_id": str(pcs().id), "qty": Decimal(str(qty)),
              "price": Decimal(str(price)), "need_date": need}
             for n, (qty, price) in enumerate(pairs, start=1)]
@@ -115,7 +115,7 @@ def items(*pairs, days: int = 10) -> list[dict]:
 def header(proj, art, *, role: str = "sn", days: int = 10) -> dict:
     return {"initiator_role": role, "project_id": str(proj.id), "article_id": str(art.id),
             "purchase_type": "goods",
-            "need_date": timezone.localdate() + timedelta(days=days),
+            "need_date": platform_today() + timedelta(days=days),
             "justification": "Нужно для монтажа каркаса"}
 
 

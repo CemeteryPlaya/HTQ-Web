@@ -283,3 +283,9 @@ class PortalVersionIn(BaseModel):
 
 class PortalDeclineIn(BaseModel):
     reason: str = ""
+
+
+class PortalOtpVerifyIn(BaseModel):
+    """Код из письма (T4.2): строкой — ведущие нули значимы."""
+
+    code: str = ""

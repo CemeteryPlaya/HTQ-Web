@@ -107,6 +107,20 @@ x-django-env: &django-env
   # должен успеть стать 503 E-SYS-01, а не 504 шлюза или обрывом воркера.
   ANTIVIRUS_TIMEOUT: ${ANTIVIRUS_TIMEOUT:-30}
 
+  # Почта стенда — в mailpit (сервис ниже), а не наружу: письма поставщикам
+  # тендерного модуля (этап 4), центра уведомлений и приглашений в
+  # конференцию видно в http://localhost:8025, там же — код OTP. ЖЁСТКО, без
+  # подстановки из .env: боевой SMTP со стенда разослал бы письма настоящим
+  # поставщикам. Без mailpit (`up --no-deps` одного сервиса) отправка падает
+  # и outbox повторяет её — звонки и формы это не ломает.
+  EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+  EMAIL_HOST: mailpit
+  EMAIL_PORT: "1025"
+  EMAIL_USE_TLS: "false"
+  EMAIL_HOST_USER: ""
+  EMAIL_HOST_PASSWORD: ""
+  TENDER_FROM_EMAIL: tender@htq.group
+
 services:
   # ─── PostgreSQL (локальная, одноразовая) ────────────────────────────────────
   # Публикуется на :55432, а НЕ на :5432 — на Windows-хостах :5432 занят
@@ -247,6 +261,25 @@ services:
   # документов получает 503 «проверка недоступна» — так задумано (fail-closed).
   # ⚠️ database.clamav.net отдаёт базы не во все страны; если freshclam в
   # логах получает 403, нужен зеркальный источник (DatabaseMirror).
+  # ─── Mailpit — SMTP-ловушка стенда (тендерный модуль, этап 4) ──────────────
+  # Принимает всю почту стенда и показывает её в веб-интерфейсе: SMTP :1025
+  # (внутри сети — mailpit:1025), интерфейс и API — http://localhost:8025
+  # (Playwright берёт код OTP из GET /api/v1/messages). Только в этом файле:
+  # прод и test-env шлют через настоящий SMTP. Письма — в памяти контейнера.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    environment:
+      MP_MAX_MESSAGES: "2000"
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
   clamav:
     image: clamav/clamav:1.4
     # Только по запросу (D-31): без профиля сервис не стартует и не держит
@@ -409,6 +442,46 @@ services:
     command: ["celery", "-A", "htqweb", "beat", "-l", "info", "--scheduler", "django_celery_beat.schedulers:DatabaseScheduler"]
     volumes:
       - ./backend:/app
+    depends_on:
+      backend-web:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # ─── Celery-воркер записей конференций (очередь conference_media) ───────────
+  # Сводит поучастниковые дорожки SFU в одно mp4 и распознаёт речь
+  # (faster-whisper). Отдельный образ backend/Dockerfile.media. Общий
+  # backend-worker запущен без -Q и этих задач не видит (H-17). Под профилем
+  # `media`: образ тяжёлый (ffmpeg, ctranslate2, веса Whisper ~1,5 ГБ), и
+  # обычной разработке он не нужен — встречи пишутся и без него, но в mp4 и
+  # протокол не собираются. Поднять: `--profile media up -d backend-media-worker`.
+  backend-media-worker:
+    profiles: ["media"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.media
+    restart: unless-stopped
+    # Доступы к 1С (D-S7-5): файл секретов, не в репозитории; нет файла — не ошибка (compose >= 2.24).
+    env_file:
+      - path: secrets/onec.env
+        required: false
+    environment:
+      <<: *django-env
+      RUN_MIGRATIONS: "0"
+      RUN_BOOTSTRAP: "0"
+      WHISPER_MODEL: ${WHISPER_MODEL:-medium}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
+    command: ["celery", "-A", "htqweb", "worker", "-l", "info", "-E", "-Q", "conference_media", "-c", "1"]
+    volumes:
+      - ./backend:/app
+      # Сырые дорожки — тот же том, куда их пишет sfu.
+      - conference_raw:/recordings
+      # Веса Whisper (HF_HOME=/models): без тома качались бы при каждой пересборке.
+      - whisper_models:/models
     depends_on:
       backend-web:
         condition: service_started
@@ -776,6 +849,9 @@ services:
       # копить сирот на диске.
       CONFERENCE_BACKEND_URL: ${CONFERENCE_BACKEND_URL:-http://backend-web:8000}
       CONFERENCE_INTERNAL_TOKEN: ${CONFERENCE_INTERNAL_TOKEN:-}
+    volumes:
+      # Сырые дорожки встреч; их же читает backend-media-worker (профиль media).
+      - conference_raw:/recordings
     ports:
       - "4443:4443"
       - "${WEBRTC_SERVER_PORT:-44444}:${WEBRTC_SERVER_PORT:-44444}/udp"
@@ -842,6 +918,10 @@ services:
 
 volumes:
   clamav_db:
+  # Сырые дорожки встреч: пишет sfu, сводит и чистит backend-media-worker.
+  conference_raw:
+  # Веса Whisper для backend-media-worker (профиль media).
+  whisper_models:
   postgres_data:
   minio_data:
   loki_data:

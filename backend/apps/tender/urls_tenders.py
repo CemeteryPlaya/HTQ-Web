@@ -60,4 +60,7 @@ urlpatterns = [
     path(f"{INV}/reset-device/", views.invitation_reset_device),
     path(f"{INV}/events", views.invitation_events),
     path(f"{INV}/events/", views.invitation_events),
+    # Журнал изменений тендера (ревью 22.11, M-20).
+    path(f"{T}/history", views.tender_history),
+    path(f"{T}/history/", views.tender_history),
 ]

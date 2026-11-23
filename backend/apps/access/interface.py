@@ -143,6 +143,15 @@ def holders_of(node: str, flag: str, company: str) -> list[int]:
     return holders.node_holder_ids(node, flag, company)
 
 
+def role_holders(company_slug: str, role_code: str) -> list[int]:
+    """Id держателей роли ``role_code`` в компании — лично и через должность
+    (``apps.access.services.holders.role_holder_ids``). Для команд раздачи
+    ролей: предупредить, что у роли нет хозяина (``bpp_assign_roles`` и
+    ``bpp-adm``, M-42 ревью связности 22.11)."""
+    require_service("access")
+    return holders.role_holder_ids(company_slug, role_code)
+
+
 def ensure_position_role(company_slug: str, position_id: int, role_code: str,
                          scope_kind: str) -> bool:
     """Выдать должности системную роль по коду — идемпотентно, не трогая

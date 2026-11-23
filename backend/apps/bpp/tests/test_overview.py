@@ -8,7 +8,7 @@ from decimal import Decimal as D
 
 import pytest
 from django.core.cache import cache
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.services import overview
 from apps.bpp.services.invoices import invoices as invoice_service
@@ -45,7 +45,7 @@ def _world(slug):
     inv = invoice_service.create_from_plan(sn, [str(i.id) for i in req.items.all()])
     inv, _ = invoice_service.update_draft(sn, inv.id, expected_version=None, data={
         "counterparty_id": str(invoice_flow._counterparty().pk), "ext_number": "1",
-        "ext_date": timezone.localdate()})
+        "ext_date": platform_today()})
     invoice_flow._attach(inv)
     invoice_service.submit(sn, inv.id, expected_version=None)
     request_service.create_draft(sn, {**s.header(other, s.metal()),

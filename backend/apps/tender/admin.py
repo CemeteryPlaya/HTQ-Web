@@ -6,6 +6,7 @@ from .models import (
     AuditLog,
     Invitation,
     NumberSequence,
+    OutboundEmail,
     PaymentStage,
     SupplierContact,
     SupplierProspect,
@@ -83,7 +84,7 @@ class InvitationInline(_ReadOnly, admin.TabularInline):
     model = Invitation
     extra = 0
     fields = ("name", "email", "counterparty_id", "prospect", "status", "sent_at",
-              "first_opened_at", "revoked_at", "max_devices")
+              "delivery_error", "first_opened_at", "revoked_at", "max_devices")
     readonly_fields = fields
 
 
@@ -110,3 +111,17 @@ class SupplierContactAdmin(_ReadOnly, ServiceGatedAdminMixin, admin.ModelAdmin):
 class SupplierProspectAdmin(_ReadOnly, ServiceGatedAdminMixin, admin.ModelAdmin):
     list_display = ("name", "email", "reg_number", "country_code", "counterparty_id")
     search_fields = ("name", "email", "reg_number")
+
+
+# ── письма поставщикам (T4.1) ──────────────────────────────────────────────
+# Только чтение: письма заводит и шлёт outbox. Тела и зашифрованная ссылка не
+# показываются вовсе (ревью безопасности этапа 4): поля перечислены явно.
+
+@admin.register(OutboundEmail)
+class OutboundEmailAdmin(_ReadOnly, ServiceGatedAdminMixin, admin.ModelAdmin):
+    list_display = ("created_at", "kind", "to", "status", "attempts", "sent_at")
+    list_filter = ("kind", "status")
+    search_fields = ("to", "subject")
+    fields = ("invitation", "kind", "to", "subject", "status", "attempts", "last_error",
+              "last_attempt_at", "sent_at", "created_at")
+    readonly_fields = fields

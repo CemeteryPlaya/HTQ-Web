@@ -36,6 +36,7 @@ import { errorStatus } from '@/lib/apiError';
 
 import { lessThan } from '../budgets/cents';
 import { BppDocumentShell, type BppDocumentAction } from '../core/BppDocumentShell';
+import { TenderOriginBanner } from '../core/TenderOriginBanner';
 import { useRegistryBackHref } from '../core/registryBack';
 import { StatusBadge } from '../core/StatusBadge';
 import { useCounterpartyConfirmation } from '../counterparties/useCounterpartyConfirmation';
@@ -263,6 +264,7 @@ export function AgreementFormPage() {
         status={{ kind: 'contract', code: card.status }}
         authorName={card.author_name}
         createdAt={card.created_at}
+        notice={card.source_tender ? <TenderOriginBanner kind="agreement" number={card.source_tender} /> : undefined}
         allowedActions={shellActions}
         actions={actions}
         readOnly={!editable}

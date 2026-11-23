@@ -33,6 +33,7 @@ import { errorStatus } from '@/lib/apiError';
 
 import { lessThan, subMoney } from '../budgets/cents';
 import { BppDocumentShell, type BppDocumentAction } from '../core/BppDocumentShell';
+import { TenderOriginBanner } from '../core/TenderOriginBanner';
 import { useRegistryBackHref } from '../core/registryBack';
 import { formatMoney } from '../format';
 import { projectApi, projectKeys } from '../projects/api';
@@ -294,6 +295,7 @@ export function RequestFormPage() {
         status={card ? { kind: 'request', code: card.status } : null}
         authorName={card?.author_name ?? null}
         createdAt={card?.created_at ?? null}
+        notice={card?.source === 'tender' && card.tender_number ? <TenderOriginBanner kind="request" number={card.tender_number} /> : undefined}
         allowedActions={shellActions}
         actions={actions}
         readOnly={!editable}

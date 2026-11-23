@@ -112,7 +112,7 @@ def _position_role_ids(
         else:
             # ScopeKind.SITE и любые другие значения вне
             # PositionRole.POSITION_ROLE_SCOPE_KINDS. Штатный API
-            # (assignment.set_position_roles) scope_kind не принимает вовсе,
+            # (assignment.set_position_roles) принимает только эти области,
             # а choices модели их не допускает — значит строка попала сюда в
             # обход обоих (прямой SQL, ручная правка через ORM мимо
             # full_clean, будущее расширение ScopeKind без синхронного

@@ -22,6 +22,7 @@ import pytest
 from django.db import connection
 from django.test import Client
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.access.tests.helpers import token
 from apps.bpp import tasks_bank
@@ -56,7 +57,7 @@ E_IMP_01 = ("Файл не распознан как выписка формат
 # ── даты: период выписки не может заканчиваться позже сегодня ──────────
 
 def _ago(days: int) -> date:
-    return timezone.localdate() - timedelta(days=days)
+    return platform_today() - timedelta(days=days)
 
 
 def _ru(day: date) -> str:
@@ -414,7 +415,7 @@ def test_period_rules(slug, xlsx_account):
     assert err.fields[0]["field"] == "period_to"
     err = _error(imports.start_import, account_id=xlsx_account.pk, upload=upload(),
                  period_from=_ago(1).isoformat(),
-                 period_to=(timezone.localdate() + timedelta(days=1)).isoformat(), actor_id=FD)
+                 period_to=(platform_today() + timedelta(days=1)).isoformat(), actor_id=FD)
     assert err.fields[0]["field"] == "period_to" and "сегодня" in err.message
     err = _error(imports.start_import, account_id=xlsx_account.pk, upload=upload(),
                  period_from="01.09.2026", period_to=_ago(1).isoformat(), actor_id=FD)

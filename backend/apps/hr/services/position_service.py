@@ -177,11 +177,17 @@ def _serialize_permissions(raw: dict | None) -> dict | None:
 
 
 def serialize(pos: Position) -> dict:
-    """PositionOut."""
+    """PositionOut.
+
+    ``department_name`` (M-33 ревью связности 22.11) — без него список
+    должностей показывал «Без отдела» у всех. Выборки списка и карточки
+    берут отдел ``select_related``; после создания/правки — один запрос.
+    """
     return {
         "id": pos.id,
         "title": pos.title,
         "department_id": pos.department_id,
+        "department_name": pos.department.name if pos.department_id else None,
         "grade": pos.grade,
         "description": pos.description,
         "requirements": pos.requirements,
@@ -390,12 +396,12 @@ def list_positions(*, page: int = 1, limit: int = 20) -> tuple[list[Position], i
     offset = (page - 1) * limit
     qs = Position.objects.order_by("weight")
     total = qs.count()
-    items = list(qs[offset:offset + limit])
+    items = list(qs.select_related("department")[offset:offset + limit])
     return items, total
 
 
 def get_position(id: int) -> Position:
-    pos = Position.objects.filter(id=id).first()
+    pos = Position.objects.select_related("department").filter(id=id).first()
     if pos is None:
         raise Http404("Position not found")
     return pos

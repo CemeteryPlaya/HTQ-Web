@@ -74,13 +74,8 @@ def select(actor: Actor, invoice_id, *, offer_id, comment: str,
     checks.check_budget(offer, project_id=inv.project_id, article_id=inv.article_id)
 
     lifecycle.mark_selected(offer.pk, actor_id=actor.user_id, comment=comment)
-    process = signoff.get_process_for(service.SUBJECT, str(inv.pk))
-    if process is not None and process["state"] == "pending":
-        try:
-            signoff.cancel_process(process_id=process["id"], actor_id=actor.user_id)
-        except signoff.SignoffError as exc:
-            raise DomainError("E-SGN-01", str(exc), status=409) from exc
-        inv.refresh_from_db()
+    # Статус — до отзыва процесса, иначе on_cancelled вернул бы счёт в черновик (H-03).
+    service.cancel_running_process(inv, actor.user_id, status=InvoiceStatus.REPLACED)
     inv.status, inv.status_comment = InvoiceStatus.REPLACED, comment
     service.touch(inv, actor.user_id, "status", "status_comment")
     # B-5: переход синхронизирует KPI; документ из тендера узнаёт о замене (T-18).

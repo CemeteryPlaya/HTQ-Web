@@ -26,7 +26,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import Invoice, InvoiceStatus, KpiRecord, KpiStatus, OfferStatus
 from apps.bpp.services.alternatives import kpi, lifecycle, read, report
@@ -79,7 +79,7 @@ def test_alternative_selected_paid_and_reported(company_context, memory_storage)
     source = invoice_service.create_from_plan(author, item_ids)
     source, _ = invoice_service.update_draft(author, source.id, expected_version=None, data={
         "counterparty_id": str(invoice_flow._counterparty().pk), "ext_number": "145",
-        "ext_date": timezone.localdate()})
+        "ext_date": platform_today()})
     invoice_flow._attach(source)  # файл счёта обязателен для отправки, ТЗ §21
     source = invoice_service.submit(author, source.id, expected_version=None)
     assert source.status == InvoiceStatus.UNDER_REVIEW
@@ -126,7 +126,7 @@ def test_alternative_selected_paid_and_reported(company_context, memory_storage)
     (line,) = list(new.lines.all())
     new, _ = invoice_service.update_draft(author, new.id, expected_version=None, data={
         "counterparty_id": str(offer_1.counterparty_id), "ext_number": "145",
-        "ext_date": timezone.localdate(), "amount": OFFER_1,
+        "ext_date": platform_today(), "amount": OFFER_1,
         "lines": [{"request_item_id": str(line.request_item_id), "qty": line.qty,
                    "amount": OFFER_1}]})
     invoice_flow._attach(new)
@@ -136,7 +136,7 @@ def test_alternative_selected_paid_and_reported(company_context, memory_storage)
     record.refresh_from_db()
     assert (record.status, record.result_amount_kzt, record.saving_amount) == (
         KpiStatus.PRELIMINARY, D("2450000.00"), D("350000.00"))
-    new = payments.mark_paid(invoice_flow._buh(slug), new.id, pay_date=timezone.localdate(),
+    new = payments.mark_paid(invoice_flow._buh(slug), new.id, pay_date=platform_today(),
                              amount=OFFER_1)
     assert new.status == InvoiceStatus.PAID
     record.refresh_from_db()

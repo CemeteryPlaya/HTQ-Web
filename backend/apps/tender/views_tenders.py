@@ -20,6 +20,7 @@ from .services.award import remainder as award_remainder
 from .services.award import selection
 from .services.award import submit as award_submit
 from .services.comparison import opening, table
+from .services.core import audit
 from .services.portal import access as portal_access
 from .services.tenders import invitations, tenders
 from .services.tenders.ctx import Ctx
@@ -50,7 +51,8 @@ def tender_list(request):
         Ctx.from_request(request), statuses=[s for s in params.getlist("status") if s],
         request_id=params.get("request_id") or None, query=(params.get("q") or "").strip(),
         page=_int(params, "page", 1, maximum=10**6),
-        page_size=_int(params, "page_size", 50, maximum=200))
+        page_size=_int(params, "page_size", 50, maximum=200),
+        queue=(params.get("queue") or "").strip() or None)
 
 
 @api_view(methods=("POST",), module="tender", level="write", body=schemas.TenderCreate,
@@ -265,3 +267,14 @@ def invitation_reset_device(request, tender_id, invitation_id):
 def invitation_events(request, tender_id, invitation_id):
     """Журнал портала приглашения (T3.2): привязки, отказы, предложения."""
     return invitations.events(Ctx.from_request(request), tender_id, invitation_id)
+
+
+# ── журнал изменений (ревью 22.11, M-20) ────────────────────────────────
+
+@api_view(methods=("GET",), module="tender", level="read")
+def tender_history(request, tender_id):
+    """Журнал изменений тендера — тем, кто видит тендер; иначе 404, как на
+    несуществующий: ручкой не прощупать чужие ключи (T-28)."""
+    if not audit.can_view_history(request, tenders.OBJECT_TYPE, str(tender_id)):
+        raise tenders.not_found()
+    return audit.history_with_names(tenders.OBJECT_TYPE, str(tender_id))

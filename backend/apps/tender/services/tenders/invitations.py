@@ -6,7 +6,8 @@ T-21, T-26).
 потенциальный поставщик с почтой. Приглашают в черновике и во время приёма
 до срока; приглашённый после публикации получает ссылку сразу. Отзыв,
 перевыпуск (старый хэш заменяется — старая ссылка перестаёт работать) и сброс
-устройства — у автора тендера.
+устройства — у автора тендера. Письмо со ссылкой заводится там, где
+выпущен сырой токен (публикация, приглашение на приёме, перевыпуск).
 
 В журнал пишутся ключ приглашения и адрес — никогда токен или его хэш.
 """
@@ -23,12 +24,14 @@ from apps.tender.models import (
     DeviceBinding,
     Invitation,
     InvitationStatus,
+    OutboundEmailKind,
     SupplierContact,
     SupplierProspect,
     Tender,
     TenderStatus,
 )
 from apps.tender.services.core import audit
+from apps.tender.services.mail import outbox, supplier_mail
 from apps.tender.services.portal import access as portal
 from htqweb.errors import DomainError
 
@@ -37,6 +40,9 @@ from .ctx import Ctx, bad
 
 #: До публикации приглашают в черновике, после — пока идёт приём.
 INVITABLE = tenders.INVITABLE
+#: Поставщик ещё не открывал ссылку — перевыпуск возвращает «Ссылка выпущена».
+_BEFORE_OPEN = (InvitationStatus.CREATED, InvitationStatus.LINK_ISSUED,
+                InvitationStatus.SENT, InvitationStatus.DELIVERY_ERROR)
 
 
 def _refuse(field_name: str, text: str) -> DomainError:
@@ -175,6 +181,8 @@ def revoke(ctx: Ctx, tender_id, invitation_id) -> dict:
     invitation.updated_by = ctx.user_id
     invitation.save(update_fields=["status", "revoked_at", "updated_by", "updated_at"])
     _revoke_devices(invitation, now=now, actor_id=ctx.user_id)
+    outbox.cancel_pending(invitation, kinds=tuple(OutboundEmailKind),
+                          reason="приглашение отозвано")
     audit.record(tender, "invitation_revoked", actor_id=ctx.user_id,
                  changes={"invitation": str(invitation.pk), "email": invitation.email})
     return _out(ctx, tender, invitation)
@@ -191,12 +199,17 @@ def reissue(ctx: Ctx, tender_id, invitation_id) -> dict:
     now = timezone.now()
     token, digest = tokens.issue()
     invitation.token_hash = digest
-    if invitation.status in (InvitationStatus.CREATED, InvitationStatus.DELIVERY_ERROR):
-        invitation.status = InvitationStatus.SENT
-        invitation.sent_at = now
+    # Новая ссылка уходит новым письмом: пока SMTP его не принял — «Ссылка
+    # выпущена» (открытое и поданное не откатываются).
+    if invitation.status in _BEFORE_OPEN:
+        invitation.status = InvitationStatus.LINK_ISSUED
+        invitation.sent_at = None
+        invitation.delivery_error = ""
     invitation.updated_by = ctx.user_id
-    invitation.save(update_fields=["token_hash", "status", "sent_at", "updated_by",
-                                   "updated_at"])
+    invitation.save(update_fields=["token_hash", "status", "sent_at", "delivery_error",
+                                   "updated_by", "updated_at"])
+    link = tokens.link(ctx.company, token)
+    supplier_mail.invitation_link(invitation, tender, link, actor_id=ctx.user_id)
     devices = _revoke_devices(invitation, now=now, actor_id=ctx.user_id)
     if devices:
         portal.log_event(invitation, "device_reset",
@@ -204,7 +217,7 @@ def reissue(ctx: Ctx, tender_id, invitation_id) -> dict:
                                "devices": devices})
     audit.record(tender, "invitation_reissued", actor_id=ctx.user_id,
                  changes={"invitation": str(invitation.pk), "devices_reset": devices})
-    return {"link": tokens.link(ctx.company, token)}
+    return {"link": link}
 
 
 @transaction.atomic

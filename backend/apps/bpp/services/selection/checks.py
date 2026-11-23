@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import Agreement, AlternativeOffer, Invoice, OfferStatus
 from apps.bpp.services import calc
@@ -69,7 +69,7 @@ def document_kzt(doc) -> Decimal | None:
         return money(doc.amount)
     try:
         return calc.to_kzt(doc.amount, doc.currency_code,
-                           doc.ext_date or timezone.localdate()).amount_kzt
+                           doc.ext_date or platform_today()).amount_kzt
     except DomainError:
         return None
 

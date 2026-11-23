@@ -1,6 +1,6 @@
 """Реестр периодических задач тенантных аппок и их заведение в ``public``.
 
-Зачем он нужен. Расписания ``hr``/``tasks``/``signoff``/``bpp`` заводят
+Зачем он нужен. Расписания ``hr``/``tasks``/``signoff``/``bpp``/``tender`` заводят
 data-миграции ЭТИХ аппок (``SHARED_EFFECT_MIGRATIONS`` в
 ``apps/companies/services/migration_service.py``), а пишут они в
 ``django_celery_beat`` — общую аппку в ``public``. На живом стеке ни одна из
@@ -174,6 +174,27 @@ PERIODIC_TASKS: tuple[PeriodicTaskSpec, ...] = (
             "Загрузки выписок, чей разбор не закончился за 15 минут, — в «Ошибка "
             "загрузки» с отменой строк: диспетчер без компании, веером по "
             "действующим компаниям."
+        ),
+    ),
+    # tender/0011 — приём предложений по часам, раз в 5 минут (T4.3).
+    PeriodicTaskSpec(
+        name="tender.intake_tick",
+        task="apps.tender.tasks.intake_tick_dispatch",
+        schedule=Interval(every=5, period="minutes"),
+        description=(
+            "Приём предложений по часам: закрытие по сроку (вскрытие), напоминания "
+            "поставщикам за сутки, подбор застрявших писем; диспетчер без компании, "
+            "веером по компаниям с модулем tender."
+        ),
+    ),
+    # tender/0011 — уборка кодов OTP, раз в час (T4.3).
+    PeriodicTaskSpec(
+        name="tender.cleanup",
+        task="apps.tender.tasks.cleanup_dispatch",
+        schedule=Interval(every=1, period="hours"),
+        description=(
+            "Уборка тендерного модуля: коды подтверждения устройства старше суток; "
+            "диспетчер без компании, веером по компаниям с модулем tender."
         ),
     ),
 )

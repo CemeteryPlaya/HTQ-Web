@@ -1,5 +1,5 @@
 from celery import shared_task
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.core.services import require_service
 
@@ -9,4 +9,4 @@ def load_nbrk_rates() -> int:
     require_service("refdata")
     from apps.refdata.services import nbrk
 
-    return nbrk.load(timezone.localdate())
+    return nbrk.load(platform_today())

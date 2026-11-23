@@ -15,7 +15,7 @@ from datetime import date
 
 from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.hr import interface as hr
 from apps.project.models import (Project, ProjectAssignment, ProjectPart, ProjectRole,
@@ -36,7 +36,7 @@ class RoleError(Exception):
 
 
 def _today() -> date:
-    return timezone.localdate()
+    return platform_today()
 
 
 def _lock(project_id) -> None:

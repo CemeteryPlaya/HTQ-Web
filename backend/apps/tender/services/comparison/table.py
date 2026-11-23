@@ -21,8 +21,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.utils import timezone
-
 from apps.files import interface as files
 from apps.refdata import interface as refdata
 from apps.tender.models import (
@@ -36,6 +34,7 @@ from apps.tender.models import (
 )
 from apps.tender.services.tenders import schemes, tenders
 from apps.tender.services.tenders.ctx import Ctx
+from htqweb.platform_time import platform_today
 
 from . import money
 from .opening import require_opened
@@ -162,7 +161,7 @@ def build(tender: Tender) -> dict:
                            "cheapest_invitation_id": best})
 
     plans = {kind: plan or ZERO for kind, plan in requested_extras(tender)}
-    today = timezone.localdate()
+    today = platform_today()
     warnings: list[dict] = []
     suppliers = []
     for o in offers:

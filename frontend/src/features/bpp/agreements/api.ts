@@ -51,6 +51,8 @@ export interface CounterpartyBrief {
 export interface AgreementCard {
   /** Перенесён из «Договоров» (B6.1) — пометка в реестре и карточке. */
   is_migrated?: boolean;
+  /** Договор из тендера (пакет B-2): номер тендера `ТН-…`; пусто — свой. */
+  source_tender?: string;
   id: string;
   number: string;
   status: string;

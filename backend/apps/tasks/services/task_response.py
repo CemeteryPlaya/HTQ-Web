@@ -251,11 +251,7 @@ def _visible_ids(ids: set[int], scope) -> set[int]:
     или администратор — все."""
     from . import task_service
 
-    condition = task_service.visibility_q(scope)
-    if not ids or condition is None:
-        return ids
-    return set(Task.objects.filter(id__in=ids, is_deleted=False).filter(condition)
-               .values_list("id", flat=True).distinct())
+    return task_service.visible_ids(ids, scope)
 
 
 def build_detail(task: Task, *, scope) -> schemas.TaskDetailResponse:

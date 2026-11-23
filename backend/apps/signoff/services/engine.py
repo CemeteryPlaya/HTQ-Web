@@ -57,7 +57,7 @@ from apps.signoff.models import (
     StageState,
     TaskState,
 )
-from apps.signoff.services import conditions, positions, registry, resolution
+from apps.signoff.services import awaiting_read, conditions, positions, registry, resolution
 from apps.signoff.services.positions import PositionRef
 # Соседи — только через interface (apps/core/tests/test_app_isolation.py).
 from apps.messenger import interface as messenger
@@ -855,10 +855,12 @@ def act(*, task_id: int, actor_id: int, decision: str,
     if decision != APPROVE:
         _close_by_decision(process, stage, decision=decision,
                            actor_id=actor_id, comment=comment)
+        awaiting_read.release(process)
         return process
 
     if _settle_stage(stage):
         _advance(process, actor_id=actor_id)
+    awaiting_read.release(process)
     return process
 
 
@@ -1153,6 +1155,7 @@ def cancel(*, process_id: int, actor_id: int | None = None) -> ApprovalProcess:
     ).update(state=StageState.SKIPPED)
 
     _finish(process, ProcessState.CANCELLED, actor_id=actor_id)
+    awaiting_read.release(process)
     return process
 
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from django.db import transaction
 from django.db.models import Q
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     InitiatorRole,
@@ -113,7 +113,7 @@ def _filtered(rows, filters: dict):
     if filters.get("need_to"):
         rows = rows.filter(need_date__lte=filters["need_to"])
     if filters.get("overdue"):
-        rows = rows.filter(need_date__lt=timezone.localdate())
+        rows = rows.filter(need_date__lt=platform_today())
     return rows
 
 
@@ -152,7 +152,7 @@ def plan_items(actor: Actor, *, role: str | None = None, filters: dict | None = 
     names = ({row["id"]: row["full_name"]
               for row in users.get_users_brief(list({i.executor_id for i in chunk}))}
              if read_only and chunk else {})
-    today = timezone.localdate()
+    today = platform_today()
     left = _left(chunk)
     on_review = positions.on_review_item_ids([i.pk for i in chunk])
     items = []

@@ -13,7 +13,7 @@ from datetime import timedelta
 
 import pytest
 from django.test import Client
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import InvoiceStatus, PaymentMatchState, ReconStatus
 from apps.bpp.services.invoices.read import bank_days_before
@@ -83,7 +83,7 @@ def test_unknown_recon_status_is_422(company_context):
 
 def test_bank_date_filter_takes_only_active_matches_in_period(company_context):
     slug = company_context["slug"]
-    today = timezone.localdate()
+    today = platform_today()
     month_ago = today - timedelta(days=30)
     bank = _Statement()
     recent = _inv(InvoiceStatus.PAID, 100, recon=ReconStatus.FULL, paid_bank=100)
@@ -110,7 +110,7 @@ def test_bank_date_filter_rejects_bad_date(company_context):
 
 def test_bank_wait_days_counts_working_days_from_last_mark(company_context):
     slug = company_context["slug"]
-    today = timezone.localdate()
+    today = platform_today()
     stale = _inv(InvoiceStatus.PAID, 100)
     _mark(stale, bank_days_before(today, 4))
     edge = _inv(InvoiceStatus.PAID, 200)

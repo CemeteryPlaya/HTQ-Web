@@ -17,7 +17,7 @@ from decimal import Decimal
 
 import pytest
 from django.db import connection
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import AuditLog, Invoice, InvoiceStatus
 from apps.bpp.models.bank import (
@@ -66,7 +66,7 @@ def _payable(slug, amount, *, cp=None, ext="145", proj=None, sn=None, pay=True):
 
 
 def _day(n: int = 0) -> str:
-    return (timezone.localdate() - timedelta(days=n)).strftime("%d.%m.%Y")
+    return (platform_today() - timedelta(days=n)).strftime("%d.%m.%Y")
 
 
 def _upload(capture, account, docs) -> BankImport:
@@ -336,7 +336,7 @@ def test_failed_auto_match_is_loud_in_strict_mode(slug, django_capture_on_commit
 def _race_invoice(cp, n: int, amount: str) -> Invoice:
     return Invoice.objects.create(
         number=f"СЧ-2026-000{n}", project_id=uuid.uuid4(), article_id=uuid.uuid4(),
-        counterparty=cp, ext_number=str(n), ext_date=timezone.localdate(),
+        counterparty=cp, ext_number=str(n), ext_date=platform_today(),
         amount=D(amount), status=InvoiceStatus.TO_PAY, author_id=s.SN)
 
 

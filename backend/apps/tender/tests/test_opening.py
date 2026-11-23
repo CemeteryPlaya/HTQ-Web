@@ -12,11 +12,11 @@ from datetime import timedelta
 
 import pytest
 from django.db import connection
-from django.utils import timezone
 
 from apps.tender.models import AuditLog, Invitation, Tender
 from apps.tender.tests import helpers as h
 from apps.tender.tests import stage5
+from htqweb.platform_time import platform_today
 from htqweb.tenancy.db import use_company
 
 pytestmark = pytest.mark.django_db
@@ -45,7 +45,7 @@ def test_open_after_deadline(world):
     assert body["status"] == "opened" and body["opened_at"]
     with use_company(world.slug):
         tender = Tender.objects.get(pk=world.tender.pk)
-        assert tender.rate_date == timezone.localdate()
+        assert tender.rate_date == platform_today()
         statuses = {k: Invitation.objects.get(pk=v.pk).status for k, v in world.inv.items()}
         assert AuditLog.objects.filter(object_id=str(tender.pk), action="opened").exists()
     assert statuses == {"A": "submitted", "B": "submitted", "C": "submitted",

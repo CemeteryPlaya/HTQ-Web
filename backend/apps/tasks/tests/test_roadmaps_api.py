@@ -52,6 +52,13 @@ def roadmap(db, project, block) -> Roadmap:
     )
 
 
+def _caller_leads(project: Project) -> None:
+    """Вызывающий по умолчанию (user 7) — руководитель доски проекта: с этапа
+    2 ставить задачи в доску проекта может только её владелец, член её отдела
+    или администратор задач (S2-21)."""
+    Project.objects.filter(pk=project.pk).update(owner_id=7)
+
+
 # ── права и маршруты ────────────────────────────────────────────────────
 
 @pytest.mark.django_db
@@ -197,6 +204,7 @@ def test_empty_roadmap_can_be_deleted(roadmap):
 @pytest.mark.django_db
 def test_task_inherits_project_site_and_block_from_its_roadmap(
         roadmap, project, site, block):
+    _caller_leads(project)
     resp = post_json(Client(), f"{BASE}/tasks/",
                      {"summary": "Развезти 250 валов на блок I",
                       "roadmap_id": roadmap.id}, **auth())
@@ -214,6 +222,7 @@ def test_task_inherits_project_site_and_block_from_its_roadmap(
 def test_roadmap_overrides_a_conflicting_block_on_create(roadmap, site, block):
     """Выбрал пакет — блок следует из него, а не спорит с ним."""
     other = SiteBlock.objects.create(site=site, name="Блок 2", order=2)
+    _caller_leads(roadmap.project)
     resp = post_json(Client(), f"{BASE}/tasks/",
                      {"summary": "A", "roadmap_id": roadmap.id,
                       "site_block_id": other.id}, **auth())
@@ -224,6 +233,7 @@ def test_roadmap_overrides_a_conflicting_block_on_create(roadmap, site, block):
 def test_roadmap_overrides_a_conflicting_project_on_create(roadmap, project):
     """Выбрал пакет — проект следует из него. Это переезд, а не конфликт."""
     other = Project.objects.create(name="Другой")
+    _caller_leads(project)
     resp = post_json(Client(), f"{BASE}/tasks/",
                      {"summary": "A", "roadmap_id": roadmap.id,
                       "project_id": other.id}, **auth())

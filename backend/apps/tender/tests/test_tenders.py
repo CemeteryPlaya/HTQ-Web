@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import pytest
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.tender.models import AuditLog, Tender, TenderRequest
 from apps.tender.services.tenders import schemes
@@ -111,7 +112,7 @@ def test_buyer_declares_a_tender_on_an_approved_request(world):
     assert resp.status_code == 201, resp.content
     card = resp.json()
     assert set(card) >= CARD_KEYS
-    assert card["number"] == f"ТН-{timezone.localdate().year}-000001"
+    assert card["number"] == f"ТН-{platform_today().year}-000001"
     assert card["status"] == "draft" and card["round"] == 1 and card["version"] == 1
     assert card["request_id"] == str(world.req.id)
     assert card["request_number"] == world.req.number
@@ -215,7 +216,9 @@ def test_publish_moves_the_request_in_tender(world):
     published = h.call("get", f"tenders/{card['id']}", world.slug, h.SN).json()
     assert published["status"] == "intake"
     assert set(published["allowed_actions"]) == {"extend", "cancel", "invite", "reviewer"}
-    assert published["counters"] == {"sent": 1, "opened": 0, "submitted": 0}
+    # Письмо ещё не ушло (хук коммита в тесте не срабатывает) — «sent» не
+    # считается: «Отправлено» ставит только SMTP (H-24, T4.1).
+    assert published["counters"] == {"sent": 0, "opened": 0, "submitted": 0}
     assert _req_status(world) == "in_tender"
     again = h.call("post", f"tenders/{card['id']}/publish", world.slug, h.SN,
                    {"version": published["version"]})

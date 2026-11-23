@@ -10,6 +10,8 @@ pydantic не является.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -102,10 +104,44 @@ class PositionRoleRead(BaseModel):
     role_id: int
     code: str
     title: str
+    #: Область роли должности: ``company`` | ``department`` (H-12).
+    scope_kind: str
+
+
+class PositionRoleItem(BaseModel):
+    role_id: int
+    #: Не передана — у уже выданной роли область не меняется, новая получает
+    #: ``company``. ``site`` для роли должности недопустим
+    #: (``models.POSITION_ROLE_SCOPE_KINDS``).
+    scope_kind: Literal["company", "department"] | None = None
 
 
 class PositionRolesIn(BaseModel):
-    role_ids: list[int]
+    """Набор ролей должности — РОВНО одно из двух полей.
+
+    ``roles`` (с областью на каждую роль) — форма диалога «Роли должности»
+    с 22.11 (H-12). ``role_ids`` — прежняя форма: оставлена для старых
+    клиентов; с ней область уже выданных ролей не меняется, а новые роли
+    получают ``company``.
+    """
+
+    role_ids: list[int] | None = None
+    roles: list[PositionRoleItem] | None = None
+
+    @model_validator(mode="after")
+    def exactly_one_form(self) -> "PositionRolesIn":
+        if (self.role_ids is None) == (self.roles is None):
+            raise ValueError("нужно ровно одно из полей: roles или role_ids")
+        return self
+
+    def role_id_list(self) -> list[int]:
+        if self.roles is not None:
+            return [item.role_id for item in self.roles]
+        return list(self.role_ids or [])
+
+    def scope_map(self) -> dict[int, str]:
+        return {item.role_id: item.scope_kind for item in (self.roles or [])
+                if item.scope_kind is not None}
 
 
 # ── Личные назначения (§4.4) ──────────────────────────────────────────────

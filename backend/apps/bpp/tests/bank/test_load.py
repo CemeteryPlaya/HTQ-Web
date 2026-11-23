@@ -25,7 +25,7 @@ from decimal import Decimal
 
 import pytest
 from django.db.models import Count
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp import tasks_bank
 from apps.bpp.models import Invoice
@@ -47,7 +47,7 @@ AMOUNT = Decimal("1000.00")
 
 #: «Сегодня» — один раз на модуль: даты строк и период файла не разойдутся,
 #: даже если прогон пересечёт полночь.
-TODAY = timezone.localdate()
+TODAY = platform_today()
 
 
 def _day(n: int) -> str:

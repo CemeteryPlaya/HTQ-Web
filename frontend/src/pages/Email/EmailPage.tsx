@@ -19,6 +19,7 @@ import {
   useSyncAccount,
 } from '@/pages/Email/hooks/useEmailAccounts';
 import { useUnreadCounts } from '@/pages/Email/hooks/useUnreadCounts';
+import { useSelectedMessage } from '@/pages/Email/hooks/useSelectedMessage';
 import { useFolderQuery } from '@/pages/Email/hooks/useFolderQuery';
 import {
   useMarkRead,
@@ -65,15 +66,22 @@ export default function EmailPage() {
   }, [searchParams]);
 
   const initialFolder = (searchParams.get('folder') as Folder | null) || readStoredFolder();
-  const initialMessageId = searchParams.get('id');
+  const urlMessageId = searchParams.get('id');
 
   const [activeAccountId, setActiveAccountId] =
     React.useState<ActiveAccountId>(initialAccountId);
   const [folder, setFolder] = React.useState<Folder>(initialFolder);
-  const [selectedId, setSelectedId] = React.useState<string | null>(initialMessageId);
   const [composeOpen, setComposeOpen] = React.useState(false);
   const [connectOpen, setConnectOpen] = React.useState(false);
   const [imapOpen, setImapOpen] = React.useState(false);
+
+  // Выбранное письмо: `?id=` из адреса переживает монтирование и подхватывается
+  // при переходе на уже открытую страницу; смена ящика или папки сбрасывает
+  // выбор, чтобы не показывать письмо из прошлого контекста.
+  const [selectedId, setSelectedId] = useSelectedMessage(
+    urlMessageId,
+    `${activeAccountId}|${folder}`,
+  );
 
   // Persist active selections.
   React.useEffect(() => {
@@ -87,12 +95,6 @@ export default function EmailPage() {
     setSearchParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeAccountId, folder, selectedId]);
-
-  // Reset selection when switching account/folder so we don't show a
-  // message from the previous context.
-  React.useEffect(() => {
-    setSelectedId(null);
-  }, [activeAccountId, folder]);
 
   const messagesQuery = useFolderQuery(activeAccountId, folder);
   const messages = messagesQuery.data ?? [];

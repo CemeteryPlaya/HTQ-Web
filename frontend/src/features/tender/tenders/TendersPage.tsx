@@ -2,12 +2,19 @@
  * Реестр тендеров (`/tender/tenders`, T2.3; план §4.3): свои тендеры, с
  * узлом `tender.tenders.all` — все (выборку режет сервер). Тендер
  * объявляется с карточки утверждённой заявки, отдельной кнопки здесь нет.
+ *
+ * Фильтры приходят и адресом — ссылками «Обзора»: `?status=intake` или
+ * очередь следующего шага `?queue=to_open|award|delivery` (её считает
+ * сервер — «К вскрытию» зависит от срока и ответов участников). Очередь
+ * видна плашкой со «Сбросить»; число обзора совпадает с `total` реестра.
  */
 import { useDeferredValue, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
-import { Search } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Search, X } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
 
 import { Input } from '@/components/ui/input';
 import {
@@ -22,16 +29,29 @@ import { formatDateTime } from '@/features/bpp/format';
 import { TenderStatusBadge } from '../core/TenderStatusBadge';
 import { TENDER_STATUSES } from '../core/statuses';
 import { tenderRequestHref } from '../requests/api';
-import { tenderHref, tenderKeys, tendersApi } from './api';
+import {
+  TENDER_QUEUES, tenderHref, tenderKeys, tendersApi, type TenderQueue,
+} from './api';
 
 const ALL = '__all__';
 
+const queueOf = (value: string | null): TenderQueue | '' =>
+  (value && value in TENDER_QUEUES ? value as TenderQueue : '');
+
 export function TendersPage() {
   const { t } = useTranslation();
-  const [status, setStatus] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [status, setStatus] = useState(() => searchParams.get('status') ?? '');
+  const [queue, setQueue] = useState<TenderQueue | ''>(() => queueOf(searchParams.get('queue')));
   const [search, setSearch] = useState('');
   const q = useDeferredValue(search.trim());
-  const params = { status, q };
+  const params = { status, q, queue };
+  const clearQueue = () => {
+    setQueue('');
+    const next = new URLSearchParams(searchParams);
+    next.delete('queue');
+    setSearchParams(next, { replace: true });
+  };
 
   const { data, isLoading, isError } = useQuery({
     queryKey: tenderKeys.list(params),
@@ -65,6 +85,17 @@ export function TendersPage() {
           </SelectContent>
         </Select>
       </div>
+      {queue && (
+        <div className="flex items-center gap-2 text-sm">
+          <span className="rounded-md border bg-muted px-2 py-0.5">
+            {t('tender.tenders.queue', 'Очередь')}: {t(TENDER_QUEUES[queue][0], TENDER_QUEUES[queue][1])}
+          </span>
+          <Button type="button" size="sm" variant="ghost" onClick={clearQueue}>
+            <X className="mr-1 h-3.5 w-3.5" />
+            {t('tender.tenders.clearQueue', 'Сбросить')}
+          </Button>
+        </div>
+      )}
 
       {isLoading ? (
         <Skeleton className="h-40 w-full" />

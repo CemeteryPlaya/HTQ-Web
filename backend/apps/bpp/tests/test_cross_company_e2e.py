@@ -21,7 +21,7 @@ import pytest
 from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.test import Client
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.access.tests.helpers import token
 from apps.bpp.models import InvoiceStatus
@@ -97,7 +97,7 @@ def _child_invoice(group, fd_position: int):
         inv = service.create_from_plan(sn, [str(item.id) for item in req.items.all()])
         inv, _ = service.update_draft(sn, inv.id, expected_version=None, data={
             "counterparty_id": str(_counterparty().pk), "ext_number": "145",
-            "ext_date": timezone.localdate()})
+            "ext_date": platform_today()})
         _attach(inv)
         inv = service.submit(sn, inv.id, expected_version=None)
         task = ApprovalTask.objects.select_related("stage").get(

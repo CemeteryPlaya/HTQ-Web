@@ -19,6 +19,7 @@ from decimal import Decimal
 
 from django.db.models import OuterRef, Q, Subquery, Sum
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     Invoice,
@@ -129,7 +130,7 @@ def card(actor: Actor, inv: Invoice, *, vat_warning: str | None = None) -> dict:
     paid = payments.paid_total(inv)
     days_waiting = None
     if inv.status == InvoiceStatus.AWAITING_DOCS and inv.docs_requested_at:
-        days_waiting = (timezone.localdate()
+        days_waiting = (platform_today()
                         - timezone.localtime(inv.docs_requested_at).date()).days
     return {
         "id": str(inv.pk), "number": inv.number, "status": inv.status,
@@ -218,7 +219,7 @@ def _bank_waiting(rows, days: int):
     > 3 раб. дней»)."""
     last = (PaymentMark.objects.filter(invoice=OuterRef("pk"), cancelled_at__isnull=True)
             .order_by("-pay_date").values("pay_date")[:1])
-    cutoff = bank_days_before(timezone.localdate(), days)
+    cutoff = bank_days_before(platform_today(), days)
     return rows.annotate(last_pay_date=Subquery(last)).filter(last_pay_date__lt=cutoff)
 
 
@@ -290,7 +291,7 @@ def _rows(chunk: list[Invoice]) -> list[dict]:
     names = _names([i.author_id for i in chunk])
     holders = signoff.current_holders(SUBJECT, [str(i.pk) for i in chunk]) if chunk else {}
     split = split_flags(chunk)
-    today = timezone.localdate()
+    today = platform_today()
     out = []
     for inv in chunk:
         due = inv.planned_pay_date or inv.due_date

@@ -55,9 +55,10 @@ def received_by_award(tender: Tender) -> dict:
     return out
 
 
-def supplier_documents(tender: Tender) -> dict[str, list]:
-    """Документы БЗО поставщиков тендера: свои (ключ передачи), счета по своим
-    договорам и документы, заменившие свои альтернативой."""
+def documents_by_key(tender: Tender) -> dict[str, list]:
+    """Документы БЗО по ключу передачи ``<приглашение>:<часть>`` (один документ
+    передачи на поставщика × часть заявки): сам документ, заменившие его
+    альтернативой и счета по договорам этой цепочки."""
     parts = [str(p.bpp_request_id) for p in tender.request.parts.exclude(bpp_request_id=None)]
     rows = bpp.documents_status(parts) if parts else []
     by_id = {row.doc_id: row for row in rows}
@@ -65,7 +66,6 @@ def supplier_documents(tender: Tender) -> dict[str, list]:
     for row in rows:
         if not row.tender_key:
             continue
-        invitation = row.tender_key.split(":", 1)[0]
         chain = [row]
         seen = {row.doc_id}
         while chain[-1].replaced_by and chain[-1].replaced_by.doc_id in by_id \
@@ -73,17 +73,40 @@ def supplier_documents(tender: Tender) -> dict[str, list]:
             nxt = by_id[chain[-1].replaced_by.doc_id]
             seen.add(nxt.doc_id)
             chain.append(nxt)
-        out[invitation] += chain
+        out[row.tender_key] += chain
         agreements = {r.doc_id for r in chain if r.doc_type == "agreement"}
-        out[invitation] += [r for r in rows if r.agreement_id in agreements
-                            and r.doc_id not in seen]
+        out[row.tender_key] += [r for r in rows if r.agreement_id in agreements
+                                and r.doc_id not in seen]
     return out
+
+
+def supplier_documents(tender: Tender) -> dict[str, list]:
+    """Документы БЗО поставщиков тендера: свои (ключ передачи), счета по своим
+    договорам и документы, заменившие свои альтернативой."""
+    out: dict[str, list] = defaultdict(list)
+    for key, docs in documents_by_key(tender).items():
+        out[key.split(":", 1)[0]] += docs
+    return out
+
+
+def is_approved(docs) -> bool:
+    """Согласован ли документ передачи: живой счёт «К оплате» и далее или
+    договор «Действует»/«Исполнен» (счёт-черновик по действующему договору —
+    не помеха)."""
+    return any((d.doc_type == "invoice" and d.status in LIVE_INVOICE)
+               or (d.doc_type == "agreement" and d.status in LIVE_AGREEMENT)
+               for d in docs if d.status not in DEAD)
+
+
+def needs_receipt(award) -> bool:
+    """Строка выбора, которую принимают: товар по количеству и СМР; доставка —
+    вместе с товаром."""
+    return bool(award.line_id or (award.extra_id and award.extra.kind == "works"))
 
 
 def _stage(*, docs, paid, total, share, received_all, received_any) -> str:
     live = [d for d in docs if d.status not in DEAD]
-    approved = any((d.doc_type == "invoice" and d.status in LIVE_INVOICE)
-                   or (d.doc_type == "agreement" and d.status in LIVE_AGREEMENT) for d in live)
+    approved = is_approved(live)
     invoices = [d for d in live if d.doc_type == "invoice"]
     if received_all and invoices and all(d.status == "closed" for d in invoices) \
             and paid >= total:
@@ -107,7 +130,7 @@ def delivery_of(tender: Tender) -> list[dict]:
     out = []
     for invitation_id, rows in by_inv.items():
         offer = rows[0].offer
-        to_receive = [a for a in rows if a.line_id or (a.extra_id and a.extra.kind == "works")]
+        to_receive = [a for a in rows if needs_receipt(a)]
         received_all = bool(to_receive) and all(received[a.pk] >= a.qty for a in to_receive)
         received_any = any(received[a.pk] > 0 for a in to_receive)
         mine = docs.get(str(invitation_id), [])
@@ -154,5 +177,5 @@ def any_moving(tender: Tender) -> bool:
                for r in delivery_of(tender))
 
 
-__all__ = ["Award", "all_closed", "any_moving", "delivery", "delivery_of", "received_by_award",
-           "supplier_documents"]
+__all__ = ["Award", "all_closed", "any_moving", "delivery", "delivery_of", "documents_by_key",
+           "is_approved", "needs_receipt", "received_by_award", "supplier_documents"]

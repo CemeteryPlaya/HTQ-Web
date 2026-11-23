@@ -41,6 +41,10 @@ vi.mock('@/hooks/useActiveProfile', () => ({
   useActiveProfile: () => useActiveProfile(),
 }));
 
+// Экран «Нет доступа» рисует шапку приложения, а ей нужны react-query и
+// сессия — здесь проверяется сам гейт, не шапка.
+vi.mock('@/components/Header', () => ({ Header: () => null }));
+
 vi.mock('@/hooks/usePermissions', () => ({
   usePermissions: () => permissionsSpy(),
   default: () => permissionsSpy(),
@@ -123,17 +127,39 @@ describe('RequireAuth — гейт по модулю и уровню', () => {
     expect(screen.getByText('содержимое страницы')).toBeInTheDocument();
   });
 
-  it('отправляет на профиль, когда уровень ниже требуемого', () => {
+  it('уровень ниже требуемого — экран «Нет доступа» на месте страницы, а не молчаливый уход на профиль', () => {
     renderGate({ module: 'hr', level: 'admin' });
 
-    expect(screen.getByText('профиль')).toBeInTheDocument();
+    expect(screen.getByTestId('no-access')).toBeInTheDocument();
+    expect(screen.getByText('noAccess.title')).toBeInTheDocument();
+    expect(screen.queryByText('профиль')).not.toBeInTheDocument();
     expect(screen.queryByText('содержимое страницы')).not.toBeInTheDocument();
+    // «Назад» и «На главную» — выход с экрана есть всегда.
+    expect(screen.getByRole('button', { name: 'noAccess.back' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'noAccess.home' })).toHaveAttribute('href', '/myprofile');
   });
 
-  it('отправляет на профиль, когда модуля нет в правах вовсе', () => {
+  it('модуля нет в правах вовсе — тот же экран «Нет доступа»', () => {
     renderGate({ module: 'contracts', level: 'read' });
 
-    expect(screen.getByText('профиль')).toBeInTheDocument();
+    expect(screen.getByTestId('no-access')).toBeInTheDocument();
+    expect(screen.queryByText('профиль')).not.toBeInTheDocument();
+  });
+
+  it('страница, закрытая ролью, — экран «Нет доступа», а не редирект', () => {
+    permissionsSpy.mockReturnValue({ ...permissionsOf({ hr: 'admin' }), pageHidden: () => true });
+    render(
+      <MemoryRouter initialEntries={['/gated']}>
+        <Routes>
+          <Route path="/gated" element={<RequireAuth page="/gated"><div>содержимое страницы</div></RequireAuth>} />
+          <Route path="/myprofile" element={<div>профиль</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('no-access')).toBeInTheDocument();
+    expect(screen.getByText('noAccess.hidden')).toBeInTheDocument();
+    expect(screen.queryByText('содержимое страницы')).not.toBeInTheDocument();
   });
 
   it('«или узел»: без уровня модуля пускает держателя признака на узле', () => {
@@ -149,7 +175,7 @@ describe('RequireAuth — гейт по модулю и уровню', () => {
     cleanup();
     permissionsSpy.mockReturnValue(permissionsOf({ tasks: 'write' }));
     renderGate(boards);
-    expect(screen.getByText('профиль')).toBeInTheDocument();
+    expect(screen.getByTestId('no-access')).toBeInTheDocument();
   });
 
   it('пускает на маршрут без гейта модуля', () => {

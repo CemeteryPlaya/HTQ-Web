@@ -52,8 +52,11 @@ export const TENDER_STATUSES: Record<string, StatusDef> = {
 const inv = dictionary('invitation');
 export const INVITATION_STATUSES: Record<string, StatusDef> = {
   created: inv('created', 'Ссылка не выпущена', 'draft'),
-  sent: inv('sent', 'Отправлено', 'progress'),
-  delivery_error: inv('delivery_error', 'Ошибка доставки', 'danger'),
+  // «Ссылка выпущена» — письмо ещё не ушло; «Письмо отправлено» — SMTP его
+  // принял (этап 4, H-24); «Ошибка отправки» — outbox повторяет попытки.
+  link_issued: inv('link_issued', 'Ссылка выпущена', 'draft'),
+  sent: inv('sent', 'Письмо отправлено', 'progress'),
+  delivery_error: inv('delivery_error', 'Ошибка отправки', 'danger'),
   opened: inv('opened', 'Открыто', 'progress'),
   submitted: inv('submitted', 'Подано', 'success'),
   declined: inv('declined', 'Отказался', 'muted'),

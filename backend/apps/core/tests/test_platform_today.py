@@ -10,10 +10,13 @@
 Зона второго разработчика (``contracts``, ``signoff``) не сканируется —
 правило к ней не применялось и навязывать его не нам. Миграции — история.
 
-Не путать с ``PLATFORM_TIME_ZONE`` (``apps/conference/services/platform_time.py``)
-— пояс людей для границ суток конференций; ``platform_time.today()`` сторож
-не трогает намеренно. С 00:00 до 05:00 по Алматы эти два «сегодня» расходятся
-на день (roadmap §9.2).
+Не путать с ``PLATFORM_TIME_ZONE`` — пояс людей: ``htqweb.platform_time.
+platform_today()`` (даты, которые человек пишет руками и сверяет со своим
+календарём: приказ временного исполнителя и замещение в ``hr.interface``,
+приёмка и срок предложения в ``tender``; ревью связности M-02) и
+``apps/conference/services/platform_time.py`` (границы суток конференций).
+Их сторож не трогает намеренно. С 00:00 до 05:00 по Алматы эти два «сегодня»
+расходятся на день (roadmap §9.2).
 """
 import ast
 import pathlib
@@ -67,7 +70,8 @@ def test_today_is_taken_in_settings_time_zone():
     ]
     assert offenders == [], (
         "«сегодня» берётся не в поясе TIME_ZONE — замените на "
-        "django.utils.timezone.localdate(): %s" % offenders
+        "django.utils.timezone.localdate() (или htqweb.platform_time.platform_today() "
+        "для дат людей по Алматы): %s" % offenders
     )
 
 

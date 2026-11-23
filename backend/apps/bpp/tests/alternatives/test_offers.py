@@ -17,6 +17,7 @@ import pytest
 from django.db import connection
 from django.test import Client
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.access.models import RoleAssignment
 from apps.bpp.models import AlternativeOffer, AuditLog, Invoice, OfferStatus
@@ -191,7 +192,7 @@ def test_submit_rechecks_delivery_date(company_context):
     buyer = common.sn(slug, common.SN2)
     offer = common.fill(buyer, common.draft(buyer, inv), common.cp(2), price=900)
     AlternativeOffer.objects.filter(pk=offer.pk).update(
-        delivery_date=timezone.localdate() - timedelta(days=1))
+        delivery_date=platform_today() - timedelta(days=1))
     assert _fields(_fail(lambda: offers.submit(buyer, offer.id, expected_version=None))) == [
         "delivery_date"]
 
@@ -320,7 +321,7 @@ def test_pm_limit_is_three_per_document(company_context, monkeypatch):
 
 def test_partial_offer_saving_on_chosen_lines_only(company_context):
     slug = company_context["slug"]
-    ExchangeRate.objects.update_or_create(currency_code="USD", on_date=timezone.localdate(),
+    ExchangeRate.objects.update_or_create(currency_code="USD", on_date=platform_today(),
                                           defaults={"rate": D("500"), "source": "nbrk"})
     author, _, inv = invoice_flow._invoice(slug, 100, 200, 300)
     inv, _ = invoice_service.update_draft(author, inv.id, expected_version=None,
@@ -419,7 +420,7 @@ def test_out_of_range_values_are_422_not_500(company_context):
     assert _fields(patch(lines=[{"source_line_id": "00000000-0000-0000-0000-000000000001",
                                  "price": 5}])) == ["lines"]
     assert _fields(patch(vat_rate=101)) == ["vat_rate"]
-    assert _fields(patch(delivery_date=timezone.localdate() - timedelta(days=1))) == [
+    assert _fields(patch(delivery_date=platform_today() - timedelta(days=1))) == [
         "delivery_date"]
     assert _fields(patch(justification="коротко")) == ["justification"]
     assert _fields(patch(payment_terms="кредит")) == ["payment_terms"]
@@ -549,7 +550,7 @@ def test_http_flow_and_idempotent_create(company_context):
     patched = client.patch(f"{BASE}/alternatives/offers/{card['id']}", data={
         "version": card["version"], "counterparty_id": str(cp.pk),
         "lines": [{"source_line_id": line["source_line_id"], "price": "900.00"}],
-        "delivery_date": str(timezone.localdate() + timedelta(days=5)),
+        "delivery_date": str(platform_today() + timedelta(days=5)),
         "payment_terms": "postpay", "justification": "Дешевле и быстрее"},
         **s.auth(slug, common.SN2))
     assert patched.status_code == 200, patched.content

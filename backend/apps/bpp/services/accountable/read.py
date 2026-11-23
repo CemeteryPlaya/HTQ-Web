@@ -19,6 +19,7 @@ from apps.project import interface as projects
 from apps.refdata import interface as refdata
 from apps.signoff import interface as signoff
 from apps.users import interface as users
+from htqweb.platform_time import platform_date
 
 from . import accountable as service
 
@@ -54,9 +55,9 @@ def _visible(actor: Actor, filters: dict):
     if filters.get("article_ids"):
         rows = rows.filter(article_id__in=filters["article_ids"])
     if filters.get("date_from"):
-        rows = rows.filter(created_at__date__gte=filters["date_from"])
+        rows = rows.alias(day_from=platform_date("created_at")).filter(day_from__gte=filters["date_from"])
     if filters.get("date_to"):
-        rows = rows.filter(created_at__date__lte=filters["date_to"])
+        rows = rows.alias(day_to=platform_date("created_at")).filter(day_to__lte=filters["date_to"])
     if filters.get("search"):
         text = filters["search"]
         rows = rows.filter(Q(number__icontains=text) | Q(goal__icontains=text))

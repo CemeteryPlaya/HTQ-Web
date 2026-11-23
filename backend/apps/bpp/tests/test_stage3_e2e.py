@@ -30,6 +30,7 @@ from decimal import Decimal
 
 import pytest
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp import metrics
 from apps.bpp.interface import find_by_number
@@ -78,7 +79,7 @@ def _awaiting_docs(slug: str) -> Invoice:
     assert inv.status == InvoiceStatus.TO_PAY
 
     buh = invoice_flow._buh(slug)
-    inv = payments.mark_paid(buh, inv.id, pay_date=timezone.localdate(), amount=AMOUNT)
+    inv = payments.mark_paid(buh, inv.id, pay_date=platform_today(), amount=AMOUNT)
     assert inv.status == InvoiceStatus.PAID
 
     inv = payments.request_docs(buh, inv.id)
@@ -158,7 +159,7 @@ def test_statement_line_with_the_invoice_number_is_matched(
     dirty = _dirty(inv.number)
     assert dirty != inv.number and "c" in dirty and " - " in dirty
     purpose = f"оплата по счёту {dirty}"
-    today = timezone.localdate()
+    today = platform_today()
     doc = common.onec_doc("501", today.strftime("%d.%m.%Y"), f"{AMOUNT}.00", account.iban,
                           recipient_bin=inv.counterparty.reg_number,
                           recipient=inv.counterparty.name, purpose=purpose)

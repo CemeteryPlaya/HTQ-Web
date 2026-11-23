@@ -1,11 +1,17 @@
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Header } from "@/components/Header";
+import { Button } from "@/components/ui/button";
 import { useLanguageTransition } from "@/hooks/use-language-transition";
+import { getAccessToken } from "@/lib/auth/profileStorage";
 
 const NotFound = () => {
+  const { t } = useTranslation();
   const location = useLocation();
   const isChanging = useLanguageTransition();
+  // Вошедшего — на его посадочную страницу, гостя — на лендинг.
+  const home = getAccessToken() ? "/myprofile" : "/";
 
   useEffect(() => {
     console.error("404 Error: User attempted to access non-existent route:", location.pathname);
@@ -14,15 +20,18 @@ const NotFound = () => {
   return (
     <div className={`min-h-screen bg-muted language-transition ${isChanging ? 'language-changing' : ''}`}>
       <Header />
-      <div className="flex min-h-screen items-center justify-center pt-24">
-        <div className="text-center">
-          <h1 className="mb-4 text-4xl font-bold">404</h1>
-          <p className="mb-4 text-xl text-muted-foreground">Oops! Page not found</p>
-          <a href="/" className="text-primary underline hover:text-primary/90">
-            Return to Home
-          </a>
+      <main className="flex min-h-screen items-center justify-center px-4 pt-24">
+        <div className="max-w-md text-center" data-testid="not-found">
+          <p className="mb-2 text-4xl font-bold">404</p>
+          <h1 className="mb-3 text-xl font-semibold">{t("notFound.title", "Страница не найдена")}</h1>
+          <p className="mb-6 text-muted-foreground">
+            {t("notFound.text", "Такой страницы нет: возможно, ссылка устарела или в адресе опечатка.")}
+          </p>
+          <Button asChild>
+            <Link to={home}>{t("notFound.home", "На главную")}</Link>
+          </Button>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

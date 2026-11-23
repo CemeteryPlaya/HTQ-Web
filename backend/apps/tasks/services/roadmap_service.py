@@ -38,9 +38,24 @@ def scope_for(request) -> tuple[bool, frozenset[int]]:
     return True, scope.department_ids
 
 
-def _visible(employee_scope: bool, department_ids, refs=None):
+def visibility_for(scope) -> dict:
+    """Аргументы видимости пакетов работ из ``TaskScope`` — для
+    ``get_roadmap`` и ``list_roadmaps``; та же ось, что у досок
+    (``project_service.visibility_for``, ревью связности 22.11, H-04)."""
+    return {"employee_scope": not scope.elevated,
+            "department_ids": scope.department_ids,
+            "refs": scope.board_refs, "owner_id": scope.user_id}
+
+
+def visibility(request) -> dict:
+    """``visibility_for`` по ``TaskScope`` запроса."""
+    return visibility_for(task_scope.for_request(request))
+
+
+def _visible(employee_scope: bool, department_ids, refs=None, owner_id=None):
     """``refs`` — доски «Проектов» держателя «Доски задач проекта»
-    (``board_scope``): их роудмапы видны в списке доски, в добавок к отделу."""
+    (``board_scope``): их роудмапы видны в списке доски, в добавок к отделу.
+    ``owner_id`` — пакеты работ своей доски видит её владелец (H-05)."""
     qs = Roadmap.objects.all()
     if not employee_scope:
         return qs
@@ -54,14 +69,18 @@ def _visible(employee_scope: bool, department_ids, refs=None):
     linked = board_scope.board_q(refs, prefix="project__")
     if linked is not None:
         cond = linked if cond is None else cond | linked
+    if owner_id is not None:
+        owned = Q(project__owner_id=owner_id)
+        cond = owned if cond is None else cond | owned
     return Roadmap.objects.none() if cond is None else qs.filter(cond)
 
 
 def list_roadmaps(*, employee_scope: bool, department_ids,
                   project_id: int | None = None, site_id: int | None = None,
                   block_id: int | None = None,
-                  status: str | None = None, refs=None) -> list[Roadmap]:
-    qs = (_visible(employee_scope, department_ids, refs)
+                  status: str | None = None, refs=None,
+                  owner_id: int | None = None) -> list[Roadmap]:
+    qs = (_visible(employee_scope, department_ids, refs, owner_id)
           .select_related("project", "site_block", "site_block__site"))
     if project_id is not None:
         qs = qs.filter(project_id=project_id)
@@ -78,10 +97,10 @@ def list_roadmaps(*, employee_scope: bool, department_ids,
 
 
 def get_roadmap(roadmap_id: int, *, employee_scope: bool,
-                department_ids, refs=None) -> Roadmap:
+                department_ids, refs=None, owner_id: int | None = None) -> Roadmap:
     """``refs`` — доски держателя «Доски задач проекта»: роудмап его доски
     открывается, как и в списке (S1-23)."""
-    roadmap = (_visible(employee_scope, department_ids, refs)
+    roadmap = (_visible(employee_scope, department_ids, refs, owner_id)
                .select_related("project", "site_block", "site_block__site")
                .filter(pk=roadmap_id).first())
     if roadmap is None:

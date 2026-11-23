@@ -28,6 +28,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.access import interface as access
 from apps.bpp.models import (
@@ -198,7 +199,7 @@ def _source_part_kzt(source, amount: Decimal) -> Decimal | None:
                 return None
             raw = amount * source.rate
             return money(raw) if abs(raw) < MONEY_LIMIT else None
-        on_date = source.ext_date or timezone.localdate()
+        on_date = source.ext_date or platform_today()
         value = calc.to_kzt(amount, source.currency_code, on_date).amount_kzt
     except (DomainError, InvalidOperation):
         return None
@@ -344,7 +345,7 @@ def _recalc(offer: AlternativeOffer, source, lines: list[AlternativeOfferLine],
     и экономия (CALC-013). ``strict`` — при подаче: нет курса — ``E-REF-05``.
     Экономия — только когда каждая позиция с ценой: недооценённая АП дешевле
     исходного мнимо."""
-    today = timezone.localdate()
+    today = platform_today()
     counterparty = offer.counterparty
     if not offer.with_vat:
         offer.vat_rate, offer.vat_source = None, ""
@@ -500,7 +501,7 @@ def _apply_header(offer: AlternativeOffer, data: dict) -> None:
         offer.currency_code = code
     if "delivery_date" in data:
         when = data["delivery_date"]
-        if when is not None and when < timezone.localdate():
+        if when is not None and when < platform_today():
             raise _bad("delivery_date", "Срок поставки — не раньше сегодняшней даты.")
         offer.delivery_date = when
     if "payment_terms" in data:
@@ -658,7 +659,7 @@ def submit(actor: Actor, offer_id, *, expected_version: int | None) -> Alternati
     # Между черновиком и подачей контрагента могли заблокировать, а другая
     # АП — занять; и то и другое — под замком исходного документа.
     _apply_counterparty(offer, source, offer.counterparty_id)
-    if offer.delivery_date < timezone.localdate():
+    if offer.delivery_date < platform_today():
         raise _bad("delivery_date", "Срок поставки — не раньше сегодняшней даты.")
     _recalc(offer, source, lines, strict=True)
     if offer.source_amount_kzt is None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import AuditLog, PurchaseRequestItem
 from apps.bpp.services.plan import service as plan
@@ -89,7 +89,7 @@ def test_overdue_positions_are_marked(company_context):
     sn = s.actor(slug, s.SN, "bpp-sn")
     req = _approved(slug, sn, proj, s.metal(), 100)
     PurchaseRequestItem.objects.filter(request=req).update(
-        need_date=timezone.localdate() - timedelta(days=1))
+        need_date=platform_today() - timedelta(days=1))
     assert plan.plan_items(sn)["items"][0]["overdue"] is True
 
 

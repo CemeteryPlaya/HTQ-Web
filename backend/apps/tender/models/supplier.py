@@ -63,9 +63,15 @@ class SupplierProspect(VersionedModel):
 
 
 class InvitationStatus(models.TextChoices):
+    """«Ссылка выпущена» — ссылка есть, письмо ещё не ушло (или не уходило:
+    до этапа 4 писем не было); «Письмо отправлено» — только после того, как
+    SMTP принял письмо со ссылкой (H-24); «Ошибка отправки» — SMTP отказал,
+    outbox повторяет, текст — в ``delivery_error``."""
+
     CREATED = "created", "Создано"
-    SENT = "sent", "Отправлено"
-    DELIVERY_ERROR = "delivery_error", "Ошибка доставки"
+    LINK_ISSUED = "link_issued", "Ссылка выпущена"
+    SENT = "sent", "Письмо отправлено"
+    DELIVERY_ERROR = "delivery_error", "Ошибка отправки"
     OPENED = "opened", "Открыто"
     SUBMITTED = "submitted", "Предложение подано"
     DECLINED = "declined", "Отказ от участия"
@@ -87,6 +93,8 @@ class Invitation(TenderModel):
     token_hash = models.CharField(max_length=64, null=True, blank=True)
     status = models.CharField(max_length=16, choices=InvitationStatus.choices,
                               default=InvitationStatus.CREATED)
+    # Когда SMTP принял письмо-приглашение со ссылкой (outbox, T4.1); пусто —
+    # письмо не уходило. Выпуск ссылки сюда не пишет (H-24).
     sent_at = models.DateTimeField(null=True, blank=True)
     delivery_error = models.TextField(default="", blank=True)
     first_opened_at = models.DateTimeField(null=True, blank=True)

@@ -22,6 +22,8 @@ from django.urls import include, path
 from . import views
 
 urlpatterns = [
+    # Доски задач (канбан, этап 2) — своя пара urls_boards/views_boards (S2-25).
+    path("", include("apps.tasks.urls_boards")),
     # Tasks. ``stats/`` is registered BEFORE the ``<int:task_id>`` detail
     # route so it can never be shadowed — Django matches in order, and while
     # "stats" would not parse as an int today, an accidental <str:> converter

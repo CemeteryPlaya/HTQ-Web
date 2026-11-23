@@ -1,3 +1,4 @@
+import { HOLDING_REQUIREMENT } from './holdingGate';
 import { lazyPages } from './lazyPages';
 import type { RouteConfig } from './types';
 
@@ -273,12 +274,11 @@ export const protectedRoutes: RouteConfig[] = [
   { path: '/companies', component: lazyPages.CompanyRegistry, requiresAuth: true, requires: { module: 'companies', level: 'read' } },
 
   // ─── Сводка по группе (блок H) ─────────────────────────────────────────
-  // Экран сводит два домена (`hr` + `tasks`) в одну таблицу по компаниям
-  // холдинга, но `RouteRequirement` допускает ровно один модуль — гейт ниже
-  // называет `hr` просто как самый близкий по смыслу минимум для входа.
+  // `hr:read` ИЛИ узел `bpp.holding` (H-08) — тот же гейт, что у пункта
+  // меню (holdingGate.ts). Каждый блок экрана решает за себя сам.
   // Настоящее ограничение экрана — «только с поддомена холдинга» — здесь не
   // выражается вовсе: оно живёт на сервере (сводные читалки холдинга),
   // подделке через бандл не поддаётся, и поэтому не нуждается в клиентском
   // гейте. Не решайте по этой строке, что гейт неполон по недосмотру.
-  { path: '/holding', component: lazyPages.GroupSummary, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
+  { path: '/holding', component: lazyPages.GroupSummary, requiresAuth: true, requires: HOLDING_REQUIREMENT },
 ];

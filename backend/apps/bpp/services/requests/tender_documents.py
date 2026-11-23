@@ -292,12 +292,19 @@ def status_of_id(doc_type: str, doc_id) -> DocumentStatusOut | None:
 @transaction.atomic
 def set_acceptance(invoice_ids: list[str], *, received_at: date | None,
                    originals_at: date | None, originals_to: str, actor: TenderActor) -> None:
-    """Отметка приёмки из тендера на счетах. ``received_at=None`` — приёмку
-    отменили (срок оплаты «после приёмки» остаётся последним поставленным)."""
+    """Отметка приёмки из тендера на счетах. ``received_at=None`` — товар по
+    документу ещё не принят целиком или приёмку отменили (срок оплаты «после
+    приёмки» остаётся последним поставленным). Тендер шлёт отметку на каждое
+    изменение приёмок поставщика, поэтому счёт, у которого ничего не
+    меняется, не трогается: ни версия, ни журнал."""
     keys = [key for key in (_uuid(i) for i in invoice_ids) if key]
+    originals_to = (originals_to or "").strip()[:255]
     for inv in _tender_invoices(keys, lock=True):
+        if (inv.received_at, inv.originals_at, inv.originals_to) == (
+                received_at, originals_at, originals_to):
+            continue
         inv.received_at, inv.originals_at = received_at, originals_at
-        inv.originals_to = (originals_to or "").strip()[:255]
+        inv.originals_to = originals_to
         if received_at is not None and inv.pay_after_receipt:
             previous_due = inv.due_date
             inv.due_date = refdata.add_bank_days(received_at,

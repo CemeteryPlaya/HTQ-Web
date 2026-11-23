@@ -4,6 +4,7 @@
     "placeholder": "Search tasks, employees, documents…",
     "hint": "Type at least 2 characters",
     "empty": "Nothing found",
+    "partial": "Some results are unavailable: {{sources}}. Try searching again later.",
     "categories": {
       "tasks": "Tasks",
       "employees": "Employees",
@@ -14,6 +15,74 @@
       "forbidden": "no access to this domain — the category dropped out of the results",
       "unavailable": "the search source did not answer — the category dropped out of the results"
     }
+  },
+  "holding": {
+    "title": "Group summary",
+    "subtitle": "Headcount, works, budgets and payments across all active group companies — the parts you have access to.",
+    "sections": {
+      "headcount": "Headcount and staffing",
+      "projects": "Project works"
+    },
+    "blocks": {
+      "forbidden": "You have no access to the “{{section}}” section.",
+      "unavailable": "The “{{section}}” section is unavailable right now: holding summaries are being rebuilt. Try again in a few minutes.",
+      "error": "Could not load the “{{section}}” section."
+    },
+    "tiles": {
+      "headcount": "Headcount",
+      "headcountHint": "active employees across the group",
+      "projects": "Works",
+      "projectsHint": "active projects across the group"
+    },
+    "table": {
+      "company": "Company",
+      "employees": "Employees (active / total)",
+      "staffingHeadcount": "Staffing headcount",
+      "staffingPayroll": "Payroll fund",
+      "projectsActive": "Active projects",
+      "sitesActive": "Sites",
+      "tasksOpen": "Open tasks",
+      "tasksOverdue": "Overdue",
+      "reportsLastDate": "Last report",
+      "empty": "The group has no active company with summary rows.",
+      "totalsRow": "Group total"
+    }
+  },
+  "noAccess": {
+    "title": "No access",
+    "section": "You have no access to the “{{section}}” section.",
+    "page": "You have no access to this page.",
+    "level": "The “{{level}}” access level is required. If you need it for your work, contact an administrator.",
+    "hidden": "This page is closed for your role. If you need it for your work, contact an administrator.",
+    "back": "Back",
+    "home": "Go to home",
+    "levels": {
+      "read": "view",
+      "write": "work with documents",
+      "admin": "administration"
+    },
+    "sections": {
+      "bpp": "Budget, procurement and payments",
+      "tender": "Tenders",
+      "hr": "HR",
+      "holding": "Group summary",
+      "requests": "Requests",
+      "signoff": "Approvals",
+      "contracts": "Contracts",
+      "boards": "Task boards",
+      "tasks": "Tasks",
+      "admin": "Administration",
+      "access": "Roles and permissions",
+      "companies": "Group companies",
+      "mail": "Mail",
+      "messenger": "Messenger",
+      "conference": "Conferences"
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "This page does not exist: the link may be outdated or the address may contain a typo.",
+    "home": "Go to home"
   },
   "profile": {
     "title": "My Profile",
@@ -2776,6 +2845,7 @@
       "target": "Receiving department",
       "search": "Find a department",
       "empty": "No departments found",
+      "noTargets": "There are no other active departments to send the task to",
       "sender": "Sending department",
       "senderAuto": "My department (automatic)",
       "submit": "Send",
@@ -6548,6 +6618,25 @@
     "empty": "No new notifications",
     "latestTen": "Showing the latest 10",
     "showHistory": "Show full history",
+    "bell": "Notifications",
+    "bellUnread": "Notifications, unread: {{count}}",
+    "showAll": "Showing the latest {{shown}} of {{total}} — show all",
+    "code": {
+      "task_assigned": "assigned you the task {{ref}}",
+      "task_assigned_plain": "You were assigned the task {{ref}}",
+      "status_changed": "changed the status of the task {{ref}}",
+      "status_changed_plain": "The status of the task {{ref}} changed",
+      "task_transferred": "transferred the task {{ref}} to your department",
+      "task_transferred_plain": "The task {{ref}} was transferred to your department",
+      "task_supervisor_set": "made you the supervisor of the task {{ref}}",
+      "task_supervisor_set_plain": "You are now the supervisor of the task {{ref}}",
+      "task_delegated": "delegated the task {{ref}} to you",
+      "task_delegated_plain": "The task {{ref}} was delegated to you",
+      "task_claimed": "took the task {{ref}} into work",
+      "task_claimed_plain": "The task {{ref}} was taken into work",
+      "task_commented": "commented on the task {{ref}}",
+      "task_commented_plain": "New comment on the task {{ref}}"
+    },
     "source": {
       "task": "Task",
       "calendar": "Calendar",
@@ -7275,6 +7364,10 @@
       "title": "Position roles",
       "hint": "All employees in this position get these permissions. Roles are shared across all companies, but the set assigned here applies only in the current one.",
       "servesSubsidiariesWarning": "This position serves subsidiary companies — a role added here will also take effect in them.",
+      "scope": "Scope",
+      "scopeCompany": "whole company",
+      "scopeDepartment": "own department",
+      "scopeHint": "\"Own department\" is the department of the employee who holds the position.",
       "noRoles": "The catalog has no roles yet",
       "save": "Save"
     },

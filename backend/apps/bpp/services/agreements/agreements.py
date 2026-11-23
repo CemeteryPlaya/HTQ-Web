@@ -20,7 +20,7 @@ from decimal import Decimal
 
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     Agreement,
@@ -186,7 +186,7 @@ def recalc_vat(agr: Agreement) -> str | None:
         agr.vat_rate, agr.vat_source, agr.vat_amount = None, "", None
         return None
     if agr.vat_source != VatSource.MANUAL and agr.counterparty_id:
-        pick = calc.vat_for(agr.counterparty.country_code, agr.ext_date or timezone.localdate())
+        pick = calc.vat_for(agr.counterparty.country_code, agr.ext_date or platform_today())
         agr.vat_rate = pick.rate
         agr.vat_source = VatSource.REFDATA if pick.source == "refdata" else VatSource.DEFAULT
         warning = pick.warning
@@ -260,7 +260,7 @@ def new_agreement(actor: Actor, *, rows: list[PurchaseRequestItem], project_id, 
         number=next_number("ДГ"), author_id=actor.user_id,
         initiator_role=rows[0].request.initiator_role,
         project_id=project_id, article_id=article_id,
-        agreement_type=kind, ext_date=timezone.localdate(),
+        agreement_type=kind, ext_date=platform_today(),
         name=f"Договор на {kind_label} по проекту {project.get('code', '')}".strip(),
         amount=money(sum(amounts.values(), Decimal("0"))),
         currency_code=rows[0].request.currency_code,
@@ -275,7 +275,7 @@ def new_agreement(actor: Actor, *, rows: list[PurchaseRequestItem], project_id, 
 def _clean_date(value, field: str, label: str):
     if value is None:
         return None
-    today = timezone.localdate()
+    today = platform_today()
     if value < EARLIEST or value > today + timedelta(days=FUTURE_DAYS):
         raise DomainError(
             "E-VAL-01", f"{label}: не раньше 01.01.2020 и не позже чем через {FUTURE_DAYS} "
@@ -674,7 +674,7 @@ def create_supplement(actor: Actor, parent_id) -> Agreement:
         currency_code=parent.currency_code, with_vat=parent.with_vat,
         vat_rate=parent.vat_rate, vat_source=parent.vat_source,
         name=f"Дополнительное соглашение к договору {parent.ext_number or parent.number}",
-        ext_date=timezone.localdate(), parent_agreement=parent,
+        ext_date=platform_today(), parent_agreement=parent,
         created_by=actor.user_id, updated_by=actor.user_id)
     recalc_vat(agr)
     agr.save()

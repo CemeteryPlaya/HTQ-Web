@@ -16,6 +16,7 @@ import type {
   ProjectBoardCreate, ProjectLinkCandidate, TaskTransferBody,
 } from '@/types/tasks';
 import i18next from '@/i18n';
+import { humanizeNotificationCode } from '@/lib/notifications/notificationCodes';
 
 const BASE = `${API_ENDPOINTS.tasks}/`;
 
@@ -764,6 +765,14 @@ export const transferTask = async (id: number, body: TaskTransferBody): Promise<
   return normalizeTask(res.data);
 };
 
+/**
+ * «Просмотрено»: гасит признак «новая задача» своей строки исполнителя
+ * (канбан K2.5). Сервер отвечает 204 и тогда, когда строки нет.
+ */
+export const markTaskSeen = async (id: number | string): Promise<void> => {
+  await api.post(`${BASE}tasks/${id}/seen/`);
+};
+
 export const fetchTaskStats = async (params?: Record<string, string>): Promise<TaskStats> => {
   const query = buildQuery(params, TASK_FIELD_ALIASES);
   const res = await api.get(`${BASE}tasks/stats/${query}`);
@@ -1027,9 +1036,16 @@ export const notificationSourceLabel = (
  * so this function is mostly a safety net for historical rows. Once those
  * have aged out the function still trivially returns the verb as-is.
  */
-export const formatNotificationText = (n: Pick<Notification, 'verb'>): string => {
+export const formatNotificationText = (
+  n: Pick<Notification, 'verb'> & { actor_name?: string | null },
+): string => {
   const verb = (n.verb || '').trim();
   if (!verb) return i18next.t('notifications.source.generic');
+
+  // Коды задач `status_changed:TASK-47` и соседи (H-15). Фраза — с автором
+  // или без: имя автора колокольчик и всплывашка рисуют перед текстом.
+  const coded = humanizeNotificationCode(verb, Boolean(n.actor_name));
+  if (coded) return coded;
 
   // Legacy calendar invite: ``calendar_invited:event:<id>:<title>``
   const calMatch = verb.match(/^calendar_invited:event:\d+:(.+)$/);

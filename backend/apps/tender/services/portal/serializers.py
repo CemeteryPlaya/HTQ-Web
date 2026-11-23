@@ -15,6 +15,7 @@ from apps.files import interface as files
 from apps.refdata import interface as refdata
 from apps.tender.models import Award, InvitationStatus, PaymentScheme, Tender, TenderStatus
 from apps.tender.services.tenders import schemes
+from htqweb import antivirus
 
 from .access import PortalContext, company_slug
 
@@ -104,6 +105,9 @@ def tender_view(request, ctx: PortalContext) -> dict:
         "allow_partial": req.allow_partial,
         "files": spec_files(tender),
         "intake_open": intake_open(tender),
+        # Файлы КП принимаются только при включённом антивирусе (T-24): форма
+        # знает об этом заранее, а не после выбора файла (ревью 22.11, M-21).
+        "uploads_available": antivirus.enabled(),
         "participation_status": ctx.invitation.status,
         "result": _result(tender, ctx.invitation),
         "result_items": _result_items(tender, ctx.invitation),

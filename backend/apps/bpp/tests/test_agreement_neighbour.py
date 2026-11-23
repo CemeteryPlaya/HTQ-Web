@@ -20,6 +20,7 @@ from django.core.cache import cache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import Agreement, AgreementStatus, Counterparty
 from apps.bpp.services.agreements import agreements as service
@@ -56,7 +57,7 @@ def _agreement(cp, number, *, project_id, article, author_id=1, status="active",
     return Agreement.objects.create(
         number=number, project_id=project_id, article_id=article.id, counterparty=cp,
         amount=1000, author_id=author_id, status=status, name=f"Поставка {number}",
-        ext_number=number[-3:], ext_date=timezone.localdate(), **over)
+        ext_number=number[-3:], ext_date=platform_today(), **over)
 
 
 def _approver(agr: Agreement, *user_ids: int) -> None:

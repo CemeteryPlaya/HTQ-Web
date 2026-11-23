@@ -11,7 +11,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.db.models import Q
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import Agreement, AgreementStatus
 from apps.bpp.services.actor import Actor
@@ -79,6 +79,8 @@ def card(actor: Actor, agr: Agreement, *, vat_warning: str | None = None) -> dic
     return {
         "id": str(agr.pk), "number": agr.number, "status": agr.status,
         "is_migrated": agr.is_migrated,
+        # Номер тендера, из которого создан договор (пакет B-2); пусто — свой.
+        "source_tender": agr.source_tender,
         "approval_state": agr.approval_state, "version": agr.version,
         "author_id": agr.author_id, "author_name": names.get(agr.author_id),
         "created_at": agr.created_at,
@@ -176,6 +178,8 @@ def _row(agr: Agreement, *, project_map, article_map, names, holders, invoiced) 
     return {
         "id": str(agr.pk), "number": agr.number, "status": agr.status,
         "is_migrated": agr.is_migrated,
+        # Номер тендера, из которого создан договор (пакет B-2); пусто — свой.
+        "source_tender": agr.source_tender,
         "created_at": agr.created_at, "author_id": agr.author_id,
         "author_name": names.get(agr.author_id),
         "ext_number": agr.ext_number, "ext_date": agr.ext_date, "name": agr.name,
@@ -218,7 +222,7 @@ def search_for_invoice(actor: Actor, *, project_id, article_id, query: str = "",
     """BR-046, AC-007: договоры для счёта — только «Действует», тот же проект и
     статья, срок не истёк, у закрытого — остаток > 0; поиск по номеру по
     документу, системному номеру и наименованию от 2 символов."""
-    on_date = on_date or timezone.localdate()
+    on_date = on_date or platform_today()
     rows = (Agreement.objects
             .filter(status=AgreementStatus.ACTIVE, parent_agreement__isnull=True,
                     project_id=project_id, article_id=article_id)

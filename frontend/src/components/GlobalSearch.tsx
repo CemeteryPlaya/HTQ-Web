@@ -9,6 +9,7 @@ import {
   Newspaper,
   FileText,
   Loader2,
+  AlertTriangle,
 } from 'lucide-react';
 
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -19,7 +20,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
-import { globalSearch, type GlobalSearchItem, type SearchCategory } from '@/api/search';
+import { globalSearchWithStatus, type GlobalSearchItem, type SearchCategory } from '@/api/search';
 
 interface GlobalSearchProps {
   open: boolean;
@@ -55,12 +56,14 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ open, onOpenChange }
     return () => window.clearTimeout(id);
   }, [input]);
 
-  const { data: items = [], isFetching } = useQuery({
+  const { data, isFetching } = useQuery({
     queryKey: ['global-search', term],
-    queryFn: () => globalSearch(term),
+    queryFn: () => globalSearchWithStatus(term),
     enabled: open && term.length >= 2,
     staleTime: 30_000,
   });
+  const items = useMemo(() => data?.items ?? [], [data]);
+  const failed = data?.failed ?? [];
 
   const grouped = useMemo(() => {
     const map = new Map<SearchCategory, GlobalSearchItem[]>();
@@ -116,6 +119,22 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ open, onOpenChange }
             )}
             {showEmpty && (
               <CommandEmpty>{t('search.empty', 'Ничего не найдено')}</CommandEmpty>
+            )}
+            {term.length >= 2 && !isFetching && failed.length > 0 && (
+              // Сбой источника — не «ничего не нашлось»: без пометки пустая
+              // категория выглядела бы как настоящий ноль.
+              <div
+                role="status"
+                data-testid="global-search-partial"
+                className="flex items-start gap-2 px-3 py-2 text-xs text-muted-foreground"
+              >
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+                <span>
+                  {t('search.partial', 'Часть результатов недоступна: {{sources}}. Повторите поиск позже.', {
+                    sources: failed.map(categoryLabel).join(', '),
+                  })}
+                </span>
+              </div>
             )}
             {grouped.map(({ category, items: groupItems }) => {
               const Icon = CATEGORY_ICON[category];

@@ -41,7 +41,7 @@ from decimal import Decimal
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.access import interface as access
 from apps.bpp.models import (
@@ -221,7 +221,7 @@ class Command(BaseCommand):
 
     def _request(self, actor: Actor, project_id: str, article_id: str, role: str,
                  justification: str, items: list[tuple]) -> PurchaseRequest:
-        need = timezone.localdate() + timedelta(days=14)
+        need = platform_today() + timedelta(days=14)
         return request_service.create_draft(actor, {
             "initiator_role": role, "project_id": project_id, "article_id": article_id,
             "purchase_type": "goods", "need_date": need, "justification": justification,
@@ -238,7 +238,7 @@ class Command(BaseCommand):
                            for k in ("sn", "pm", "fd", "buh"))
         supply, pm_articles = self._articles()
         units = self._uoms()
-        today = timezone.localdate()
+        today = platform_today()
         out = self.stdout.write
 
         # Проекты и бюджеты.
@@ -388,7 +388,7 @@ class Command(BaseCommand):
         inv = invoice_service.create_from_plan(sn, [str(item.id)], role="sn")
         inv, _ = invoice_service.update_draft(sn, inv.id, expected_version=None, data={
             "counterparty_id": str(counterparty.pk), "ext_number": ext_number,
-            "ext_date": timezone.localdate()})
+            "ext_date": platform_today()})
         self._attach(inv, "invoice", f"schet-{ext_number}.pdf")
         if submit:
             inv = invoice_service.submit(sn, inv.id, expected_version=None,
@@ -403,7 +403,7 @@ class Command(BaseCommand):
         inv = self._invoice(sn, item, counterparty, ext_number)
         self._fd_decide(slug, inv, "pay")
         inv.refresh_from_db()
-        payments.mark_paid(buh, inv.id, pay_date=timezone.localdate(), amount=inv.amount,
+        payments.mark_paid(buh, inv.id, pay_date=platform_today(), amount=inv.amount,
                            pp_number=pp_number)
         payments.request_docs(buh, inv.id,
                               docs={"avr": False, "waybill": True, "vat_invoice": False})

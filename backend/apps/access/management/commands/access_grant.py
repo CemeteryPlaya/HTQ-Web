@@ -28,7 +28,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--user", required=True, dest="user",
-                            help="id или username пользователя.")
+                            help="id, username или e-mail пользователя.")
         parser.add_argument("--role", required=True, dest="role_code",
                             help="code роли из каталога, например platform-admin.")
         parser.add_argument("--company", required=True, dest="company_slug",
@@ -75,8 +75,18 @@ class Command(BaseCommand):
 
     def _resolve_user(self, raw: str):
         User = get_user_model()
-        user = (User.objects.filter(pk=int(raw)).first() if raw.isdigit()
-                else User.objects.filter(username=raw).first())
+        if raw.isdigit():
+            user = User.objects.filter(pk=int(raw)).first()
+        else:
+            user = User.objects.filter(username=raw).first()
+            if user is None and "@" in raw:
+                # Почта — как её знают сиды стенда (``scripts/bpp-e2e-seed.sh``).
+                # Две учётки на одну почту — не угадываем, а отказываем.
+                matches = list(User.objects.filter(email__iexact=raw.strip())[:2])
+                if len(matches) > 1:
+                    raise CommandError(
+                        f"Почта {raw} у нескольких учёток — укажите id или username.")
+                user = matches[0] if matches else None
         if user is None:
             raise CommandError(f"Пользователь {raw} не найден.")
         return user

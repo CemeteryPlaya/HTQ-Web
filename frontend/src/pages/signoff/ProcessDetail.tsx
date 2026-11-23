@@ -160,6 +160,8 @@ const ProcessDetail = () => {
       toast.success(t('signoff.detail.withdrawn'));
       queryClient.invalidateQueries({ queryKey: ['signoff'] });
       queryClient.invalidateQueries({ queryKey: ['contracts'] });
+      // Документ БЗО после отзыва — снова черновик автора (H-03).
+      queryClient.invalidateQueries({ queryKey: ['bpp'] });
     },
     // 403 — «отозвать может только инициатор или администратор»;
     // 409 — согласование уже завершено.

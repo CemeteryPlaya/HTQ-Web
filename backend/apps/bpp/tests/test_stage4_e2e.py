@@ -25,6 +25,7 @@ from decimal import Decimal
 
 import pytest
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import InvoiceStatus
 from apps.bpp.models.bank import BankImportStatus, BankStatementLine, LineMatchStatus
@@ -51,7 +52,7 @@ def _paid_invoice(slug):
     _, _, inv = invoice_flow._submitted(slug, AMOUNT)
     inv = decisions.decide(invoice_flow._fd(slug), inv.id, decision="pay")
     inv = payments.mark_paid(invoice_flow._buh(slug), inv.id,
-                             pay_date=timezone.localdate(), amount=AMOUNT)
+                             pay_date=platform_today(), amount=AMOUNT)
     assert inv.status == InvoiceStatus.PAID
     return inv
 
@@ -75,7 +76,7 @@ def _indicators(slug) -> dict:
 
 
 def _upload(account, inv, purpose):
-    today = timezone.localdate()
+    today = platform_today()
     doc = common.onec_doc("501", today.strftime("%d.%m.%Y"), f"{AMOUNT}.00", account.iban,
                           recipient_bin=inv.counterparty.reg_number,
                           recipient=inv.counterparty.name, purpose=purpose)
@@ -153,7 +154,7 @@ def test_pay_reconcile_cancel_and_reload(company_context, monkeypatch,
     assert (rows["full"]["count"], rows["bank_unconfirmed"]["count"]) == (0, 0)  # сегодня
 
     # Через 4 рабочих дня банк всё ещё молчит — показатель загорается.
-    later = _after_bank_days(timezone.localdate(), 4)
+    later = _after_bank_days(platform_today(), 4)
     with monkeypatch.context() as patch:
         patch.setattr(invoices_read, "timezone", _FutureClock(later))
         rows = _indicators(slug)

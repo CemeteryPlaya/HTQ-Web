@@ -41,7 +41,8 @@ interface Position {
   id: number;
   title: string;
   department_id: number | null;
-  department_name?: string;
+  /** Название отдела — с 22.11 приходит в ответе API (M-33). */
+  department_name?: string | null;
   weight: number;
   level: number;
   grade: number;
@@ -1070,7 +1071,7 @@ const HRPositions = () => {
                                     )}
                                   </div>
                                   <div className="truncate text-xs text-muted-foreground">
-                                    {position.department_name ?? t('hr.positions.noDepartment')}{' '}
+                                    {position.department_name || t('hr.positions.noDepartment')}{' '}
                         {t('hr.positions.gradeValue', { grade: position.grade })}
                                   </div>
                                 </div>

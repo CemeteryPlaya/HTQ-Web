@@ -44,9 +44,30 @@ def scope_for(request) -> tuple[bool, frozenset[int]]:
     return True, scope.department_ids
 
 
-def _visible(employee_scope: bool, department_ids, refs=None):
+def visibility_for(scope) -> dict:
+    """Аргументы видимости досок из ``TaskScope`` — для ``get_project`` и
+    ``list_projects``: отделы, доски держателя ``project.board`` и владелец.
+
+    Одна точка на все ручки чтения (ревью связности 22.11, H-04): ручки,
+    собиравшие аргументы сами, забывали доски держателя и отвечали 404 там,
+    где ``projects/<id>`` отвечал 200. Зона записи (``_project_for_write``)
+    сюда не ходит — она прежняя."""
+    return {"employee_scope": not scope.elevated,
+            "department_ids": scope.department_ids,
+            "refs": scope.board_refs, "owner_id": scope.user_id}
+
+
+def visibility(request) -> dict:
+    """``visibility_for`` по ``TaskScope`` запроса (один расчёт на запрос)."""
+    return visibility_for(task_scope.for_request(request))
+
+
+def _visible(employee_scope: bool, department_ids, refs=None, owner_id=None):
     """Доски в зоне видимости. ``refs`` — доски «Проектов» держателя «Доски
-    задач проекта» (``board_scope.board_refs_for``), в добавок к отделам."""
+    задач проекта» (``board_scope.board_refs_for``), в добавок к отделам.
+    ``owner_id`` — владелец доски видит свою (H-05): ставить задачи в неё он
+    вправе (``task_service.can_create_on_project``), и право без видимости
+    давало 201 на создание и 404 на саму доску."""
     qs = Project.objects.all()
     if not employee_scope:
         return qs
@@ -54,6 +75,8 @@ def _visible(employee_scope: bool, department_ids, refs=None):
     linked = board_scope.board_q(refs)
     if linked is not None:
         conds.append(linked)
+    if owner_id is not None:
+        conds.append(Q(owner_id=owner_id))
     if not conds:
         # No resolvable department -> nothing is in scope. The original
         # returned an empty list rather than falling back to "all".
@@ -62,8 +85,9 @@ def _visible(employee_scope: bool, department_ids, refs=None):
 
 
 def list_projects(*, employee_scope: bool, department_ids, refs=None,
+                  owner_id: int | None = None,
                   project_ref: str | None = None) -> list[Project]:
-    qs = _visible(employee_scope, department_ids, refs)
+    qs = _visible(employee_scope, department_ids, refs, owner_id)
     if project_ref:
         # Доска «Проекта» — для ссылки с его карточки (одна на проект).
         qs = qs.filter(project_ref=project_ref)
@@ -73,8 +97,8 @@ def list_projects(*, employee_scope: bool, department_ids, refs=None,
 
 
 def get_project(project_id: int, *, employee_scope: bool,
-                department_ids, refs=None) -> Project:
-    project = _visible(employee_scope, department_ids, refs).filter(
+                department_ids, refs=None, owner_id: int | None = None) -> Project:
+    project = _visible(employee_scope, department_ids, refs, owner_id).filter(
         pk=project_id).first()
     if project is None:
         raise Http404("Project not found")

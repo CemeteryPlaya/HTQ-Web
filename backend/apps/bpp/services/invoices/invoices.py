@@ -19,6 +19,7 @@ from decimal import Decimal
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     Agreement,
@@ -208,7 +209,7 @@ def recalc(inv: Invoice) -> str | None:
     предупреждение НДС для формы. Курса НБРК на дату нет — ``amount_kzt``
     пустая до отправки (там отказ ``E-REF-05``)."""
     warning = None
-    on_date = inv.ext_date or timezone.localdate()
+    on_date = inv.ext_date or platform_today()
     if inv.agreement_id:
         agr = inv.agreement
         inv.with_vat, inv.vat_rate, inv.vat_source = agr.with_vat, agr.vat_rate, agr.vat_source
@@ -267,7 +268,7 @@ def _snapshot(inv: Invoice) -> dict:
 
 def new_invoice(actor: Actor, *, rows: list[PurchaseRequestItem], agreement: Agreement | None,
                  quantities: dict[str, Decimal], amounts: dict[str, Decimal]) -> Invoice:
-    today = timezone.localdate()
+    today = platform_today()
     request = rows[0].request
     inv = Invoice(
         number=next_number("СЧ"), author_id=actor.user_id,
@@ -396,7 +397,7 @@ def update_draft(actor: Actor, invoice_id, *, expected_version: int | None,
                                                               "purchase_type")):
             setattr(inv, key, data[key])
     inv.amount = money(inv.amount or 0)
-    if inv.ext_date and inv.ext_date > timezone.localdate():
+    if inv.ext_date and inv.ext_date > platform_today():
         raise DomainError("E-VAL-01", "Дата счёта контрагента — не позже сегодняшней.",
                           fields=[{"field": "ext_date", "message": "≤ сегодня"}])
     if inv.due_date and inv.ext_date and inv.due_date < inv.ext_date:
@@ -651,6 +652,24 @@ def _process(inv: Invoice) -> dict | None:
     return signoff.get_process_for(SUBJECT, str(inv.pk))
 
 
+def cancel_running_process(inv: Invoice, actor_id: int, *, status: str) -> None:
+    """Доменный отзыв идущего решения ФД — отмена счёта, замена альтернативой.
+
+    Итоговый ``status`` ставится ДО ``cancel_process``: по нему ``on_cancelled``
+    отличает доменный отзыв от «Отозвать» в карточке процесса signoff и не
+    возвращает счёт в черновик (H-03). Сохранить итог с версией и
+    комментарием — дело вызывающего, после этой функции."""
+    process = _process(inv)
+    if process is None or process["state"] != "pending":
+        return
+    Invoice.objects.filter(pk=inv.pk).update(status=status)
+    try:
+        signoff.cancel_process(process_id=process["id"], actor_id=actor_id)
+    except signoff.SignoffError as exc:
+        raise DomainError("E-SGN-01", str(exc), status=409) from exc
+    inv.refresh_from_db()
+
+
 @transaction.atomic
 def cancel(actor: Actor, invoice_id, *, expected_version: int | None, comment: str) -> Invoice:
     """«Отменить счёт» (ТЗ §10.1): автор — до решения ФД, ФД — до первой
@@ -670,13 +689,7 @@ def cancel(actor: Actor, invoice_id, *, expected_version: int | None, comment: s
     else:
         raise state_error("отменить", inv)
     _refuse_while_bank_paid(inv)
-    process = _process(inv)
-    if process is not None and process["state"] == "pending":
-        try:
-            signoff.cancel_process(process_id=process["id"], actor_id=actor.user_id)
-        except signoff.SignoffError as exc:
-            raise DomainError("E-SGN-01", str(exc), status=409) from exc
-        inv.refresh_from_db()
+    cancel_running_process(inv, actor.user_id, status=InvoiceStatus.CANCELLED)
     inv.status, inv.status_comment = InvoiceStatus.CANCELLED, comment
     touch(inv, actor.user_id, "status", "status_comment")
     audit.record(inv, "cancelled", actor_id=actor.user_id, comment=comment)
@@ -729,7 +742,21 @@ def on_rework(invoice_id) -> None:
 
 
 def on_cancelled(invoice_id) -> None:
-    # Отзыв идущего решения — это отмена счёта (``cancel``): статус ставит она.
+    """Согласование отозвано.
+
+    Доменные отзывы (``cancel``, выбор альтернативы) ставят итоговый статус
+    до ``cancel_process`` (``cancel_running_process``) — счёт уже не «На
+    рассмотрении ФД», и здесь менять нечего. Иначе отзыв пришёл из карточки
+    процесса signoff (H-03): счёт снова черновик автора, как заявка и договор
+    при отзыве, — правится и отправляется заново; альтернативы к нему
+    аннулируются, как при возврате. Повторный вызов ничего не меняет (его
+    зовёт и ``bpp_repair_cancelled``)."""
+    if Invoice.objects.filter(pk=invoice_id, status=InvoiceStatus.UNDER_REVIEW).update(
+            status=InvoiceStatus.DRAFT):
+        audit.record_for(Invoice._meta.label_lower, str(invoice_id), "withdrawn",
+                         actor_id=None, comment="Согласование отозвано в карточке процесса")
+        lifecycle.close_for_source("invoice", invoice_id, lifecycle.ANNULLED,
+                                   reason=lifecycle.REASON_INVOICE_WITHDRAWN)  # АП (A5.1)
     doc_listeners.status_changed("invoice", invoice_id)
 
 

@@ -50,6 +50,9 @@ const colorFor = (n: Notification): string => {
     return 'text-blue-500';
 };
 
+/** Сколько уведомлений помещается в выпадающий список колокольчика. */
+const DROPDOWN_LIMIT = 20;
+
 export const NotificationsViewer: React.FC = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -65,8 +68,15 @@ export const NotificationsViewer: React.FC = () => {
     });
 
     const unreadCount = notifications.filter(n => !n.is_read).length;
-    // Show max 10 notifications in dropdown
-    const topNotifications = notifications.slice(0, 10);
+    // В выпадающем списке — последние DROPDOWN_LIMIT; остальное — на странице
+    // истории по ссылке «Показать все» (M-40: раньше хвост просто терялся).
+    const topNotifications = notifications.slice(0, DROPDOWN_LIMIT);
+    const hiddenCount = notifications.length - topNotifications.length;
+    // M-40: у кнопки-иконки не было имени — читалка экрана произносила
+    // «кнопка», а число непрочитанных не было видно никому.
+    const bellLabel = unreadCount > 0
+        ? t('notifications.bellUnread', 'Уведомления, непрочитанных: {{count}}', { count: unreadCount })
+        : t('notifications.bell', 'Уведомления');
 
     const markReadMutation = useMutation({
         mutationFn: markNotificationRead,
@@ -78,7 +88,7 @@ export const NotificationsViewer: React.FC = () => {
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
     });
 
-    const handleNotificationClick = (notif: any) => {
+    const handleNotificationClick = (notif: Notification) => {
         if (!notif.is_read) markReadMutation.mutate(notif.id);
         setIsOpen(false);
         const url = notificationTargetUrl(notif);
@@ -105,10 +115,16 @@ export const NotificationsViewer: React.FC = () => {
             }}
         >
             <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="relative h-9 w-9">
-                    <Bell className="h-5 w-5" />
+                <Button variant="ghost" size="icon" className="relative h-9 w-9" aria-label={bellLabel} title={bellLabel}>
+                    <Bell className="h-5 w-5" aria-hidden="true" />
                     {unreadCount > 0 && (
-                        <span className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-red-500 border-2 border-background animate-pulse" />
+                        <span
+                            data-testid="notifications-unread-badge"
+                            aria-hidden="true"
+                            className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background bg-red-500 px-1 text-[10px] font-semibold leading-none text-white tabular-nums"
+                        >
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                        </span>
                     )}
                 </Button>
             </DropdownMenuTrigger>
@@ -179,10 +195,18 @@ export const NotificationsViewer: React.FC = () => {
                             );
                         })}
 
-                        {notifications.length > 10 && (
-                            <div className="p-2 text-center text-xs text-muted-foreground">
-                                {t('notifications.latestTen')}
-                            </div>
+                        {hiddenCount > 0 && (
+                            <Link
+                                to="/notifications"
+                                onClick={() => setIsOpen(false)}
+                                data-testid="notifications-show-all"
+                                className="p-2 text-center text-xs text-primary hover:underline"
+                            >
+                                {t('notifications.showAll', 'Показаны последние {{shown}} из {{total}} — показать все', {
+                                    shown: topNotifications.length,
+                                    total: notifications.length,
+                                })}
+                            </Link>
                         )}
                     </div>
                 )}

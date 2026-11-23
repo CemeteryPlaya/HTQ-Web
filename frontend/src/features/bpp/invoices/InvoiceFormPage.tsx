@@ -52,6 +52,7 @@ import { agreementApi } from '../agreements/api';
 import { CounterpartyPicker } from '../agreements/CounterpartyPicker';
 import { lessThan, sumMoney } from '../budgets/cents';
 import { BppDocumentShell, type BppDocumentAction } from '../core/BppDocumentShell';
+import { TenderOriginBanner } from '../core/TenderOriginBanner';
 import { useRegistryBackHref } from '../core/registryBack';
 import { useCounterpartyConfirmation } from '../counterparties/useCounterpartyConfirmation';
 import { formatDate, formatDateTime, formatMoney, parseMoneyInput } from '../format';
@@ -498,6 +499,7 @@ export function InvoiceFormPage() {
         status={{ kind: 'invoice', code: card.status }}
         authorName={card.author_name}
         createdAt={card.created_at}
+        notice={card.source_tender ? <TenderOriginBanner kind="invoice" number={card.source_tender} /> : undefined}
         allowedActions={shellActions}
         actions={actions}
         readOnly={!editable}

@@ -288,7 +288,60 @@ def test_put_position_roles(client, company, position):
                     {"role_ids": [role.id]},
                     **headers(company, superuser_token(company=company)))
     assert resp.status_code == 200
-    assert resp.json() == [{"role_id": role.id, "code": "r", "title": "Роль"}]
+    assert resp.json() == [{"role_id": role.id, "code": "r", "title": "Роль",
+                            "scope_kind": "company"}]
+
+
+@pytest.mark.django_db
+def test_put_position_roles_unchanged_keeps_department_scope(client, company, position):
+    """H-12: повторное сохранение того же набора не трогает строку и область."""
+    role = Role.objects.create(code="r", title="Роль")
+    row = PositionRole.objects.create(company_slug=company, position_id=position,
+                                      role=role, scope_kind=ScopeKind.DEPARTMENT)
+    hdrs = headers(company, superuser_token(company=company))
+
+    got = client.get(f"{BASE}/positions/{position}/roles", **hdrs).json()
+    assert got == [{"role_id": role.id, "code": "r", "title": "Роль",
+                    "scope_kind": "department"}]
+
+    # Новый фронт возвращает то, что прочитал, — со scope_kind.
+    resp = put_json(client, f"{BASE}/positions/{position}/roles",
+                    {"roles": [{"role_id": role.id, "scope_kind": "department"}]}, **hdrs)
+    assert resp.status_code == 200
+    # Старый клиент шлёт голый role_ids — область тоже сохраняется.
+    resp = put_json(client, f"{BASE}/positions/{position}/roles",
+                    {"role_ids": [role.id]}, **hdrs)
+    assert resp.status_code == 200
+    assert resp.json()[0]["scope_kind"] == "department"
+    assert list(PositionRole.objects.filter(company_slug=company, position_id=position)
+                .values_list("id", "scope_kind")) == [(row.id, ScopeKind.DEPARTMENT)]
+
+
+@pytest.mark.django_db
+def test_put_position_roles_changes_scope(client, company, position):
+    role = Role.objects.create(code="r", title="Роль")
+    row = PositionRole.objects.create(company_slug=company, position_id=position,
+                                      role=role, scope_kind=ScopeKind.DEPARTMENT)
+    resp = put_json(client, f"{BASE}/positions/{position}/roles",
+                    {"roles": [{"role_id": role.id, "scope_kind": "company"}]},
+                    **headers(company, superuser_token(company=company)))
+    assert resp.status_code == 200
+    assert resp.json()[0]["scope_kind"] == "company"
+    row.refresh_from_db()
+    assert row.scope_kind == ScopeKind.COMPANY
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("body", [
+    {"roles": [{"role_id": 1, "scope_kind": "site"}]},
+    {"roles": [{"role_id": 1, "scope_kind": "вселенная"}]},
+    {"role_ids": [1], "roles": [{"role_id": 1}]},
+    {},
+])
+def test_put_position_roles_rejects_bad_body(client, company, position, body):
+    resp = put_json(client, f"{BASE}/positions/{position}/roles", body,
+                    **headers(company, superuser_token(company=company)))
+    assert resp.status_code == 422
 
 
 @pytest.mark.django_db

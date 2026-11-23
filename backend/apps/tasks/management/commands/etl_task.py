@@ -14,6 +14,8 @@
 - ``created_at``/``updated_at`` с ``auto_now(_add)`` затираются внутри
   ``Model.save()`` (его зовёт ``update_or_create``) → точные legacy-значения
   доставляются follow-up ``QuerySet.update()`` в обход ``save()``.
+- ``task_assignees.seen_at`` в источнике нет — перенесённым строкам
+  ``seen_at = assigned_at`` (``_after_load``): старые назначения не «новые».
 
 Интерфейс: ``etl_task [--source-dsn DSN] [--dry-run] [--verify] [--limit N]``.
 """
@@ -24,6 +26,7 @@ from datetime import datetime as _dt, timezone as _tz
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
+from django.db.models import F
 
 from apps.core.etl import (
     DEFAULT_SOURCE_DSN,
@@ -137,6 +140,21 @@ def _reset_sequence(model: type) -> None:
         )
 
 
+def _after_load(spec: _Spec, pks: list) -> None:
+    """Поправки после обобщённого переноса таблицы — столбцы, которых в
+    источнике нет.
+
+    ``TaskAssignee.seen_at`` (канбан K2.5, спека этапа 2 §2): перенесённое
+    назначение — старое, не «новая задача», поэтому ``seen_at = assigned_at``
+    (уже перезаписанному legacy-значением). Только строки этого переноса и
+    только непросмотренные: признак назначений, сделанных уже в Django, не
+    трогается.
+    """
+    if spec.model is m.TaskAssignee and pks:
+        m.TaskAssignee.objects.filter(pk__in=pks, seen_at__isnull=True).update(
+            seen_at=F("assigned_at"))
+
+
 class Command(BaseCommand):
     help = "ETL фазы 10: перелив legacy task_*/calendar_* → Django-модели apps.tasks."
 
@@ -176,6 +194,7 @@ class Command(BaseCommand):
                         tscols = [c for c in _ts_cols(spec.model) if c in srccols]
                         rows = _fetch(cur, spec.table, limit=limit)
                         created = updated = 0
+                        pks = []
                         for row in rows:
                             lookup = {k: row[k] for k in spec.key}
                             defaults = {c: _utc(row[c]) for c in shared if c not in spec.key}
@@ -185,8 +204,10 @@ class Command(BaseCommand):
                             ts_fix = {c: _utc(row[c]) for c in tscols}
                             if ts_fix:
                                 spec.model.objects.filter(pk=obj.pk).update(**ts_fix)
+                            pks.append(obj.pk)
                             created += was_created
                             updated += not was_created
+                        _after_load(spec, pks)
                         results.append((spec, len(rows), created, updated, ""))
                         loaded_specs.append(spec)
                 if dry_run:

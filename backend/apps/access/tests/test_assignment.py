@@ -85,8 +85,77 @@ def test_position_roles_are_readable(roles):
     a, _ = roles
     assignment.set_position_roles(COMPANY, 5, [a.id])
     assert assignment.position_roles(COMPANY, 5) == [
-        {"role_id": a.id, "code": "a", "title": "A"},
+        {"role_id": a.id, "code": "a", "title": "A", "scope_kind": "company"},
     ]
+
+
+# ── Область роли должности (H-12 ревью связности 22.11) ───────────────────
+
+
+@pytest.mark.django_db
+def test_saving_the_same_set_keeps_rows_and_their_scope(roles):
+    """«Сохранить» без изменений не пересоздаёт строки и не расширяет область.
+
+    Раньше набор заменялся delete + bulk_create, и область «свой отдел»
+    молча превращалась в «вся компания» (умолчание столбца).
+    """
+    a, b = roles
+    row_a = PositionRole.objects.create(company_slug=COMPANY, position_id=5, role=a,
+                                        scope_kind=ScopeKind.DEPARTMENT)
+    row_b = PositionRole.objects.create(company_slug=COMPANY, position_id=5, role=b)
+
+    assignment.set_position_roles(COMPANY, 5, [a.id, b.id])
+
+    rows = {r.role_id: r for r in PositionRole.objects.filter(company_slug=COMPANY,
+                                                             position_id=5)}
+    assert {rows[a.id].id, rows[b.id].id} == {row_a.id, row_b.id}
+    assert rows[a.id].scope_kind == ScopeKind.DEPARTMENT
+    assert rows[b.id].scope_kind == ScopeKind.COMPANY
+
+
+@pytest.mark.django_db
+def test_explicit_scope_updates_existing_row_in_place(roles):
+    a, _ = roles
+    row = PositionRole.objects.create(company_slug=COMPANY, position_id=5, role=a)
+
+    assignment.set_position_roles(COMPANY, 5, [a.id],
+                                  scopes={a.id: ScopeKind.DEPARTMENT})
+
+    row.refresh_from_db()
+    assert row.scope_kind == ScopeKind.DEPARTMENT
+    assert PositionRole.objects.filter(company_slug=COMPANY, position_id=5).count() == 1
+
+
+@pytest.mark.django_db
+def test_new_role_takes_given_scope_or_company_by_default(roles):
+    a, b = roles
+    assignment.set_position_roles(COMPANY, 5, [a.id, b.id],
+                                  scopes={b.id: ScopeKind.DEPARTMENT})
+    got = dict(PositionRole.objects.filter(company_slug=COMPANY, position_id=5)
+               .values_list("role_id", "scope_kind"))
+    assert got == {a.id: ScopeKind.COMPANY, b.id: ScopeKind.DEPARTMENT}
+
+
+@pytest.mark.django_db
+def test_removed_role_is_deleted_others_keep_their_id(roles):
+    a, b = roles
+    keep = PositionRole.objects.create(company_slug=COMPANY, position_id=5, role=a,
+                                       scope_kind=ScopeKind.DEPARTMENT)
+    PositionRole.objects.create(company_slug=COMPANY, position_id=5, role=b)
+
+    assignment.set_position_roles(COMPANY, 5, [a.id])
+
+    assert list(PositionRole.objects.filter(company_slug=COMPANY, position_id=5)
+                .values_list("id", "scope_kind")) == [(keep.id, ScopeKind.DEPARTMENT)]
+
+
+@pytest.mark.django_db
+def test_site_scope_is_rejected_for_position_role(roles):
+    """«Свой объект» резолвер по держателю вычислять не умеет (models.py)."""
+    a, _ = roles
+    with pytest.raises(ScopeInvalid):
+        assignment.set_position_roles(COMPANY, 5, [a.id], scopes={a.id: ScopeKind.SITE})
+    assert not PositionRole.objects.filter(company_slug=COMPANY, position_id=5).exists()
 
 
 # ── Личные назначения ─────────────────────────────────────────────────────

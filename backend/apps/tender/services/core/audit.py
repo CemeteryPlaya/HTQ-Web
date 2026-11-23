@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Callable
 
 from apps.tender.models import AuditLog
+from apps.users import interface as users
 
 #: object_type → ``can_view(request, object_id) -> bool``.
 _HISTORY_ACCESS: dict[str, Callable[[object, str], bool]] = {}
@@ -55,3 +56,15 @@ def history(object_type: str, object_id: str) -> list[dict]:
          "created_at": row.created_at.isoformat()}
         for row in rows.order_by("created_at")
     ]
+
+
+def history_with_names(object_type: str, object_id: str) -> list[dict]:
+    """Журнал для экрана «История»: те же строки, что ``history``, плюс
+    ``actor_name`` (ФИО учётки; ``None`` — действие системы или удалённая
+    учётка). Проверку доступа делает вызывающий (``can_view_history``)."""
+    rows = history(object_type, object_id)
+    ids = {row["actor_id"] for row in rows if row["actor_id"] is not None}
+    names = {b["id"]: b["full_name"] for b in users.get_users_brief(ids)} if ids else {}
+    for row in rows:
+        row["actor_name"] = names.get(row["actor_id"])
+    return rows

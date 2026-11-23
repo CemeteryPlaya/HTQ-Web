@@ -11,7 +11,7 @@ B5.1, настоящий ``create_preliminary``);
 from __future__ import annotations
 
 import pytest
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import AgreementStatus, AuditLog, InvoiceStatus, KpiRecord, KpiStatus
 from apps.bpp.services.agreements import agreements as agreement_service
@@ -73,7 +73,7 @@ def test_ac015_preliminary_then_confirmed_on_paid(company_context):
     slug = company_context["slug"]
     _, new, _, record = _world()
     _set(new, InvoiceStatus.TO_PAY)
-    payments.mark_paid(s.actor(slug, BUH, "bpp-buh"), new.pk, pay_date=timezone.localdate(),
+    payments.mark_paid(s.actor(slug, BUH, "bpp-buh"), new.pk, pay_date=platform_today(),
                        amount=D("2450000.00"))
     got = _fresh(record)
     assert got.status == KpiStatus.CONFIRMED and got.status_changed_at is not None
@@ -84,7 +84,7 @@ def test_partially_paid_keeps_preliminary(company_context):
     slug = company_context["slug"]
     _, new, _, record = _world()
     _set(new, InvoiceStatus.TO_PAY)
-    payments.mark_paid(s.actor(slug, BUH, "bpp-buh"), new.pk, pay_date=timezone.localdate(),
+    payments.mark_paid(s.actor(slug, BUH, "bpp-buh"), new.pk, pay_date=platform_today(),
                        amount=D("1000000.00"))
     assert _fresh(record).status == KpiStatus.PRELIMINARY
 

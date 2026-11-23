@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import date
 
 from django.http import Http404, HttpResponse
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.access import interface as access
 from apps.hr import interface as hr
@@ -132,7 +132,7 @@ def project_structure(request, project_id: str):
     project = _project(request, project_id)
     raw = request.GET.get("on", "")
     try:
-        on = date.fromisoformat(raw) if raw else timezone.localdate()
+        on = date.fromisoformat(raw) if raw else platform_today()
     except ValueError as exc:
         raise DomainError("E-VAL-01", "Дата — в формате ГГГГ-ММ-ДД.",
                           fields=[{"field": "on", "message": "Неверная дата"}]) from exc

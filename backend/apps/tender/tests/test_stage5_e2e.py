@@ -40,6 +40,7 @@ from apps.tender.models import TenderRequest, TenderRequestItem
 from apps.tender.tests import helpers as h
 from apps.tender.tests.stage5 import _lines, send
 from apps.tender.tests.test_award_signoff import decide, route, td_position
+from htqweb.platform_time import platform_today
 from htqweb.tenancy.db import use_company
 
 pytestmark = pytest.mark.django_db
@@ -134,7 +135,7 @@ def _tender(world, req: dict) -> None:
     world.inv = inv
     world.key_of = {v: k for k, v in inv.items()}
 
-    valid = timezone.localdate() + timedelta(days=45)
+    valid = platform_today() + timedelta(days=45)
     with use_company(world.slug):
         from apps.tender.models import Invitation, Tender
 
@@ -195,7 +196,7 @@ def _handover(world) -> dict[tuple[str, str], str]:
 
 def _send_invoice(world, invoice_id, number: str) -> Invoice:
     inv, _ = invoice_service.update_draft(world.sn, invoice_id, expected_version=None, data={
-        "ext_number": number, "ext_date": timezone.localdate()})
+        "ext_number": number, "ext_date": platform_today()})
     _attach(inv)
     invoice_service.submit(world.sn, inv.id, expected_version=None)
     return decisions.decide(world.fd, inv.id, decision="pay")
@@ -204,7 +205,7 @@ def _send_invoice(world, invoice_id, number: str) -> Invoice:
 def _activate(world, agreement_id) -> Agreement:
     agr, _ = agreement_service.update_draft(world.sn, agreement_id, expected_version=None,
                                             data={"ext_number": "Д-501",
-                                                  "ext_date": timezone.localdate()})
+                                                  "ext_date": platform_today()})
     _attach(agr, "agreement", "dogovor.pdf")
     agreement_service.submit(world.sn, agr.id, expected_version=None)
     for user_id in (s.FD, GD):
@@ -219,7 +220,7 @@ def _activate(world, agreement_id) -> Agreement:
 
 
 def _pay(world, inv: Invoice, amount) -> Invoice:
-    return payments.mark_paid(world.buh, inv.id, pay_date=timezone.localdate(),
+    return payments.mark_paid(world.buh, inv.id, pay_date=platform_today(),
                               amount=Decimal(str(amount)))
 
 
@@ -240,7 +241,7 @@ def _receive(world, key: str, kind: str, rows) -> str:
     by_name = {**{a["name"]: a["award_id"] for a in awards["lines"]},
                **{a["kind"]: a["award_id"] for a in awards["extras"]}}
     receipt = ok(h.call("post", f"tenders/{world.tender_id}/receipts", world.slug, h.SN, {
-        "invitation_id": world.inv[key], "received_at": str(timezone.localdate()),
+        "invitation_id": world.inv[key], "received_at": str(platform_today()),
         "kind": kind, "lines": [{"award_id": by_name[name], "qty": qty} for name, qty in rows]}),
         201)
     return receipt["id"]
@@ -294,7 +295,7 @@ def test_request_to_closed_tender_through_real_bpp(world):
     assert stages(world) == {"A": "awaiting_final_payment", "B": "received"}
     with use_company(world.slug):
         b_goods.refresh_from_db()
-        assert b_goods.received_at == timezone.localdate()     # приёмка — на счёте БЗО
+        assert b_goods.received_at == platform_today()     # приёмка — на счёте БЗО
 
         _close(world, b_goods)
         _close(world, b_deliv)
