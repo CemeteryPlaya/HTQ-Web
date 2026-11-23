@@ -131,3 +131,4 @@ existing_models.py
 
 # claude-code-harness — служебное состояние плагина
 .harness/
+frontend/tests/e2e/
