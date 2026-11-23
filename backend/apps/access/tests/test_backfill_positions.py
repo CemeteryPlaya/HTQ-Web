@@ -634,8 +634,12 @@ def test_list_equal_to_a_preset_but_wider_scope_is_not_that_level_role(company_s
     links = list(PositionRole.objects.filter(company_slug=slug, position_id=position.id))
     assert [link.role.code for link in links] == [custom_role_code(slug, position.id)]
     assert links[0].scope_kind == ScopeKind.COMPANY
-    # Узлы — ровно как у hr-middle: различие только в области.
-    assert _role_rows(links[0].role) == _role_rows(Role.objects.get(code="hr-middle"))
+    # Узлы — ровно как у hr-middle по старой таблице ключей: различие только
+    # в области (узлы access/0030+ пресету неизвестны).
+    table_nodes = {node for node, _flags in legacy_roles.KEY_TO_NODE.values()}
+    middle = {node: flags for node, flags in _role_rows(Role.objects.get(code="hr-middle")).items()
+              if node in table_nodes}
+    assert _role_rows(links[0].role) == middle
 
 
 def test_list_without_hr_keys_gets_no_role_and_is_reported(company_schema, capsys):
@@ -694,7 +698,11 @@ def test_custom_nodes_of_each_preset_equal_the_level_role(level):
     nodes, deferred = custom_role_nodes(legacy.LEVEL_PRESETS[level], legacy_roles.KEY_TO_NODE)
     assert deferred == []
     role = Role.objects.get(code=legacy_roles.ROLE_CODES[level])
-    assert nodes == _role_rows(role)
+    # Узлы старой таблицы: личное дело, кадровые документы и рекрутинг
+    # (access/0030+) пришли в роли уровней позже и пресету неизвестны.
+    table_nodes = {node for node, _flags in legacy_roles.KEY_TO_NODE.values()}
+    assert nodes == {node: flags for node, flags in _role_rows(role).items()
+                     if node in table_nodes}
 
 
 @pytest.mark.parametrize("key", sorted(legacy.ALL_KEYS - legacy_roles.DEFERRED_KEYS))
