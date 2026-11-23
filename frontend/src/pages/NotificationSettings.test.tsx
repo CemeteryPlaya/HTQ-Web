@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/renderWithProviders';
 
@@ -30,7 +30,14 @@ vi.mock('@/api/notifications', () => ({
   },
 }));
 
+const initialPrefs = prefs.value;
+
 describe('NotificationSettings', () => {
+  // Тест меняет prefs.value как хочет: исходное — после каждого, даже упавшего.
+  afterEach(() => {
+    prefs.value = initialPrefs;
+  });
+
   it('колокольчик выключить нельзя', async () => {
     renderWithProviders(<NotificationSettings />);
     const bell = await screen.findByRole('switch', { name: /колокольчик/i });
@@ -49,7 +56,6 @@ describe('NotificationSettings', () => {
     renderWithProviders(<NotificationSettings />);
     expect(await screen.findByText(/бот портала пока не настроен/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /подключить telegram/i })).toBeNull();
-    prefs.value = { ...prefs.value, telegram_available: true };
   });
 
   it('Telegram без привязанного чата включить нельзя — сначала подключить', async () => {
@@ -63,7 +69,6 @@ describe('NotificationSettings', () => {
     renderWithProviders(<NotificationSettings />);
     expect(await screen.findByRole('switch', { name: 'Задачи и доски' })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Утренняя сводка' })).toBeInTheDocument();
-    prefs.value = { ...prefs.value, telegram: false, telegram_linked: false };
   });
 
   it('раздел переключается частично', async () => {
@@ -72,7 +77,14 @@ describe('NotificationSettings', () => {
     renderWithProviders(<NotificationSettings />);
     await userEvent.click(await screen.findByRole('switch', { name: 'Задачи и доски' }));
     expect(savePrefs).toHaveBeenCalledWith({ telegram_groups: { tasks: false } });
-    prefs.value = { ...prefs.value, telegram: false, telegram_linked: false };
+  });
+
+  it('ответ без списка разделов не роняет страницу', async () => {
+    const { telegram_groups: _omit, ...rest } = { ...prefs.value, telegram: true, telegram_linked: true };
+    prefs.value = rest as typeof prefs.value;
+    renderWithProviders(<NotificationSettings />);
+    expect(await screen.findByText('Разделы в Telegram')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Задачи и доски' })).toBeNull();
   });
 
   it('без включённого Telegram разделов нет', async () => {
@@ -88,6 +100,5 @@ describe('NotificationSettings', () => {
     expect(await screen.findByText('Подключён')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Отключить' }));
     expect(unlinkTelegram).toHaveBeenCalled();
-    prefs.value = { ...prefs.value, telegram_linked: false };
   });
 });

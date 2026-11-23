@@ -164,7 +164,7 @@ export default function NotificationSettings() {
                 </div>
               </div>
               <div className="divide-y">
-                {prefs.telegram_groups.map(({ key, label, enabled }) => {
+                {(prefs.telegram_groups ?? []).map(({ key, label, enabled }) => {
                   const text = t(`notifications.groups.${key}`, label);
                   return (
                     <div key={key} className="flex items-center justify-between gap-4 p-4">
