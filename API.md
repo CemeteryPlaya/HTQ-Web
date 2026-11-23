@@ -1749,8 +1749,9 @@ schema the platform can run on.
 | `POST notifications/<id>/read`, `…/unread`, `POST notifications/read-all` | Прочтение, 204 |
 | `DELETE notifications/<id>/delete` | Удалить своё, 204 |
 | `GET` / `PATCH prefs` | Каналы `bell/email/telegram` + `telegram_linked` + `telegram_available` (бот настроен); колокольчик выключить нельзя (лента задач идёт только в него) — 422 `E-NTF-01`; Telegram без привязанного чата — 422 `E-NTF-02` |
+| `DELETE telegram/link` | Отвязка с портала: чат стирается, Telegram выключается, в чат уходит прощание (best-effort); ответ — как `GET prefs` |
 | `POST telegram/link` | Ссылка на бота с одноразовым кодом (15 мин); бот не настроен (нет токена, имени или секрета вебхука) — 503 `E-NTF-03` |
-| `POST telegram/webhook` | Вебхук бота, `auth=None`; без верного `X-Telegram-Bot-Api-Secret-Token` — 403 |
+| `POST telegram/webhook` | Вебхук бота, `auth=None`; без верного `X-Telegram-Bot-Api-Secret-Token` — 403; ответ бота (`/start <код>`, `/stop`, справка) уходит телом ответа вебхука `{method: sendMessage, chat_id, text}`, иначе `{ok: true}`; привязка — только в личном чате, чат переходит к последнему привязавшему, Telegram включается автоматически |
 
 ---
 

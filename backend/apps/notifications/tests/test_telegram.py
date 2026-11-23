@@ -6,7 +6,7 @@ import pytest
 from django.test import Client
 
 from apps.access.tests.helpers import token
-from apps.notifications.models import TelegramLink
+from apps.notifications.models import ChannelPrefs, TelegramLink
 
 BASE = "/api/notifications/v1"
 
@@ -21,7 +21,7 @@ def test_link_flow(settings):
     assert started["url"].startswith("https://t.me/htq_notify_bot?start=")
     code = started["url"].rsplit("=", 1)[1]
 
-    update = {"message": {"chat": {"id": 555}, "text": f"/start {code}"}}
+    update = {"message": {"chat": {"id": 555, "type": "private"}, "text": f"/start {code}"}}
     wrong = Client().post(f"{BASE}/telegram/webhook", data=json.dumps(update),
                           content_type="application/json",
                           HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="nope")
@@ -31,6 +31,10 @@ def test_link_flow(settings):
                        HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="s3cret")
     assert ok.status_code == 200
     assert TelegramLink.objects.get(user_id=7).chat_id == "555"
+    body = ok.json()
+    assert body["method"] == "sendMessage" and body["chat_id"] == 555
+    assert body["text"].startswith("Telegram подключён")
+    assert ChannelPrefs.objects.get(user_id=7).telegram is True
 
 
 @pytest.mark.django_db
@@ -65,3 +69,104 @@ def test_link_without_bot_is_503(settings, missing):
     response = Client().post(f"{BASE}/telegram/link", **auth)
     assert response.status_code == 503 and response.json()["code"] == "E-NTF-03"
     assert not TelegramLink.objects.exists()
+
+
+def _bot(settings):
+    settings.NOTIFY_TELEGRAM_BOT_TOKEN = "123:bot"
+    settings.NOTIFY_TELEGRAM_BOT_NAME = "htq_notify_bot"
+    settings.NOTIFY_TELEGRAM_WEBHOOK_SECRET = "s3cret"
+
+
+def _auth(uid):
+    return {"HTTP_AUTHORIZATION": f"Bearer {token(user_id=uid, sub=str(uid))}"}
+
+
+def _code(uid):
+    url = Client().post(f"{BASE}/telegram/link", **_auth(uid)).json()["url"]
+    return url.rsplit("=", 1)[1]
+
+
+def _say(text, chat_type="private", chat_id=555):
+    update = {"message": {"chat": {"id": chat_id, "type": chat_type}, "text": text}}
+    return Client().post(f"{BASE}/telegram/webhook", data=json.dumps(update),
+                         content_type="application/json",
+                         HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="s3cret")
+
+
+@pytest.mark.django_db
+def test_group_chat_cannot_link(settings):
+    _bot(settings)
+    code = _code(7)
+    body = _say(f"/start {code}", chat_type="group").json()
+    assert body["text"].startswith("Подключите бота в личном чате")
+    assert not TelegramLink.objects.exclude(chat_id="").exists()
+    assert _say(f"/start {code}").json()["text"].startswith("Telegram подключён")
+    assert TelegramLink.objects.get(user_id=7).chat_id == "555"
+
+
+@pytest.mark.django_db
+def test_used_code_is_stale(settings):
+    _bot(settings)
+    code = _code(7)
+    _say(f"/start {code}")
+    assert _say(f"/start {code}").json()["text"].startswith("Ссылка устарела")
+
+
+@pytest.mark.django_db
+def test_same_chat_moves_to_second_user(settings):
+    _bot(settings)
+    _say(f"/start {_code(7)}")
+    _say(f"/start {_code(8)}")
+    first = TelegramLink.objects.get(user_id=7)
+    assert first.chat_id == "" and ChannelPrefs.objects.get(user_id=7).telegram is False
+    assert TelegramLink.objects.get(user_id=8).chat_id == "555"
+    assert ChannelPrefs.objects.get(user_id=8).telegram is True
+
+
+@pytest.mark.django_db
+def test_stop_unlinks(settings):
+    _bot(settings)
+    _say(f"/start {_code(7)}")
+    body = _say("/stop").json()
+    assert body["text"].startswith("Уведомления отключены")
+    assert TelegramLink.objects.get(user_id=7).chat_id == ""
+    assert ChannelPrefs.objects.get(user_id=7).telegram is False
+    assert _say("/stop").json()["text"].startswith("Уведомления отключены")
+
+
+@pytest.mark.django_db
+def test_plain_text_gets_help(settings):
+    _bot(settings)
+    for text in ("/start", "привет"):
+        assert _say(text).json()["text"].startswith("Это бот уведомлений портала HTQ")
+
+
+@pytest.mark.django_db
+def test_update_without_message_is_ok(settings):
+    _bot(settings)
+    response = Client().post(f"{BASE}/telegram/webhook",
+                             data=json.dumps({"edited_message": {"text": "x"}}),
+                             content_type="application/json",
+                             HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN="s3cret")
+    assert response.status_code == 200 and response.json() == {"ok": True}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("fails", [False, True])
+def test_delete_link_from_portal(settings, monkeypatch, fails):
+    from apps.notifications.services import telegram_api
+    _bot(settings)
+    sent = []
+
+    def fake(chat_id, text, **kw):
+        sent.append((chat_id, text))
+        if fails:
+            raise telegram_api.TelegramError("down")
+
+    monkeypatch.setattr(telegram_api, "send_message", fake)
+    _say(f"/start {_code(7)}")
+    response = Client().delete(f"{BASE}/telegram/link", **_auth(7))
+    assert response.status_code == 200
+    assert response.json()["telegram_linked"] is False
+    assert sent and sent[0][0] == "555"
+    assert sent[0][1].startswith("Telegram отключён на портале")

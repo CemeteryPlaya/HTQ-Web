@@ -133,8 +133,22 @@ def prefs(request):
 
 
 @api_view(methods=("POST",))
-def telegram_link(request):
+def _telegram_link_post(request):
     return {"url": telegram.start_link(request.token.user_id)}
+
+
+@api_view(methods=("DELETE",))
+def _telegram_link_delete(request):
+    telegram.disconnect(request.token.user_id)
+    return _prefs_payload(request.token.user_id)
+
+
+def telegram_link(request):
+    if request.method == "POST":
+        return _telegram_link_post(request)
+    if request.method == "DELETE":
+        return _telegram_link_delete(request)
+    return json_error("Method Not Allowed", 405)
 
 
 @api_view(methods=("POST",), auth=None)
@@ -145,6 +159,5 @@ def telegram_webhook(request):
         update = json.loads(request.body or b"{}")
     except ValueError:
         return json_error("Bad Request", 400)
-    if isinstance(update, dict):
-        telegram.complete_link(update)
-    return {"ok": True}
+    reply = telegram.handle_update(update) if isinstance(update, dict) else None
+    return reply or {"ok": True}

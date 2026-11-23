@@ -616,7 +616,8 @@ SELF_SERVICE: dict[str, dict[str, str]] = {
     "notifications": {
         "feed": "self", "feed_history": "self", "read_one": "self",
         "unread_one": "self", "read_all": "self", "delete_one": "self",
-        "_prefs_get": "self", "_prefs_patch": "self", "telegram_link": "self",
+        "_prefs_get": "self", "_prefs_patch": "self", "_telegram_link_post": "self",
+        "_telegram_link_delete": "self",
     },
     "bpp": {},
     # Тендерный модуль (docs/plans/2026-10-06-tender-master-plan.md): под
