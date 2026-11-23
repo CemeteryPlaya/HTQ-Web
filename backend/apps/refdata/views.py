@@ -20,6 +20,7 @@ from . import models, schemas
 from .services import articles as article_rules
 from .services import editing
 from .services import production_calendar as calendar
+from htqweb.platform_time import platform_today
 
 READ_ONLY_FIELDS = {"id", "created_at", "updated_at"}
 
@@ -162,7 +163,6 @@ def _date_query(request, name: str):
 
 @api_view(methods=("GET",))
 def production_calendar(request):
-    from django.utils import timezone
 
     from apps.core.services import require_service
 
@@ -173,7 +173,7 @@ def production_calendar(request):
     end, err = _date_query(request, "date__lte")
     if err:
         return err
-    start = start or timezone.localdate().replace(day=1)
+    start = start or platform_today().replace(day=1)
     end = end or (start + timedelta(days=31))
     if start > end:
         return json_error("date__gte must be before date__lte", 400)

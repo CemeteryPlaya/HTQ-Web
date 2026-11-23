@@ -14,7 +14,7 @@ import uuid
 from datetime import timedelta
 from decimal import Decimal
 
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     AgreementStatus,
@@ -70,7 +70,7 @@ def agreement_on_review(slug, *amounts):
     agr = agreement_service.create_from_plan(author, [str(i.id) for i in req.items.all()])
     agr, _ = agreement_service.update_draft(author, agr.id, expected_version=None, data={
         "counterparty_id": str(invoice_flow._counterparty("100000000009").pk),
-        "ext_number": "Д-1", "ext_date": timezone.localdate()})
+        "ext_number": "Д-1", "ext_date": platform_today()})
     invoice_flow._attach(agr, "agreement", "dogovor.pdf")  # скан обязателен для отправки, ТЗ §21
     agreement_service.submit(author, agr.id, expected_version=None)
     agr.refresh_from_db()
@@ -97,7 +97,7 @@ def fill(actor, offer, counterparty, *, price=None, prices=None, kp=True, keep=N
         "counterparty_id": str(counterparty.pk),
         "lines": [{"source_line_id": str(line.source_line_id), "price": value}
                   for line, value in zip(lines, values, strict=True)],
-        "delivery_date": timezone.localdate() + timedelta(days=10),
+        "delivery_date": platform_today() + timedelta(days=10),
         "payment_terms": "postpay", "justification": JUSTIFICATION, **extra}
     offer = offers.update_draft(actor, offer.id, expected_version=None, data=data)
     if kp:
@@ -114,7 +114,7 @@ def filed(actor, source, counterparty, *, price, source_type=INVOICE, **extra):
 def orm_invoice_source(amounts, *, author_id, alt_limit=3) -> Invoice:
     """Счёт без договора «На рассмотрении ФД» с позициями ``amounts`` прямо в
     базе — для транзакционных тестов (проекта, бюджета и маршрутов нет)."""
-    project_id, today = uuid.uuid4(), timezone.localdate()
+    project_id, today = uuid.uuid4(), platform_today()
     request = PurchaseRequest.objects.create(
         number=f"ЗЗ-2026-{PurchaseRequest.objects.count() + 1:06d}", author_id=author_id,
         initiator_role="sn", project_id=project_id, article_id=uuid.uuid4(),

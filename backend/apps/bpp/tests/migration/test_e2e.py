@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import AccountableFundsRequest, Agreement, Invoice
 from apps.bpp.services.accountable import accountable as accountable_service
@@ -35,7 +35,7 @@ def test_work_continues_on_migrated_documents(company_context, tmp_path):
     to_pay = Invoice.objects.get(basis="no_contract", status="to_pay")
     s.user(BUH)
     paid = payments.mark_paid(s.actor(slug, BUH, "bpp-buh"), to_pay.id,
-                              pay_date=timezone.localdate(), amount=to_pay.amount,
+                              pay_date=platform_today(), amount=to_pay.amount,
                               pp_number="5001")
     assert paid.status == "paid"
 

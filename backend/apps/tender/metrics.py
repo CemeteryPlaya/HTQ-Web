@@ -28,6 +28,7 @@ from datetime import timedelta
 from django.db import connection
 from django.db.models import Count, Max
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.core.services import ServiceDisabled, service_enabled
 from apps.refdata import interface as refdata
@@ -73,7 +74,7 @@ def _stale() -> dict:
     try:
         holders = (signoff.current_holders(Tender.SIGNOFF_SUBJECT_TYPE, [pk for pk, _ in rows])
                    if rows else {})
-        today = timezone.localdate()
+        today = platform_today()
         stale = sum(
             1 for pk, updated_at in rows
             if _elapsed_working_days(
@@ -91,7 +92,7 @@ def _stale() -> dict:
 def _overdue() -> dict:
     if not service_enabled("bpp"):
         return {}
-    today = timezone.localdate()
+    today = platform_today()
     overdue = 0
     try:
         for tender in Tender.objects.filter(status__in=(TenderStatus.HANDED_OVER,

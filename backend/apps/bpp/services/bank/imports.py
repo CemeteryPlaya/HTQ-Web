@@ -46,6 +46,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models.bank import (
     BankImport,
@@ -213,7 +214,7 @@ def _period(period_from, period_to, found: dict) -> tuple[date, date, list[str]]
                           fields=[{"field": field, "message": message} for field in missing])
     if end < start:
         raise _invalid("period_to", "Дата «по» периода выписки не может быть раньше даты «с».")
-    if end > timezone.localdate():
+    if end > platform_today():
         raise _invalid("period_to", "Период выписки не может заканчиваться позже сегодняшнего "
                                     "дня.")
     return start, end, notes

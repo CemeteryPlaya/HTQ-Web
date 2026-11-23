@@ -22,6 +22,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.management.commands.seed_bpp_demo import bin_with_checksum
 from apps.refdata.models import ExchangeRate
@@ -67,7 +68,7 @@ def _lines(items, rows) -> list[dict]:
             out.append({"item_id": str(item.pk), "participates": True, "price": price,
                         "qty": qty or str(item.qty), "is_analog": bool(analog),
                         "analog_note": analog or "",
-                        "delivery_date": timezone.localdate() + timedelta(days=21)})
+                        "delivery_date": platform_today() + timedelta(days=21)})
     return out
 
 
@@ -79,7 +80,7 @@ def build(slug: str, *, close: bool = True, rate_on=None, offers_from: str = "AB
         n = TenderRequest.objects.count() + 1
         uom = h.pcs()
         goods_art, other_art = uuid.uuid4(), uuid.uuid4()
-        need = timezone.localdate() + timedelta(days=30)
+        need = platform_today() + timedelta(days=30)
         req = TenderRequest.objects.create(
             number=f"ЗТ-2026-{900 + n:06d}", author_id=author, initiator_role="sn",
             project_id=uuid.uuid4(), article_id=goods_art, purchase_type="goods",
@@ -125,7 +126,7 @@ def build(slug: str, *, close: bool = True, rate_on=None, offers_from: str = "AB
         inv = {"A": invite("A", cp=cp_a), "B": invite("B", cp=cp_b),
                "C": invite("C", prospect=prospects["C"]), "D": invite("D", prospect=prospects["D"]),
                "E": invite("E", prospect=prospects["E"])}
-        valid = timezone.localdate() + timedelta(days=45)
+        valid = platform_today() + timedelta(days=45)
         payloads = {
             "A": {"currency_code": "KZT", "with_vat": True, "vat_rate": "16", "valid_until": valid,
                   "lines": _lines(items, [("238000", None, ""), ("219000", None, ""),
@@ -157,7 +158,7 @@ def build(slug: str, *, close: bool = True, rate_on=None, offers_from: str = "AB
                        event=lambda kind, meta: access.log_event(decliner.invitation, kind,
                                                                  meta=meta))
         ExchangeRate.objects.update_or_create(
-            currency_code="USD", on_date=rate_on or timezone.localdate(),
+            currency_code="USD", on_date=rate_on or platform_today(),
             defaults={"rate": USD_RATE, "source": "manual"})
         if close:
             Tender.objects.filter(pk=tender.pk).update(

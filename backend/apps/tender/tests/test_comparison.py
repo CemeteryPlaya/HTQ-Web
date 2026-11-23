@@ -17,6 +17,7 @@ from apps.tender.models import Tender
 from apps.tender.tests import helpers as h
 from apps.tender.tests import stage5
 from htqweb.tenancy.db import use_company
+from htqweb.platform_time import platform_today
 
 pytestmark = pytest.mark.django_db
 D = Decimal
@@ -118,12 +119,11 @@ def test_missing_rate_is_null_with_warning(company_context):
 def test_expired_validity_is_warned(world):
     from datetime import timedelta
 
-    from django.utils import timezone
 
     from apps.tender.models import Offer
     with use_company(world.slug):
         Offer.objects.filter(invitation=world.inv["C"], status="submitted").update(
-            valid_until=timezone.localdate() - timedelta(days=1))
+            valid_until=platform_today() - timedelta(days=1))
     table = _table(world)
     assert _supplier(table, world, "C")["valid_expired"] is True
     assert any(w["code"] == "valid_expired" for w in table["warnings"])

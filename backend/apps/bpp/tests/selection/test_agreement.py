@@ -6,7 +6,7 @@ from __future__ import annotations
 from decimal import Decimal as D
 
 import pytest
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     Agreement,
@@ -66,7 +66,7 @@ def _on_review(slug, *amounts, limit=20_000_000, positions=False):
     agr = agreement_service.create_from_plan(author, [str(i.id) for i in req.items.all()])
     agr, _ = agreement_service.update_draft(author, agr.id, expected_version=None, data={
         "counterparty_id": str(invoice_flow._counterparty("100000000009").pk),
-        "ext_number": "Д-1", "ext_date": timezone.localdate()})
+        "ext_number": "Д-1", "ext_date": platform_today()})
     common.with_file(agr, "agreement")
     agr = agreement_service.submit(author, agr.id, expected_version=None)
     return author, agr, route
@@ -150,7 +150,7 @@ def test_new_agreement_by_voted_alternative_has_the_gd_stage_preapproved(company
     new = Agreement.objects.get(pk=offer.result_id)
 
     new, _ = agreement_service.update_draft(author, new.id, expected_version=None, data={
-        "ext_number": "Д-2", "ext_date": timezone.localdate()})
+        "ext_number": "Д-2", "ext_date": platform_today()})
     common.with_file(new, "agreement")
     agreement_service.submit(author, new.id, expected_version=None)
 

@@ -12,6 +12,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     Agreement,
@@ -62,7 +63,7 @@ def agreement(amount, *, status=AgreementStatus.ON_REVIEW, currency="KZT", autho
     return Agreement.objects.create(
         number=f"ДГ-2026-{700000 + n:06d}", project_id=uuid.uuid4(), article_id=uuid.uuid4(),
         counterparty=counterparty_ or cp(50 + n), ext_number=f"Д-{n}",
-        ext_date=timezone.localdate(), amount=D(str(amount)), currency_code=currency,
+        ext_date=platform_today(), amount=D(str(amount)), currency_code=currency,
         status=status, author_id=author_id, parent_agreement=parent)
 
 

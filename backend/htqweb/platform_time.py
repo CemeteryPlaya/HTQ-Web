@@ -32,3 +32,16 @@ def platform_today(moment: datetime.datetime | None = None) -> datetime.date:
     """
     moment = moment or timezone.now()
     return moment.astimezone(ZoneInfo(settings.PLATFORM_TIME_ZONE)).date()
+
+
+def platform_date(field: str):
+    """Выражение ORM «дата момента ``field`` в поясе платформы».
+
+    Фильтр ``<поле>__date`` режет по ``TIME_ZONE`` (UTC): документ, отправленный
+    в 02:00 по Алматы, попал бы во вчерашний день отбора «с … по …». Отбор по
+    дате, которую человек видит в реестре, —
+    ``rows.alias(day=platform_date("created_at")).filter(day__gte=...)``.
+    """
+    from django.db.models.functions import TruncDate
+
+    return TruncDate(field, tzinfo=ZoneInfo(settings.PLATFORM_TIME_ZONE))

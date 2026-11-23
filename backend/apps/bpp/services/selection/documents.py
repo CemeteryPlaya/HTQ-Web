@@ -25,7 +25,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.db import transaction
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     AlternativeOffer,
@@ -65,7 +65,7 @@ def kind_for(offer: AlternativeOffer) -> str:
     if offer.source_type == AGREEMENT:
         return AGREEMENT
     amount_kzt = offer.amount_kzt if offer.amount_kzt is not None else offer.amount
-    return AGREEMENT if money(amount_kzt) > calc.threshold(timezone.localdate()) else INVOICE
+    return AGREEMENT if money(amount_kzt) > calc.threshold(platform_today()) else INVOICE
 
 
 def _author(rows: list[PurchaseRequestItem]) -> Actor:

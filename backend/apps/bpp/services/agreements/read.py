@@ -11,7 +11,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.db.models import Q
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import Agreement, AgreementStatus
 from apps.bpp.services.actor import Actor
@@ -222,7 +222,7 @@ def search_for_invoice(actor: Actor, *, project_id, article_id, query: str = "",
     """BR-046, AC-007: договоры для счёта — только «Действует», тот же проект и
     статья, срок не истёк, у закрытого — остаток > 0; поиск по номеру по
     документу, системному номеру и наименованию от 2 символов."""
-    on_date = on_date or timezone.localdate()
+    on_date = on_date or platform_today()
     rows = (Agreement.objects
             .filter(status=AgreementStatus.ACTIVE, parent_agreement__isnull=True,
                     project_id=project_id, article_id=article_id)

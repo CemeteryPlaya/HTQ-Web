@@ -19,6 +19,7 @@ from decimal import Decimal
 from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     Agreement,
@@ -208,7 +209,7 @@ def recalc(inv: Invoice) -> str | None:
     предупреждение НДС для формы. Курса НБРК на дату нет — ``amount_kzt``
     пустая до отправки (там отказ ``E-REF-05``)."""
     warning = None
-    on_date = inv.ext_date or timezone.localdate()
+    on_date = inv.ext_date or platform_today()
     if inv.agreement_id:
         agr = inv.agreement
         inv.with_vat, inv.vat_rate, inv.vat_source = agr.with_vat, agr.vat_rate, agr.vat_source
@@ -267,7 +268,7 @@ def _snapshot(inv: Invoice) -> dict:
 
 def new_invoice(actor: Actor, *, rows: list[PurchaseRequestItem], agreement: Agreement | None,
                  quantities: dict[str, Decimal], amounts: dict[str, Decimal]) -> Invoice:
-    today = timezone.localdate()
+    today = platform_today()
     request = rows[0].request
     inv = Invoice(
         number=next_number("СЧ"), author_id=actor.user_id,
@@ -396,7 +397,7 @@ def update_draft(actor: Actor, invoice_id, *, expected_version: int | None,
                                                               "purchase_type")):
             setattr(inv, key, data[key])
     inv.amount = money(inv.amount or 0)
-    if inv.ext_date and inv.ext_date > timezone.localdate():
+    if inv.ext_date and inv.ext_date > platform_today():
         raise DomainError("E-VAL-01", "Дата счёта контрагента — не позже сегодняшней.",
                           fields=[{"field": "ext_date", "message": "≤ сегодня"}])
     if inv.due_date and inv.ext_date and inv.due_date < inv.ext_date:

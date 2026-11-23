@@ -23,6 +23,7 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 from django.test import Client
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     BankImport,
@@ -69,7 +70,7 @@ def _inv(status: str, amount, *, recon: str = ReconStatus.NO_DATA, paid_bank=0,
     return Invoice.objects.create(
         number=f"СЧ-2026-9{next(_numbers):05d}", project_id=project_id or PROJECT,
         article_id=article_id or ARTICLE, counterparty=cp, ext_number=str(next(_numbers)),
-        ext_date=timezone.localdate(), amount=amount, currency_code=currency, rate=rate,
+        ext_date=platform_today(), amount=amount, currency_code=currency, rate=rate,
         # Как ``invoices.recalc``: тенге — сама сумма, валюта без курса — пусто.
         amount_kzt=(amount if currency == "KZT"
                     else (amount * rate).quantize(D("0.01")) if rate else None),
@@ -94,7 +95,7 @@ class _Statement:
         template = StatementTemplate.objects.create(name="CSV банка", format="csv")
         self.account = OrgBankAccount.objects.create(iban=common.iban(next(_regs)),
                                                      bic="HSBKKZKX", template=template)
-        today = timezone.localdate()
+        today = platform_today()
         self.imp = BankImport.objects.create(
             number=f"ВП-2026-{next(_numbers):04d}", account=self.account, format="csv",
             period_from=today - timedelta(days=90), period_to=today,
@@ -123,7 +124,7 @@ def _get(slug, user_id, code, url=URL, **params):
 
 def _world(slug) -> dict:
     """Счета во всех состояниях, которые различают показатели."""
-    today = timezone.localdate()
+    today = platform_today()
     stale_day = bank_days_before(today, dashboard.BANK_WAIT_WORKING_DAYS + 1)
     w = {
         "fd": _inv(InvoiceStatus.UNDER_REVIEW, 100),
@@ -198,7 +199,7 @@ def test_each_indicator_equals_the_registry_count_by_its_link(company_context):
     assert by_project["fd"]["count"] == 1 and by_project["to_pay"]["count"] == 0
 
     # Период — только у банковских показателей и по дате платежа; очереди — нет.
-    today = timezone.localdate()
+    today = platform_today()
     week = {"period_from": (today - timedelta(days=6)).isoformat(),
             "period_to": today.isoformat()}
     period = _check_links(slug, week)
@@ -245,7 +246,7 @@ def test_underpaid_and_overpaid_sums(company_context):
 
 def test_bank_unconfirmed_counts_three_working_days(company_context):
     slug = company_context["slug"]
-    today = timezone.localdate()
+    today = platform_today()
     edge = bank_days_before(today, 3)
     older = bank_days_before(today, 4)
     on_edge = _inv(InvoiceStatus.PAID, 100)
@@ -294,8 +295,8 @@ def test_article_chart_limit_committed_paid_fact(company_context):
     # 80 «на проверке» — в «Оплачено факт» только 120.
     paid = _inv(InvoiceStatus.PAID, 200, project_id=proj.id, article_id=s.metal().id)
     bank = _Statement()
-    bank.pay(paid, 120, timezone.localdate())
-    bank.pay(paid, 80, timezone.localdate(), state=PaymentMatchState.REVIEW)
+    bank.pay(paid, 120, platform_today())
+    bank.pay(paid, 80, platform_today(), state=PaymentMatchState.REVIEW)
 
     rows = dashboard.article_chart(proj.id, actor=invoice_flow._fd(slug))
 
@@ -322,7 +323,7 @@ def test_paid_fact_by_article_counts_only_confirmed_matches(company_context):
     загрузки не входят. Статья счёта — ``Invoice.article_id``."""
     project, other = uuid.uuid4(), uuid.uuid4()
     metal, design, empty = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    today = timezone.localdate()
+    today = platform_today()
     bank = _Statement()
 
     first = _inv(InvoiceStatus.PAID, 1000, project_id=project, article_id=metal)
@@ -357,7 +358,7 @@ def test_unmatched_link_only_for_bank_viewers_and_amount_in_kzt(company_context)
     from apps.refdata.models import ExchangeRate
 
     slug = company_context["slug"]
-    today = timezone.localdate()
+    today = platform_today()
     ExchangeRate.objects.update_or_create(currency_code="USD", on_date=today,
                                           defaults={"rate": D("500"), "source": "nbrk"})
     bank = _Statement()
@@ -399,8 +400,8 @@ def test_invoices_off_drops_invoice_indicators_and_charts(company_context):
     _switch_off(company_context["id"], "bpp_invoices")
 
     body = dashboard.dashboard(invoice_flow._fd(slug),
-                               dashboard.Filters(period_from=timezone.localdate(),
-                                                 period_to=timezone.localdate()))
+                               dashboard.Filters(period_from=platform_today(),
+                                                 period_to=platform_today()))
 
     assert [row["key"] for row in body["indicators"]] == ["unmatched"]
     assert body["weekly_paid"] == [] and body["top_counterparties"] == []
@@ -477,7 +478,7 @@ def test_authors_are_invoice_authors_visible_to_the_actor(company_context):
 
 def test_top10_ties_are_ordered_by_name(company_context):
     slug = company_context["slug"]
-    today = timezone.localdate()
+    today = platform_today()
     bank = _Statement()
     for name in ("ТОО «Бета»", "ТОО «Альфа»"):
         inv = _inv(InvoiceStatus.PAID, 100, cp=_cp(name), recon=ReconStatus.FULL,
@@ -491,7 +492,7 @@ def test_top10_ties_are_ordered_by_name(company_context):
 
 def test_weekly_and_top10(company_context):
     slug = company_context["slug"]
-    today = timezone.localdate()
+    today = platform_today()
     monday = today - timedelta(days=today.weekday())
     bank = _Statement()
     cps = [_cp(f"ТОО «Поставщик {n:02d}»") for n in range(12)]
@@ -585,7 +586,7 @@ def test_five_year_period_is_the_limit_and_open_periods_do_not_explode(company_c
     assert (weeks[0]["week_start"], weeks[-1]["week_start"], len(weeks)) == (
         "2019-12-30", "2024-12-30", 262)
 
-    today = timezone.localdate()
+    today = platform_today()
     monday = today - timedelta(days=today.weekday())
     inv = _inv(InvoiceStatus.PAID, 100, recon=ReconStatus.FULL, paid_bank=100)
     _Statement().pay(inv, 100, today)
@@ -603,7 +604,7 @@ def test_unmatched_counterparty_filter_compares_bin_normalised(company_context):
     """Фильтр контрагента у «Не сопоставлено» (M-d) сравнивает БИН так же, как
     автосверка и кандидаты: без пробелов и регистра с обеих сторон."""
     slug = company_context["slug"]
-    today = timezone.localdate()
+    today = platform_today()
     cp = _cp()
     reg = cp.reg_number
     foreign = invoice_flow._counterparty("AB123", country_code="GB", name="Foreign Ltd")

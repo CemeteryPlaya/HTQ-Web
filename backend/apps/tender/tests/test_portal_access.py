@@ -21,6 +21,7 @@ from django.core.cache import cache
 from django.db import DatabaseError, connection, transaction
 from django.test import Client, override_settings
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.tender.models import (
     DeviceBinding,
@@ -61,7 +62,7 @@ def build(slug: str, *, token: str | None = None, status: str = "intake",
         req = TenderRequest.objects.create(
             number=f"ЗТ-2026-{n:06d}", author_id=h.SN, initiator_role="sn",
             project_id=uuid.uuid4(), status="in_tender", delivery_address="Астана, ул. 1",
-            need_date=timezone.localdate() + timedelta(days=20),
+            need_date=platform_today() + timedelta(days=20),
             needs_works=True, works_scope="Монтаж", works_plan_amount=500000)
         uom = h.pcs()
         TenderRequestItem.objects.create(request=req, line_no=1, name="Лист 10 мм",

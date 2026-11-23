@@ -22,6 +22,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     AccountableFundsRequest,
@@ -90,7 +91,7 @@ class Writer:
     def __init__(self, report, actor_id: int):
         self.report = report
         self.actor_id = actor_id
-        self.today = timezone.localdate()
+        self.today = platform_today()
         self._units: dict[str, str | None] = {}
 
     def uom(self, text: str, *, kind: str, old_id) -> str:

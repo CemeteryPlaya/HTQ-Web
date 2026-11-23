@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.interface import closing_docs_pending_for_user, find_by_number
 from apps.bpp.models import (
@@ -90,7 +90,7 @@ def _invoice(slug, *amounts, counterparty=None, limit=20_000_000, ext_date=None,
     cp = counterparty or _counterparty()
     inv, _ = service.update_draft(sn, inv.id, expected_version=None, data={
         "counterparty_id": str(cp.pk), "ext_number": "145",
-        "ext_date": ext_date or timezone.localdate()})
+        "ext_date": ext_date or platform_today()})
     _attach(inv)
     return sn, proj, inv
 
@@ -165,7 +165,7 @@ def _active_agreement(slug, amount):
     agr = agreement_service.create_from_plan(sn, [str(i.id) for i in req.items.all()])
     agr, _ = agreement_service.update_draft(sn, agr.id, expected_version=None, data={
         "counterparty_id": str(_counterparty("100000000009").pk), "ext_number": "Д-1",
-        "ext_date": timezone.localdate()})
+        "ext_date": platform_today()})
     _attach(agr, "agreement", "dogovor.pdf")
     agreement_service.submit(sn, agr.id, expected_version=None)
     for user_id in (s.FD, GD):
@@ -303,7 +303,7 @@ def test_partial_then_full_payment_and_overpay_is_br052(company_context):
     slug = company_context["slug"]
     _, _, inv = _to_pay(slug, 1000)
     buh = _buh(slug)
-    today = timezone.localdate()
+    today = platform_today()
     inv = payments.mark_paid(buh, inv.id, pay_date=today, amount=400, pp_number="11")
     assert inv.status == InvoiceStatus.PARTIALLY_PAID
     assert _code(lambda: payments.mark_paid(buh, inv.id, pay_date=today, amount=700)) == "BR-052"
@@ -316,12 +316,12 @@ def test_unmark_only_while_bank_has_not_confirmed(company_context):
     slug = company_context["slug"]
     _, _, inv = _to_pay(slug, 1000)
     buh = _buh(slug)
-    inv = payments.mark_paid(buh, inv.id, pay_date=timezone.localdate(), amount=1000)
+    inv = payments.mark_paid(buh, inv.id, pay_date=platform_today(), amount=1000)
     mark = inv.payments.get()
     inv = payments.unmark(buh, inv.id, mark.pk, comment="Ошибка в сумме платежа")
     assert inv.status == InvoiceStatus.TO_PAY
 
-    inv = payments.mark_paid(buh, inv.id, pay_date=timezone.localdate(), amount=1000)
+    inv = payments.mark_paid(buh, inv.id, pay_date=platform_today(), amount=1000)
     Invoice.objects.filter(pk=inv.pk).update(paid_bank_amount=Decimal("1000"))
     mark = inv.payments.filter(cancelled_at__isnull=True).get()
     with pytest.raises(DomainError) as exc:
@@ -334,7 +334,7 @@ def test_closing_docs_after_payment_only(company_context):
     sn, _, inv = _to_pay(slug, 1000)
     buh = _buh(slug)
     assert _code(lambda: payments.request_docs(buh, inv.id)) == "E-STS-01"
-    payments.mark_paid(buh, inv.id, pay_date=timezone.localdate(), amount=1000)
+    payments.mark_paid(buh, inv.id, pay_date=platform_today(), amount=1000)
 
     inv = payments.request_docs(buh, inv.id)
     assert inv.status == InvoiceStatus.AWAITING_DOCS
@@ -367,7 +367,7 @@ def test_closing_docs_are_for_author_fd_and_buh_and_only_requested_types(company
     slug = company_context["slug"]
     sn, _, inv = _to_pay(slug, 1000)
     buh = _buh(slug)
-    payments.mark_paid(buh, inv.id, pay_date=timezone.localdate(), amount=1000)
+    payments.mark_paid(buh, inv.id, pay_date=platform_today(), amount=1000)
     payments.request_docs(buh, inv.id, docs={"avr": False, "waybill": True,
                                              "vat_invoice": False})
     s.grant(slug, s.TD, "bpp-td")
@@ -432,7 +432,7 @@ def test_possible_split_flag_d17(company_context):
     slug = company_context["slug"]
     cp = _counterparty()
     sn, proj, first = _submitted(slug, Decimal("2000000"), counterparty=cp,
-                                 ext_date=timezone.localdate() - timedelta(days=5))
+                                 ext_date=platform_today() - timedelta(days=5))
     _, _, second = _invoice(slug, Decimal("2000000"), proj=proj, sn=sn, counterparty=cp)
     second, _ = service.update_draft(sn, second.id, expected_version=None,
                                      data={"ext_number": "146"})

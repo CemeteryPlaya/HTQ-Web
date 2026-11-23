@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import date
 
 from django.db import transaction
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import Invoice, InvoiceStatus
 from apps.bpp.services.actor import Actor
@@ -52,7 +52,7 @@ def decide(actor: Actor, invoice_id, *, decision: str, planned_pay_date: date | 
     if decision != "pay":
         comment = service.comment_of(comment)
     else:
-        today = timezone.localdate()
+        today = platform_today()
         if planned_pay_date and planned_pay_date < today:
             raise DomainError("E-VAL-01", "Плановая дата оплаты — не раньше сегодняшней.",
                               fields=[{"field": "planned_pay_date", "message": "≥ сегодня"}])

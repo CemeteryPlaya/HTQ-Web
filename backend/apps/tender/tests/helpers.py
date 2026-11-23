@@ -12,6 +12,7 @@ from datetime import timedelta
 
 from django.test import Client
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.access.models import Role, RoleAssignment, ScopeKind
 from apps.access.tests.helpers import token
@@ -118,7 +119,7 @@ def item(name: str = "Труба 57×3,5", qty="10", price="1500", **extra) -> d
 def body(proj, art=None, *, role: str = "sn", items=None, **extra) -> dict:
     data = {"initiator_role": role, "project_id": str(proj.id),
             "article_id": str((art or article()).id), "purchase_type": "goods",
-            "need_date": str(timezone.localdate() + timedelta(days=14)),
+            "need_date": str(platform_today() + timedelta(days=14)),
             "justification": "Нужно для монтажа каркаса",
             "items": items if items is not None else [item()]}
     data.update(extra)

@@ -20,6 +20,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import Invoice, InvoiceBasis, InvoiceStatus, PaymentMark
 from apps.bpp.services.actor import Actor
@@ -72,7 +73,7 @@ def mark_paid(actor: Actor, invoice_id, *, pay_date: date, amount, pp_number: st
     if amount <= 0:
         raise DomainError("E-VAL-01", "Сумма оплаты — больше нуля.",
                           fields=[{"field": "amount", "message": "> 0"}])
-    if pay_date > timezone.localdate():
+    if pay_date > platform_today():
         raise DomainError("E-VAL-01", "Дата оплаты — не позже сегодняшней.",
                           fields=[{"field": "pay_date", "message": "≤ сегодня"}])
     paid = paid_total(inv)
@@ -211,7 +212,7 @@ def return_docs(actor: Actor, invoice_id, *, comment: str) -> Invoice:
 def closing_docs_pending_for_user(user_id: int) -> list[dict]:
     """Счета автора в «Ждёт закрывающих документов» — контракт §2.6 для
     ежедневной сводки (A3.2, D-13): ``[{invoice_id, number, title, url, since}]``."""
-    today = timezone.localdate()
+    today = platform_today()
     out = []
     for inv in (Invoice.objects.filter(author_id=user_id, status=InvoiceStatus.AWAITING_DOCS)
                 .order_by("docs_requested_at")):

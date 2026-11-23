@@ -15,6 +15,7 @@ from decimal import Decimal
 import pytest
 from django.core.cache import cache
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp import metrics
 from apps.bpp.interface import closing_docs_pending_for_user
@@ -192,7 +193,7 @@ def test_failed_bank_imports_of_the_last_week(company_context):
     template = StatementTemplate.objects.create(name="CSV банка", format=StatementFormat.CSV)
     account = OrgBankAccount.objects.create(iban="KZ000000000000000000", bic="HSBKKZKX",
                                             template=template)
-    today = timezone.localdate()
+    today = platform_today()
 
     def made(number, status, age_days):
         row = BankImport.objects.create(number=number, account=account,
@@ -228,7 +229,7 @@ def test_invoice_queues_follow_the_real_lifecycle(company_context):
     decisions.decide(invoice_flow._fd(slug), inv.id, decision="pay")
     assert _invoice_values() == (0, 1, 0)          # к оплате — очередь БУХ
 
-    buh, today = invoice_flow._buh(slug), timezone.localdate()
+    buh, today = invoice_flow._buh(slug), platform_today()
     payments.mark_paid(buh, inv.id, pay_date=today, amount=400)
     # «Оплачено частично» остаётся в очереди БУХ — как вкладка «К оплате».
     assert _invoice_values() == (0, 1, 0)
@@ -270,7 +271,7 @@ def test_invoices_off_at_the_company_drop_the_invoice_metrics(company_context):
 
 def _local(days_ago: int, at: time) -> datetime:
     return timezone.make_aware(datetime.combine(
-        timezone.localdate() - timedelta(days=days_ago), at))
+        platform_today() - timedelta(days=days_ago), at))
 
 
 def test_invoice_metrics_by_status_boundary_and_migration(company_context):

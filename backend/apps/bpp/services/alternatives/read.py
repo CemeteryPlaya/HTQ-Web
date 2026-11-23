@@ -69,6 +69,7 @@ from apps.project import interface as projects
 from apps.refdata import interface as refdata
 from apps.users import interface as users
 from htqweb.errors import DomainError
+from htqweb.platform_time import platform_date
 
 __all__ = [
     "FeedFilters", "can_view", "card", "comparison", "deviation_pct", "feed", "get_visible",
@@ -252,9 +253,9 @@ def _feed_part(kind: str, actor: Actor, filters: FeedFilters):
         rows = rows.filter(amount__lte=filters.amount_to)
     rows = _annotate(kind, rows, actor)
     if filters.sent_from:
-        rows = rows.filter(sent_at__date__gte=filters.sent_from)
+        rows = rows.alias(day_from=platform_date("sent_at")).filter(day_from__gte=filters.sent_from)
     if filters.sent_to:
-        rows = rows.filter(sent_at__date__lte=filters.sent_to)
+        rows = rows.alias(day_to=platform_date("sent_at")).filter(day_to__lte=filters.sent_to)
     if filters.without_offers:
         rows = rows.filter(offers_count=0)
     if filters.mine is not None:

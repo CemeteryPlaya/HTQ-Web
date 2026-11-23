@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 from django.db import connection
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.tender.models import NumberSequence
 
@@ -30,7 +30,7 @@ RETURNING last
 
 
 def next_number(prefix: str, *, width: int = 6, year: int | None = None) -> str:
-    year = year or timezone.localdate().year
+    year = year or platform_today().year
     with connection.cursor() as cursor:
         cursor.execute(_SQL, [prefix, year])
         (value,) = cursor.fetchone()

@@ -17,7 +17,7 @@ import openpyxl
 import pytest
 from django.db.models import Sum
 from django.test import Client
-from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import AuditLog, Invoice
 from apps.bpp.models.bank import (
@@ -290,7 +290,7 @@ def test_cancel_import_recalcs_frees_the_buh_mark_and_reupload_reconciles(
         slug, django_capture_on_commit_callbacks):
     _, _, inv = _payable(slug, D("1000"))
     buh = invoice_flow._buh(slug)
-    inv = payments.mark_paid(buh, inv.id, pay_date=timezone.localdate(), amount=1000)
+    inv = payments.mark_paid(buh, inv.id, pay_date=platform_today(), amount=1000)
     account = common.org_account()
     docs = [_doc(account, "601", "1000.00", f"Оплата по счёту {inv.number}")]
     imp = _upload(django_capture_on_commit_callbacks, account, docs)

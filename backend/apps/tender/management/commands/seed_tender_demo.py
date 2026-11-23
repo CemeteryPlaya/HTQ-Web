@@ -45,6 +45,7 @@ from types import SimpleNamespace
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.access import interface as access
 from apps.bpp import interface as bpp
@@ -185,7 +186,7 @@ class Command(BaseCommand):
     def _request(self, ctx: Ctx, project_id: str, key: str, title: str, items: list[tuple],
                  **extra) -> TenderRequest:
         goods, _other = self._articles()
-        need = timezone.localdate() + timedelta(days=30)
+        need = platform_today() + timedelta(days=30)
         draft = crud.create_draft(ctx, {
             "initiator_role": "sn", "project_id": project_id, "article_id": goods,
             "purchase_type": "goods", "need_date": need,
@@ -277,7 +278,7 @@ class Command(BaseCommand):
                 continue
             out.append({"item_id": str(item.pk), "participates": True, "price": str(price),
                         "qty": str(qty if qty is not None else item.qty),
-                        "delivery_date": timezone.localdate() + timedelta(days=21),
+                        "delivery_date": platform_today() + timedelta(days=21),
                         "is_analog": bool(analog), "analog_note": analog or ""})
         return out
 
@@ -304,7 +305,7 @@ class Command(BaseCommand):
                    self._invite(ctx, tender, {"prospect_id": str(silent.pk)})]
         self._publish(ctx, tender)
         a, b, c, d, _e = invited
-        valid = timezone.localdate() + timedelta(days=45)
+        valid = platform_today() + timedelta(days=45)
         # A: всё в KZT с НДС, доставка в цене, СМР суммой, аванс 30 %.
         self._offer(a, {
             "currency_code": "KZT", "with_vat": True, "vat_rate": "16", "valid_until": valid,

@@ -16,6 +16,7 @@ from decimal import Decimal
 import pytest
 from django.test import Client
 from django.utils import timezone
+from htqweb.platform_time import platform_today
 
 from apps.bpp.models import (
     Agreement,
@@ -56,7 +57,7 @@ def _agreement(*, status=AgreementStatus.ON_REVIEW, author_id=s.SN, amount=5000,
     n = next(_SEQ)
     return Agreement.objects.create(
         number=f"ДГ-2026-{600000 + n:06d}", project_id=uuid.uuid4(), article_id=uuid.uuid4(),
-        counterparty=_cp(), ext_number=f"Д-{n}", ext_date=timezone.localdate(),
+        counterparty=_cp(), ext_number=f"Д-{n}", ext_date=platform_today(),
         amount=D(str(amount)), status=status, author_id=author_id, **extra)
 
 
@@ -167,7 +168,7 @@ def test_feed_row_positions_sent_and_filters(company_context):
     assert _ids(_feed(slug, s.FD, q="нет такой")) == set()
     assert _ids(_feed(slug, s.FD, amount_from="151")) == set()
     assert _ids(_feed(slug, s.FD, amount_to="150", project_id=str(proj.id))) == {str(inv.pk)}
-    today = timezone.localdate().isoformat()
+    today = platform_today().isoformat()
     assert _ids(_feed(slug, s.FD, sent_from=today, sent_to=today)) == {str(inv.pk)}
     for params in ({"kind": "act"}, {"mine": "maybe"}, {"source": "invoice:1"},
                    {"amount_from": "abc"}, {"sent_from": "30.09.2026"}):
