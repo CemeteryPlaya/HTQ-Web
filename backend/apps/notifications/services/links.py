@@ -63,10 +63,14 @@ def absolute(path: str, slug: str | None) -> str:
     return f"{base}{path}" if base else path
 
 
-def absolute_for(user_id: int, slug: str | None, path: str) -> str:
+def link_target(user_id: int, slug: str | None) -> str | None:
+    """Компания, на чей поддомен ссылка действительно ведёт; ``None`` — на
+    голый домен (там выбор компании), если человека в компанию не пустят."""
     resolved = link_company(user_id, slug)
     if resolved is not None and not companies.user_may_enter_company(user_id, resolved):
-        # Поддомен, куда человека не пустят, — не ссылка: ведём на голый домен,
-        # там выбор компании.
-        resolved = None
-    return absolute(path, resolved)
+        return None
+    return resolved
+
+
+def absolute_for(user_id: int, slug: str | None, path: str) -> str:
+    return absolute(path, link_target(user_id, slug))

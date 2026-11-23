@@ -152,3 +152,15 @@ def test_httpx_does_not_log_request_urls():
     # В адресе запроса к Bot API — токен бота.
     assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
     assert logging.getLogger("httpcore").getEffectiveLevel() >= logging.WARNING
+
+
+def test_telegram_link_for_unenterable_company_is_bare_domain(setup, calls):
+    from apps.companies.models import CompanyMembership
+    from django.core.cache import cache
+    CompanyMembership.objects.filter(user_id=setup.pk).update(login_allowed=False)
+    cache.clear()
+    delivery.deliver(_delivery(setup).id)
+    payload = calls[0]
+    assert payload["reply_markup"]["inline_keyboard"][0][0]["url"] == "https://htq.group/tasks/5"
+    assert "Hi-Tech Qazaqstan" not in payload["text"]
+    assert payload["text"].startswith("📋 Задачи и доски\n<b>")

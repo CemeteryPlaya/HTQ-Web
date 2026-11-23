@@ -84,7 +84,7 @@ def _send_telegram(item: Delivery) -> bool:
     link = TelegramLink.objects.filter(user_id=note.recipient_id).exclude(chat_id="").first()
     if not token or link is None:
         return False
-    link_slug = links.link_company(note.recipient_id, note.company_slug or None)
+    link_slug = links.link_target(note.recipient_id, note.company_slug or None)
     company = companies.get_company(link_slug) if link_slug else None
     text, markup = telegram_format.render(
         group_key=groups.group_of(note.event, note.target_type),
