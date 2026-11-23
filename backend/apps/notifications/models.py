@@ -73,6 +73,8 @@ class ChannelPrefs(models.Model):
     bell = models.BooleanField(default=True, db_default=True)
     email = models.BooleanField(default=True, db_default=True)
     telegram = models.BooleanField(default=False, db_default=False)
+    #: Ключи групп событий (``services/groups.py``), выключенных для Telegram.
+    telegram_muted = models.JSONField(default=list, blank=True)
 
 
 class TelegramLink(models.Model):
