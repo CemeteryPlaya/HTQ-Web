@@ -31,7 +31,7 @@
 
 ---
 
-### Задача 1: Группы событий и выключенные группы в настройках
+### Task 1: Группы событий и выключенные группы в настройках
 
 **Файлы:**
 - Создать: `backend/apps/notifications/services/groups.py`
@@ -56,7 +56,7 @@
 - [ ] **Шаг 4:** тот же прогон — PASS; `../.venv/Scripts/python.exe manage.py makemigrations notifications --check --dry-run` (с переменными dev-БД из CLAUDE.md) — «No changes detected».
 - [ ] **Шаг 5: коммит** `feat(notifications): группы событий для Telegram`.
 
-### Задача 2: Ссылка на первоисточник под получателя
+### Task 2: Ссылка на первоисточник под получателя
 
 **Файлы:**
 - Создать: `backend/apps/notifications/services/links.py`
@@ -86,7 +86,7 @@
 - [ ] **Шаг 5:** `pytest apps/notifications -q` — PASS (в т.ч. прежние `test_digest.py`, `test_delivery.py`).
 - [ ] **Шаг 6: коммит** `feat(notifications): ссылка уведомления вычисляется на сервере и ведёт в компанию получателя`.
 
-### Задача 3: Почта отдельно, Telegram — по группам
+### Task 3: Почта отдельно, Telegram — по группам
 
 **Файлы:**
 - Изменить: `backend/apps/notifications/services/center.py` (`notify`)
@@ -109,7 +109,7 @@
 - [ ] **Шаг 4:** `pytest apps/notifications apps/tasks/tests/test_task_notify.py -q` (если такого файла нет — `apps/tasks -k notif -q`) — PASS.
 - [ ] **Шаг 5: коммит** `feat(notifications): Telegram получает все события, почта — только важные`.
 
-### Задача 4: Отправка в Telegram — вид, проверка получателя, ошибки
+### Task 4: Отправка в Telegram — вид, проверка получателя, ошибки
 
 **Файлы:**
 - Создать: `backend/apps/notifications/services/telegram_api.py`
@@ -146,7 +146,7 @@
 - [ ] **Шаг 4:** `pytest apps/notifications -q` — PASS.
 - [ ] **Шаг 5: коммит** `feat(notifications): сообщение в Telegram — раздел, заголовок, текст и кнопка «Открыть»`.
 
-### Задача 5: Разговор с ботом и отвязка с портала
+### Task 5: Разговор с ботом и отвязка с портала
 
 **Файлы:**
 - Изменить: `backend/apps/notifications/services/telegram.py`
@@ -184,7 +184,7 @@
 - [ ] **Шаг 4:** `pytest apps/notifications apps/access/tests/test_gate.py -q` — PASS.
 - [ ] **Шаг 5: коммит** `feat(notifications): бот отвечает на привязку, /stop и отвязка с портала`.
 
-### Задача 6: Группы в настройках (API) и регистрация вебхука
+### Task 6: Группы в настройках (API) и регистрация вебхука
 
 **Файлы:**
 - Изменить: `backend/apps/notifications/schemas.py` (`PrefsPatch.telegram_groups: Optional[dict[str, bool]] = None`)
@@ -209,7 +209,7 @@
 - [ ] **Шаг 4:** тот же прогон — PASS.
 - [ ] **Шаг 5: коммит** `feat(notifications): выбор разделов Telegram и команда регистрации вебхука`.
 
-### Задача 7: Страница настроек — статус, отключение, разделы
+### Task 7: Страница настроек — статус, отключение, разделы
 
 **Файлы:**
 - Изменить: `frontend/src/api/notifications.ts`
@@ -233,7 +233,7 @@
 - [ ] **Шаг 4:** тот же прогон — PASS; `npx eslint src/pages/NotificationSettings.tsx src/api/notifications.ts`; `npx tsc --noEmit -p tsconfig.app.json` — число ошибок не больше, чем до правки (сейчас 141).
 - [ ] **Шаг 5: коммит** `feat(frontend): разделы уведомлений в Telegram и отключение бота`.
 
-### Задача 8: Вход сохраняет адрес целиком
+### Task 8: Вход сохраняет адрес целиком
 
 **Файлы:**
 - Изменить: `frontend/src/pages/Login.tsx:12`
@@ -248,7 +248,7 @@
 - [ ] **Шаг 4:** PASS.
 - [ ] **Шаг 5: коммит** `fix(frontend): после входа ссылка из уведомления открывается с параметрами`.
 
-### Задача 9: Документация и общая проверка
+### Task 9: Документация и общая проверка
 
 **Файлы:**
 - Изменить: `CLAUDE.md` (абзац «Центр уведомлений»: Telegram — все события по группам, почта — `deliver=True`; ссылка — `links.path_for`/`absolute_for`; сторож групп `test_groups.py` и зеркала `test_links_mirror.py`; команда вебхука и ранбук)
