@@ -11,7 +11,7 @@ def deliver(self, delivery_id: int) -> None:
     try:
         delivery.deliver(delivery_id)
     except delivery.RetryLater as exc:
-        raise self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
+        raise self.retry(exc=exc, countdown=exc.countdown or 60 * (self.request.retries + 1))
 
 
 @shared_task

@@ -4,13 +4,14 @@ import pytest
 from django.core import mail
 
 from apps.notifications.models import Delivery, Notification
-from apps.notifications.services import delivery
+from apps.notifications.services import delivery, telegram_api
 from apps.users.models import User
 
 
 @pytest.fixture
 def row(db):
-    user = User.objects.create(username="ivanov", email="ivanov@htq.test", password="x")
+    user = User.objects.create(username="ivanov", email="ivanov@htq.test", password="x",
+                               status="active")
     note = Notification.objects.create(recipient_id=user.pk, event="e", title="Счёт оплачен",
                                        url="/bpp/invoices/1")
     return note
@@ -64,10 +65,10 @@ def _telegram_rejects(monkeypatch, token):
     import httpx
 
     def post(url, **kwargs):
-        return httpx.Response(403, request=httpx.Request("POST", url),
-                              json={"ok": False, "description": "Forbidden: bot was blocked"})
+        return httpx.Response(500, request=httpx.Request("POST", url),
+                              json={"ok": False, "description": f"oops {token}"})
 
-    monkeypatch.setattr(delivery.httpx, "post", post)
+    monkeypatch.setattr(telegram_api.httpx, "post", post)
 
 
 @pytest.mark.django_db
@@ -85,7 +86,7 @@ def test_telegram_error_does_not_leak_the_bot_token(row, settings, monkeypatch, 
         delivery.deliver(retried.id)
     retried.refresh_from_db()
     assert token not in retried.last_error and token not in str(exc.value)
-    assert "403" in retried.last_error
+    assert "500" in retried.last_error and "***" in retried.last_error
 
     retried.attempts = delivery.MAX_ATTEMPTS - 1
     retried.save(update_fields=["attempts"])

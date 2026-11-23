@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-import httpx
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
@@ -18,10 +17,12 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.notifications.models import Delivery, DeliveryState, TelegramLink
+from apps.companies import interface as companies
 from apps.users import interface as users
 from htqweb.fallback import fallback
 
-from . import links
+from . import groups, links, telegram, telegram_api, telegram_format
+from .telegram_api import TelegramBlocked, TelegramError  # noqa: F401
 
 MAX_ATTEMPTS = 5
 
@@ -43,11 +44,13 @@ REDELIVER_BATCH = 200
 
 
 class RetryLater(Exception):
-    pass
+    def __init__(self, message: str = "", countdown: int | None = None):
+        super().__init__(message)
+        self.countdown = countdown
 
 
-class TelegramError(Exception):
-    """Сбой отправки в Telegram — текст без адреса запроса (в нём токен бота)."""
+def _link(note) -> str:
+    return links.absolute_for(note.recipient_id, note.company_slug or None, note.url)
 
 
 def _send_email(item: Delivery) -> bool:
@@ -56,31 +59,38 @@ def _send_email(item: Delivery) -> bool:
     if not email:
         return False
     note = item.notification
-    body = "\n\n".join(part for part in (note.title, note.text, links.absolute_for(note.recipient_id, note.company_slug or None, note.url)) if part)
+    body = "\n\n".join(part for part in (note.title, note.text, _link(note)) if part)
     send_mail(note.title, body, None, [email], fail_silently=False)
+    return True
+
+
+def _recipient_may_receive(note) -> bool:
+    """Доступ мог измениться, пока доставка стояла в очереди (спека §8.5а)."""
+    uid = note.recipient_id
+    brief = users.get_user_brief(uid)
+    if not brief or not brief.get("is_active"):
+        return False
+    slug = note.company_slug
+    if slug:
+        member_of = set(companies.user_company_slugs(uid))
+        if not ({slug, *companies.companies_delegating_bpp_to(slug)} & member_of):
+            return False
     return True
 
 
 def _send_telegram(item: Delivery) -> bool:
     token = getattr(settings, "NOTIFY_TELEGRAM_BOT_TOKEN", "")
-    link = TelegramLink.objects.filter(user_id=item.notification.recipient_id).exclude(
-        chat_id="").first()
-    if not token or link is None:
-        return False
     note = item.notification
-    text = "\n".join(part for part in (note.title, note.text, links.absolute_for(note.recipient_id, note.company_slug or None, note.url)) if part)
-    try:
-        response = httpx.post(f"https://api.telegram.org/bot{token}/sendMessage",
-                              json={"chat_id": link.chat_id, "text": text,
-                                    "disable_web_page_preview": True}, timeout=10.0)
-    except httpx.HTTPError as exc:
-        # Текст исключения httpx может содержать адрес запроса, а в нём —
-        # токен бота; наружу (last_error, лог, Loki) уходит только тип.
-        # ``from None`` не даёт исходному исключению попасть в traceback.
-        raise TelegramError(f"Telegram недоступен: {type(exc).__name__}") from None
-    if response.is_error:
-        raise TelegramError(f"Telegram ответил {response.status_code}: "
-                            f"{response.text[:300].replace(token, '***')}")
+    link = TelegramLink.objects.filter(user_id=note.recipient_id).exclude(chat_id="").first()
+    if not token or link is None or not _recipient_may_receive(note):
+        return False
+    link_slug = links.link_company(note.recipient_id, note.company_slug or None)
+    company = companies.get_company(link_slug) if link_slug else None
+    text, markup = telegram_format.render(
+        group_key=groups.group_of(note.event, note.target_type),
+        company_name=(company or {}).get("name"), title=note.title, text=note.text,
+        url=links.absolute(note.url, link_slug))
+    telegram_api.send_message(link.chat_id, text, reply_markup=markup)
     return True
 
 
@@ -97,6 +107,13 @@ def deliver(delivery_id: int) -> None:
         item.attempts += 1
         try:
             sent = _SENDERS[item.channel](item)
+        except TelegramBlocked as exc:
+            # Бот заблокирован: повторы бесполезны, привязку снимаем.
+            item.last_error = str(exc)[:1000]
+            item.state = DeliveryState.FAILED
+            item.save(update_fields=["attempts", "last_error", "state"])
+            telegram.unlink(item.notification.recipient_id)
+            return
         except Exception as exc:
             item.last_error = str(exc)[:1000]
             if item.attempts >= MAX_ATTEMPTS:
@@ -115,7 +132,7 @@ def deliver(delivery_id: int) -> None:
             item.sent_at = timezone.now() if sent else None
             item.save(update_fields=["attempts", "state", "sent_at"])
     if retry is not None:
-        raise RetryLater(str(retry)) from retry
+        raise RetryLater(str(retry), countdown=getattr(retry, "retry_after", None)) from retry
 
 
 def redeliver_pending(*, limit: int = REDELIVER_BATCH) -> int:

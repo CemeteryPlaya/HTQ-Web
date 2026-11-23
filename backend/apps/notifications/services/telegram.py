@@ -66,3 +66,13 @@ def complete_link(update: dict) -> bool:
 
 def is_linked(user_id: int) -> bool:
     return TelegramLink.objects.filter(user_id=user_id).exclude(chat_id="").exists()
+
+
+def unlink(user_id: int) -> bool:
+    """Снять привязку (бот заблокирован): стереть чат и выключить Telegram."""
+    from apps.notifications.models import ChannelPrefs
+
+    cleared = TelegramLink.objects.filter(user_id=user_id).exclude(chat_id="").update(
+        chat_id="", link_code="", code_expires_at=None)
+    switched = ChannelPrefs.objects.filter(user_id=user_id, telegram=True).update(telegram=False)
+    return bool(cleared or switched)
