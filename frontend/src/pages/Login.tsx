@@ -9,7 +9,10 @@ const Login = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const location = useLocation();
-    const from = location.state?.from?.pathname || "/myprofile";
+    const fromState = location.state?.from;
+    const from = fromState
+        ? `${fromState.pathname}${fromState.search ?? ''}${fromState.hash ?? ''}`
+        : "/myprofile";
 
     const handleLogin = () => {
         navigate(from, { replace: true });
