@@ -78,18 +78,21 @@ def test_create_site_defaults():
     assert body["color"] == "#0ea5e9"
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_site_name_is_unique():
-    """``transaction=True`` — тестовый феномен (обычный ``django_db``
-    оборачивает тест в ``atomic()``, и необработанный ``IntegrityError``
-    ломает следующий же запрос — ``SET search_path`` в ``finally``
-    ``CompanyContextMiddleware``), не боевой путь: ``ATOMIC_REQUESTS`` нигде
-    не задан, прод работает в autocommit. Подробности —
-    ``test_projects_api.py::test_project_name_must_be_unique``."""
+    """Повтор названия — 409 с понятным текстом (24.11), а не 500 от
+    ``IntegrityError``: объекты заводят и из карточки сотрудника, и там
+    «объект уже есть» — обычная ситуация, а не сбой. Вставка идёт под
+    точкой сохранения, поэтому следующий запрос того же теста не ломается."""
     _site("Алга")
     resp = post_json(Client(), f"{BASE}/sites/", {"name": "Алга"},
                      **auth(admin_token()))
-    assert resp.status_code == 500      # unique violation, как у проектов
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == "Объект с таким названием или кодом уже есть"
+    other = _site("Сазаган")
+    resp = Client().patch(f"{BASE}/sites/{other.id}/", data='{"name": "Алга"}',
+                          content_type="application/json", **auth(admin_token()))
+    assert resp.status_code == 409
 
 
 @pytest.mark.django_db
@@ -138,6 +141,33 @@ def test_site_in_a_project_cannot_be_deleted():
     ProjectSite.objects.create(project=project, site=site)
     resp = Client().delete(f"{BASE}/sites/{site.id}/", **auth(admin_token()))
     assert resp.status_code == 409
+
+
+@pytest.mark.django_db
+def test_site_with_hr_people_cannot_be_deleted():
+    """26.11: сотрудник объекта и командировка на него держат объект голым
+    id — удаление оставило бы их ссылки висеть, поэтому 409 с перечнем."""
+    import datetime
+
+    from apps.hr.models import BusinessTrip, Department, Employee, Position
+
+    site = _site("Аккудук")
+    unit = Department.objects.create(name="Участок (объекты)", path="site_usage_test")
+    post = Position.objects.create(title="Мастер участка (объекты)", department=unit, weight=7701)
+    worker = Employee.objects.create(
+        first_name="Ерлан", last_name="Ахметов", email="erlan.site@htq.test", department=unit,
+        position=post, hire_date=datetime.date(2025, 1, 9), site_id=site.id)
+    BusinessTrip.objects.create(employee=worker, destination="Аккудук", site_id=site.id,
+                                date_from=datetime.date(2026, 12, 1),
+                                date_to=datetime.date(2026, 12, 5))
+
+    resp = Client().delete(f"{BASE}/sites/{site.id}/", **auth(admin_token()))
+
+    assert resp.status_code == 409
+    detail = resp.json()["detail"]
+    assert "сотрудников — 1" in detail and "командировок — 1" in detail
+    assert "задач —" not in detail                       # нулевые не перечисляются
+    assert Site.objects.filter(pk=site.id).exists()
 
 
 # ── связь проект ↔ объект ───────────────────────────────────────────────

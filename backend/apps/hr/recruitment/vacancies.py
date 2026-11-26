@@ -73,7 +73,32 @@ def hired_count(vacancy: Vacancy) -> int:
     return Application.objects.filter(vacancy=vacancy, status=ApplicationStatus.HIRED).count()
 
 
-def serialize(vacancy: Vacancy, *, counts: dict, task: dict | None, people: dict) -> dict:
+def check_site(site_id: int | None, *, current: int | None = None) -> None:
+    """Объект вакансии (26.11): есть в справочнике и не закрыт — закрытый
+    допустим, только если он уже стоит у вакансии (правка других полей)."""
+    if site_id is None:
+        return
+    from apps.hr.services import work_sites
+
+    site = work_sites.brief(site_id)
+    if site is None:
+        raise RecruitmentError("Объект не найден", status=422)
+    if site["status"] == work_sites.CLOSED and site_id != current:
+        raise RecruitmentError(work_sites.closed_detail(site), status=422)
+
+
+def site_names(site_ids) -> dict[int, str]:
+    """Подписи объектов вакансий — одним запросом; «Задачи» выключены — пусто."""
+    from apps.hr.services import work_sites
+
+    ids = {site_id for site_id in site_ids if site_id}
+    if not ids:
+        return {}
+    return {row["id"]: row["name"] for row in work_sites.catalog()["items"] if row["id"] in ids}
+
+
+def serialize(vacancy: Vacancy, *, counts: dict, task: dict | None, people: dict,
+              sites: dict[int, str] | None = None) -> dict:
     stages = counts.get(vacancy.id) or dict.fromkeys(STAGES, 0)
     recruiter_id = task["assignee_id"] if task else None
     return {
@@ -92,6 +117,9 @@ def serialize(vacancy: Vacancy, *, counts: dict, task: dict | None, people: dict
         "close_reason": vacancy.close_reason,
         "close_reason_label": _label(VacancyCloseReason, vacancy.close_reason),
         "desired_start": _iso(vacancy.desired_start),
+        # Где будет работать принятый (26.11); пусто — ЦО.
+        "site_id": vacancy.site_id,
+        "site_name": (sites or {}).get(vacancy.site_id) if vacancy.site_id else None,
         "requested_by": vacancy.requested_by,
         "requested_by_name": people.get(vacancy.requested_by),
         "recruiter_id": recruiter_id,
@@ -108,7 +136,8 @@ def _out_many(vacancies: list[Vacancy]) -> list[dict]:
     tasks = tasks_link.briefs(v.task_id for v in vacancies)
     people = names({v.requested_by for v in vacancies}
                    | {row["assignee_id"] for row in tasks.values()})
-    return [serialize(v, counts=counts, task=tasks.get(v.task_id), people=people)
+    sites = site_names(v.site_id for v in vacancies)
+    return [serialize(v, counts=counts, task=tasks.get(v.task_id), people=people, sites=sites)
             for v in vacancies]
 
 
@@ -175,7 +204,7 @@ def create_for_task(task_id: int, data: dict, actor_id: int | None) -> Vacancy:
         title=position.title, department_id=data["department_id"], position=position,
         requirements=data.get("requirements") or "", headcount=data["headcount"],
         desired_start=data.get("desired_start"), requested_by=actor_id, task_id=task_id,
-        status=OPEN)
+        site_id=data.get("site_id"), status=OPEN)
 
 
 # ── состояние ────────────────────────────────────────────────────────────
@@ -294,8 +323,10 @@ def update(ctx: Ctx, vacancy_id: int, changes: dict, actor_id: int | None) -> Va
         hired = hired_count(vacancy)
         if changes["headcount"] < hired:
             raise RecruitmentError(f"Принято уже {hired} — мест не может быть меньше")
+    if "site_id" in changes:
+        check_site(changes["site_id"], current=vacancy.site_id)
     for field in ("title", "department_id", "position_id", "headcount", "desired_start",
-                  "requirements", "description"):
+                  "requirements", "description", "site_id"):
         if field in changes:
             setattr(vacancy, field, changes[field])
     vacancy.save()

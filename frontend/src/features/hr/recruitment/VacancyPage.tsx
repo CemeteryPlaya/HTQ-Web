@@ -188,6 +188,8 @@ export default function VacancyPage() {
               { hired: vacancy.hired, headcount: vacancy.headcount })}</dd></div>
           <div><dt className="text-xs text-muted-foreground">{t('hr.recruitment.vacancy.desiredStart', 'Выход к')}</dt>
             <dd>{formatDate(vacancy.desired_start)}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">{t('hr.recruitment.vacancy.site', 'Где работать')}</dt>
+            <dd>{vacancy.site_name ?? t('hr.recruitment.request.office', 'Центральный офис')}</dd></div>
           <div><dt className="text-xs text-muted-foreground">{t('hr.recruitment.vacancy.people', 'Заказчик · рекрутер')}</dt>
             <dd>{vacancy.requested_by_name ?? '—'} · {vacancy.recruiter_name
               ?? t('hr.recruitment.noRecruiter', 'рекрутер не назначен')}</dd></div>

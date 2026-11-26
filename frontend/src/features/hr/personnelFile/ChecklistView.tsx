@@ -14,6 +14,7 @@
  * правятся по кнопке «Реквизиты».
  */
 import { useRef, useState, type ChangeEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -91,7 +92,9 @@ function DocumentRow({
   });
 
   const summary = entry
-    ? [entry.title && `«${entry.title}»`, entry.doc_number && `№ ${entry.doc_number}`,
+    // У скана из «Кадровых документов» заголовок описи — подпись документа,
+    // она уже стоит ссылкой выше: второй раз её не повторяем.
+    ? [!doc.source && entry.title && `«${entry.title}»`, entry.doc_number && `№ ${entry.doc_number}`,
       fromIsoDate(entry.doc_date),
       entry.sheets != null && t('hr.personnelFile.sheetsN', '{{n}} л.', { n: entry.sheets })]
       .filter(Boolean).join(' · ')
@@ -102,8 +105,23 @@ function DocumentRow({
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
         <span className="flex min-w-0 items-center gap-2">
           <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="truncate">{doc.name}</span>
+          {/* Подписанный экземпляр кадрового документа (25.11): файл живёт в
+              самом документе — ведём туда, а не качаем из папки дела. */}
+          {doc.source ? (
+            <Link to={doc.source.url} className="truncate text-primary hover:underline">
+              {doc.source.caption.charAt(0).toUpperCase() + doc.source.caption.slice(1)}
+            </Link>
+          ) : (
+            <span className="truncate">{doc.name}</span>
+          )}
           {doc.version_no > 1 && <span className="text-xs text-muted-foreground">v{doc.version_no}</span>}
+          {doc.source && (
+            <span className="shrink-0 rounded-full bg-sky-500/10 px-2 text-[11px] text-sky-700 dark:text-sky-300">
+              {doc.source.doc === 'candidate'
+                ? t('hr.personnelFile.fromRecruitment', 'из рекрутинга')
+                : t('hr.personnelFile.fromHrDocs', 'из кадровых документов')}
+            </span>
+          )}
           {/* Изъят перед архивом: в папке остаётся, в опись не идёт. */}
           {entry?.extracted_at && (
             <span className="shrink-0 rounded-full bg-amber-500/15 px-2 text-[11px] text-amber-800 dark:text-amber-300">

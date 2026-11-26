@@ -22,7 +22,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from django.core.exceptions import PermissionDenied
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.utils import timezone
 
@@ -1445,11 +1445,19 @@ def _list_sites(request):
                 search=_str_param(request, "search")))]
 
 
+# Название и код объекта уникальны в БД; повтор раньше падал IntegrityError
+# (500) вместо понятного отказа.
+_SITE_TAKEN = "Объект с таким названием или кодом уже есть"
+
+
 @api_view(methods=("POST",), body=schemas.SiteCreate, status=201, admin=True, module="tasks", level="admin")
 def _create_site(request, data: schemas.SiteCreate):
-    return schemas.SiteResponse.model_validate(
-        site_service.build_response(site_service.create_site(data.model_dump()))
-    )
+    try:
+        with transaction.atomic():
+            site = site_service.create_site(data.model_dump())
+    except IntegrityError:
+        return json_error(_SITE_TAKEN, 409)
+    return schemas.SiteResponse.model_validate(site_service.build_response(site))
 
 
 def sites_collection(request):
@@ -1468,10 +1476,12 @@ def _get_site(request, site_id: int):
 
 @api_view(methods=("PATCH",), body=schemas.SiteUpdate, admin=True, module="tasks", level="admin")
 def _update_site(request, site_id: int, data: schemas.SiteUpdate):
-    return schemas.SiteResponse.model_validate(
-        site_service.build_response(site_service.update_site(
-            site_id, data.model_dump(exclude_unset=True)))
-    )
+    try:
+        with transaction.atomic():
+            site = site_service.update_site(site_id, data.model_dump(exclude_unset=True))
+    except IntegrityError:
+        return json_error(_SITE_TAKEN, 409)
+    return schemas.SiteResponse.model_validate(site_service.build_response(site))
 
 
 @api_view(methods=("DELETE",), status=204, admin=True, module="tasks", level="admin")

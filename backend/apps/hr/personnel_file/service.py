@@ -41,7 +41,7 @@ from htqweb.tenancy.context import current_company_or_none
 from apps.hr.models import (
     Employee, OrgSettings, PersonnelFile, PersonnelFileEntry,
 )
-from apps.hr.personnel_file import archive, catalog
+from apps.hr.personnel_file import archive, catalog, hr_docs_link
 from apps.hr.personnel_file import profile as profile_mod
 # Реэкспорт: вьюхи, ``contracts.py``, ``esutd.py`` и тесты берут оба имени
 # отсюда (``pf_svc.PersonnelFileError``).
@@ -201,6 +201,23 @@ def build(employee: Employee, *, can_edit: bool, sensitive_visible: bool) -> dic
             "entry": entry_out(entries.get(version["document_id"])),
         })
 
+    # Подписанные экземпляры кадровых документов (25.11) закрывают свои пункты:
+    # в списке пункта они идут ссылкой на документ (``source``), а не файлом дела.
+    linked = hr_docs_link.documents_for(employee)
+    for doc in linked:
+        version = doc["version"]
+        by_type.setdefault(doc["item_code"], []).append({
+            "document_id": str(version["document_id"]),
+            "file_id": version["id"],
+            "name": version["name"],
+            "version_no": version["version_no"],
+            "uploaded_at": version["uploaded_at"],
+            "uploaded_by_name": version.get("uploaded_by_name"),
+            "entry": entry_out(doc["entry"]),
+            "source": {"doc": doc["doc"], "id": doc["doc_id"], "url": doc["url"],
+                       "caption": doc["caption"]},
+        })
+
     counts = {MISSING: 0, PRESENT: 0, DONE: 0}
     blocks = []
     for number, title in catalog.BLOCKS.items():
@@ -235,7 +252,8 @@ def build(employee: Employee, *, can_edit: bool, sensitive_visible: bool) -> dic
     slug = current_company_or_none()
     company = companies.get_company(slug) if slug else None
     documents_in_file = archive.file_documents(employee, versions,
-                                               sensitive_visible=sensitive_visible)
+                                               sensitive_visible=sensitive_visible,
+                                               linked_docs=linked)
     return {
         "employee_id": employee.pk,
         "employee_name": " ".join(p for p in (employee.last_name, employee.first_name,
@@ -309,6 +327,14 @@ def registry(employees, *, sensitive_visible: bool) -> list[dict]:
         return []
     files_by_type = {item.code: files.owners_with_documents(catalog.OWNER_TYPE, ids, item.code)
                      for item in catalog.file_items()}
+    # Пункты, закрытые подписанными кадровыми документами (25.11).
+    for code, owners in hr_docs_link.presence(ids).items():
+        files_by_type[code] = set(files_by_type.get(code, set())) | owners
+    # Объект (25.11): реестр делится на «ЦО / Объекты» — названия одним
+    # запросом к справочнику, а не по строке.
+    from apps.hr.services import work_sites
+
+    site_names = {site["id"]: site["name"] for site in work_sites.catalog()["items"]}
     pfs = {pf.employee_id: pf for pf in PersonnelFile.objects.filter(employee_id__in=ids)}
     enabled = optional_enabled()
     permanent = archive.permanent_ids(ids)
@@ -345,6 +371,9 @@ def registry(employees, *, sensitive_visible: bool) -> list[dict]:
             "personnel_number": employee.personnel_number,
             "position_title": employee.position.title if employee.position_id else None,
             "department_name": employee.department.name if employee.department_id else None,
+            # Где работает: пусто — ЦО, иначе объект (модуль «Объекты»).
+            "site_id": employee.site_id,
+            "site_name": site_names.get(employee.site_id) if employee.site_id else None,
             "status": employee.status,
             "dismissed": dismissed,
             "termination_date": _iso(employee.termination_date),

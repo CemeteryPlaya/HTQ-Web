@@ -140,6 +140,9 @@ def serialize_employee(emp: Employee) -> dict:
         "phone": emp.phone,
         "department_id": emp.department_id,
         "position_id": emp.position_id,
+        # Только id: название объекта списки берут одним запросом
+        # ``work-sites``, а не по запросу к задачам на каждую строку.
+        "site_id": emp.site_id,
         "hire_date": emp.hire_date.isoformat(),
         "termination_date": emp.termination_date.isoformat() if emp.termination_date else None,
         "status": emp.status,

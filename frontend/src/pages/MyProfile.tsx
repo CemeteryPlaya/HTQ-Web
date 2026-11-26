@@ -11,6 +11,7 @@ import { ProfileHeader } from '../components/profile/ProfileHeader';
 import ProfileSidebar from '../components/profile/ProfileSidebar';
 import { ConnectCorporateMailbox } from '@/components/mail/ConnectCorporateMailbox';
 import { ProfileTasksWidget } from '@/features/tasks/board/profile/ProfileTasksWidget';
+import { MyHrDocsWidget } from '@/features/hr/myDocs/MyHrDocsWidget';
 import { reportApiError } from '@/lib/apiError';
 import { CalendarWidget } from '../components/calendar/CalendarWidget';
 import { Badge } from '@/components/ui/badge';
@@ -194,6 +195,11 @@ const MyProfile = () => {
                                 ближайшие задачи личной доски. Без права на
                                 задачи или с выключенным модулем блока нет. */}
                             <ProfileTasksWidget />
+
+                            {/* Кадровые документы на ознакомление (24.11):
+                                приказы о работнике, премии, взыскания,
+                                отпуска. Без карточки или документов блока нет. */}
+                            <MyHrDocsWidget />
 
                             {/* Корпоративная почта — блок сам скрывается,
                                 если админ не включил самоподключение. */}

@@ -45,6 +45,9 @@ const companyWideWrite: Visible = (p) =>
 export const HR_NAV_VISIBLE: Record<string, Visible> = {
   // ── Персонал
   '/hr/employees': anyHrAccess,
+  // Модуль «Объекты» (25.11) — узел `hr.sites` (access/0035), тот же, что
+  // проверяют ручки `hr/v1/sites`.
+  '/objects': (p) => p.can('hr.sites', 'view'),
   // Реестр личных дел — узел `hr.personnel_file` (`access/0030`), тот же,
   // что проверяет бэкенд (`views.personnel_files_registry`): кадровый доступ к
   // сотрудникам дела не открывает.

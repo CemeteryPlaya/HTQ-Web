@@ -224,6 +224,16 @@ urlpatterns = [
          views.contract_amendment_detail),
     path("esutd", views.esutd_registry),
     path("esutd/", views.esutd_registry),
+    # Объекты, где работают сотрудники: список и создание из формы (24.11).
+    path("work-sites", views.work_sites),
+    path("work-sites/", views.work_sites),
+    # Модуль «Объекты» (25.11): объекты с численностью, карточка с людьми.
+    path("sites", views.sites_collection),
+    path("sites/", views.sites_collection),
+    path("sites/project-options", views.site_project_options),
+    path("sites/project-options/", views.site_project_options),
+    path("sites/<int:id>", views.site_card),
+    path("sites/<int:id>/", views.site_card),
     # Кадровые документы сотрудника одним ответом — раздел личного дела.
     path("employees/<int:id>/hr-documents", views.employee_hr_documents),
     path("employees/<int:id>/hr-documents/", views.employee_hr_documents),
@@ -531,7 +541,44 @@ for _doc in ("orders", "bonuses", "awards", "reprimands", "leave-requests",
         # Передача в бухгалтерию («Начисления», этап B): POST — передать, DELETE — отозвать.
         path(f"{_doc}/<int:id>/payroll", views.hr_doc_payroll, {"doc": _doc}),
         path(f"{_doc}/<int:id>/payroll/", views.hr_doc_payroll, {"doc": _doc}),
+        # Печатная форма и ознакомление работников (24.11, пункт 2).
+        path(f"{_doc}/<int:id>/print.pdf", views.hr_doc_print, {"doc": _doc}),
+        path(f"{_doc}/<int:id>/acknowledgements", views.hr_doc_acks, {"doc": _doc}),
+        path(f"{_doc}/<int:id>/acknowledgements/", views.hr_doc_acks, {"doc": _doc}),
+        path(f"{_doc}/<int:id>/acknowledgements/remind", views.hr_doc_ack_remind,
+             {"doc": _doc}),
+        path(f"{_doc}/<int:id>/acknowledgements/remind/", views.hr_doc_ack_remind,
+             {"doc": _doc}),
+        path(f"{_doc}/<int:id>/acknowledgements/<int:employee_id>", views.hr_doc_ack_remove,
+             {"doc": _doc}),
+        path(f"{_doc}/<int:id>/acknowledgements/<int:employee_id>/", views.hr_doc_ack_remove,
+             {"doc": _doc}),
     ]
+
+# Временный исполнитель на время отсутствия (26.11) — только отпуск и командировка.
+for _doc in ("leave-requests", "business-trips"):
+    urlpatterns += [
+        path(f"{_doc}/<int:id>/acting", views.hr_doc_acting, {"doc": _doc}),
+        path(f"{_doc}/<int:id>/acting/", views.hr_doc_acting, {"doc": _doc}),
+    ]
+
+# Кадровые документы работника в профиле: ознакомление (24.11, самообслуживание).
+urlpatterns += [
+    path("me/hr-documents", views.my_hr_documents),
+    path("me/hr-documents/", views.my_hr_documents),
+    path("me/hr-documents/<str:doc>/<int:id>/acknowledge", views.my_hr_document_acknowledge),
+    path("me/hr-documents/<str:doc>/<int:id>/acknowledge/", views.my_hr_document_acknowledge),
+    path("me/hr-documents/<str:doc>/<int:id>/print.pdf", views.my_hr_document_print),
+]
+
+# «Применить к карточке» — только у приказов о переводе и увольнении (24.11).
+urlpatterns += [
+    path("orders/<int:id>/apply", views.hr_order_apply),
+    path("orders/<int:id>/apply/", views.hr_order_apply),
+    # Приказ о приёме кандидата → карточка, заведённая после него (25.11).
+    path("orders/<int:id>/link-employee", views.hr_order_link_employee),
+    path("orders/<int:id>/link-employee/", views.hr_order_link_employee),
+]
 
 # Журналы регистрации кадровых документов и их настройки (индексы).
 urlpatterns += [

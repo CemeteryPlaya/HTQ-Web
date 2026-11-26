@@ -40,6 +40,8 @@ class RecruitmentTaskIn(BaseModel):
     headcount: int = Field(1, ge=1, le=100)
     desired_start: date | None = None
     requirements: str = Field("", max_length=5000)
+    #: Объект, где будет работать принятый (26.11); пусто — ЦО.
+    site_id: int | None = None
 
 
 def _hint() -> str:
@@ -65,6 +67,7 @@ def _prepare(extension, actor_id: int | None) -> dict:
         raise RecruitmentError("Должность не из выбранного отдела", status=422)
     if data.desired_start is not None and data.desired_start < timezone.localdate():
         raise RecruitmentError("Дата выхода уже прошла", status=422)
+    vacancies.check_site(data.site_id)
     recruiting = settings.recruiting_department_id()
     if recruiting is None:
         raise RecruitmentError(

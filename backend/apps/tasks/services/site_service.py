@@ -57,29 +57,42 @@ def update_site(site_id: int, changes: dict) -> Site:
 
 
 class SiteInUse(Exception):
-    """Объект нельзя удалить: на него ссылаются задачи или проекты.
+    """Объект нельзя удалить: на него ссылаются задачи, проекты или кадры.
 
     Мягкая альтернатива есть и она правильная — статус ``closed``. Жёсткое
     удаление тут опаснее, чем кажется: ``Task.site`` это ``SET_NULL``, то
     есть удаление объекта, на который ссылаются только задачи, молча
-    обнулило бы им объект и испортило отчётность задним числом.
+    обнулило бы им объект и испортило отчётность задним числом. Кадры
+    (26.11: сотрудники объекта, командировки на него, приказы с ним) держат
+    его голым id — их ссылки повисли бы так же молча.
     """
 
-    def __init__(self, tasks: int, projects: int):
+    def __init__(self, tasks: int, projects: int, *, employees: int = 0,
+                 trips: int = 0, orders: int = 0):
         self.tasks = tasks
         self.projects = projects
+        self.employees, self.trips, self.orders = employees, trips, orders
+        parts = [f"{label} — {count}" for label, count in (
+            ("задач", tasks), ("проектов", projects), ("сотрудников", employees),
+            ("командировок", trips), ("кадровых приказов", orders)) if count]
         super().__init__(
-            f"Объект используется: задач — {tasks}, проектов — {projects}. "
+            f"Объект используется: {', '.join(parts)}. "
             f"Переведите его в статус «закрыт» вместо удаления."
         )
 
 
 def delete_site(site_id: int) -> None:
+    """Удалить неиспользуемый объект. Кадры спрашиваются через их интерфейс:
+    выключенный ``hr`` — ``ServiceDisabled`` (503), а не удаление вслепую —
+    проверить, не числятся ли на объекте люди, тогда нечем."""
+    from apps.hr import interface as hr
+
     site = get_site(site_id)
     tasks = Task.objects.filter(site_id=site_id, is_deleted=False).count()
     projects = ProjectSite.objects.filter(site_id=site_id).count()
-    if tasks or projects:
-        raise SiteInUse(tasks, projects)
+    people = hr.site_usage(site_id)
+    if tasks or projects or any(people.values()):
+        raise SiteInUse(tasks, projects, **people)
     site.delete()
 
 

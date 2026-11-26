@@ -1,5 +1,6 @@
 /**
- * Карточка проекта (D-02): реквизиты, участники и проектная структура
+ * Карточка проекта (D-02): реквизиты, участники, объекты проекта с
+ * численностью (`ProjectSitesSection`, 26.11) и проектная структура
  * (`ProjectStructureSection`, спек 2026-10-06).
  *
  * Чужой проект сервер отдаёт 404, как несуществующий (у ПМ без узла
@@ -39,6 +40,7 @@ import { PROJECTS_BASE, projectApi, projectKeys, type Project } from './api';
 import { projectKindLabel } from './labels';
 import { ProjectFormDialog } from './ProjectFormDialog';
 import { ProjectStatusBadge } from './ProjectStatusBadge';
+import { ProjectSitesSection } from './ProjectSitesSection';
 import { ProjectStructureSection } from './ProjectStructureSection';
 import { useUserNames } from './useUserNames';
 
@@ -218,6 +220,9 @@ export function ProjectCardPage() {
           />
         )}
       </section>
+
+      {/* Объекты проекта и численность на них (26.11). */}
+      <ProjectSitesSection projectId={data.id} />
 
       <ProjectStructureSection projectId={data.id} />
 

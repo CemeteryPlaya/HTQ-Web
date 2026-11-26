@@ -37,6 +37,8 @@ interface RecruitmentData {
   hired: number;
   stages: StageCounts;
   desired_start: string | null;
+  /** Где будет работать принятый (26.11); `null` — центральный офис. */
+  site_name?: string | null;
   status: 'open' | 'on_hold' | 'closed';
   close_reason: string;
   requirements: string;
@@ -68,6 +70,8 @@ interface OnboardingData {
   position_title: string;
   department_name: string;
   employee: { id: number; name: string } | null;
+  /** Карточка есть, а учётной записи нет — подсказка (вариант А, 26.11). */
+  employee_has_account?: boolean | null;
   can_create_employee: boolean;
   prefill: EmployeePrefill | null;
   can_open: boolean;
@@ -113,6 +117,9 @@ export function RecruitmentCardBlock({ data }: { data: RecruitmentData }) {
         <Fact label={t('hr.recruitment.card.position', 'Должность')}>{data.position_title}</Fact>
         <Fact label={t('hr.recruitment.card.department', 'Отдел')}>{data.department_name}</Fact>
         <Fact label={t('hr.recruitment.card.desiredStart', 'Выход к')}>{formatDate(data.desired_start)}</Fact>
+        {data.site_name && (
+          <Fact label={t('hr.recruitment.card.site', 'Объект')}>{data.site_name}</Fact>
+        )}
         <Fact label={t('hr.recruitment.card.recruiter', 'Рекрутер')}>
           {data.recruiter_name ?? t('hr.recruitment.card.noRecruiter', 'ещё не назначен')}
         </Fact>
@@ -235,12 +242,20 @@ export function OnboardingCardBlock({ data, taskId }: { data: OnboardingData; ta
       </div>
       <Fact label={t('hr.recruitment.card.startDate', 'Дата выхода')}>{formatDate(data.start_date)}</Fact>
       {data.employee ? (
-        <Button asChild variant="outline" size="sm" className="gap-1.5">
-          <Link to={`/hr/employees/${data.employee.id}`}>
-            <ExternalLink className="h-3.5 w-3.5" />
-            {t('hr.recruitment.card.employeeCard', 'Карточка сотрудника: {{name}}', { name: data.employee.name })}
-          </Link>
-        </Button>
+        <>
+          <Button asChild variant="outline" size="sm" className="gap-1.5">
+            <Link to={`/hr/employees/${data.employee.id}`}>
+              <ExternalLink className="h-3.5 w-3.5" />
+              {t('hr.recruitment.card.employeeCard', 'Карточка сотрудника: {{name}}', { name: data.employee.name })}
+            </Link>
+          </Button>
+          {data.employee_has_account === false && (
+            <p role="note" className="text-xs text-amber-700 dark:text-amber-300">
+              {t('hr.recruitment.card.noAccount',
+                'У карточки нет учётной записи — сотрудник не сможет войти. Привяжите её в карточке: «Подтянуть данные».')}
+            </p>
+          )}
+        </>
       ) : data.can_create_employee && (
         <>
           <Button size="sm" className="gap-1.5" onClick={() => setFormOpen(true)}>

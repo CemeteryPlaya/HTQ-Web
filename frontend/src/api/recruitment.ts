@@ -39,6 +39,9 @@ export interface Vacancy {
   close_reason: CloseReason;
   close_reason_label: string;
   desired_start: string | null;
+  /** Где будет работать принятый (26.11); `null` — центральный офис. */
+  site_id?: number | null;
+  site_name?: string | null;
   requested_by: number | null;
   requested_by_name: string | null;
   recruiter_id: number | null;
@@ -152,6 +155,8 @@ export interface RecruitmentRequest {
   headcount: number;
   desired_start: string | null;
   requirements: string;
+  /** Объект (26.11); `null` — центральный офис. */
+  site_id: number | null;
 }
 
 const clean = (params: Record<string, string | number | null | undefined>) =>
@@ -173,7 +178,7 @@ export const fetchVacancy = async (id: number) =>
   (await api.get<VacancyDetail>(`${HR}vacancies/${id}/`)).data;
 
 export const patchVacancy = async (id: number, body: Partial<Pick<VacancyDetail,
-  'title' | 'headcount' | 'desired_start' | 'requirements' | 'description'>>) =>
+  'title' | 'headcount' | 'desired_start' | 'requirements' | 'description' | 'site_id'>>) =>
   (await api.patch<VacancyDetail>(`${HR}vacancies/${id}/`, body)).data;
 
 export const vacancyAction = async (id: number, action: VacancyAction) =>

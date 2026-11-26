@@ -91,6 +91,10 @@ def _position_role_ids(
         return []
     if brief is None or brief.get("position_id") is None:
         return []
+    if brief.get("dismissed"):
+        # Аудит 25.11: уволенный (со дня после даты увольнения) ролей
+        # должности не несёт — должность в карточке остаётся для истории.
+        return []
 
     department_id = brief.get("department_id")
     result: list[tuple[int, str, int | None]] = []

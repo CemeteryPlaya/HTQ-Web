@@ -206,6 +206,14 @@ SELF_SERVICE: dict[str, dict[str, str]] = {
         "my_employee_card": "self",
         # employees/me/pmos — тот же get_my_employee под капотом.
         "my_pmos": "self",
+        # me/hr-documents (24.11) — изданные кадровые документы о СЕБЕ:
+        # сотрудник из токена (get_my_employee), параметра «чей» нет; тип и id
+        # в адресе выбирают документ только среди своих — чужой отвечает 404
+        # (services/my_hr_documents.py::_mine). Ознакомиться и открыть PDF
+        # должен любой работник, в том числе без единой кадровой роли.
+        "my_hr_documents": "self",
+        "my_hr_document_acknowledge": "self",
+        "my_hr_document_print": "self",
         # GET employees/hr-level/ — снята задачей 9 блока I вместе с
         # резолвером, который она отдавала (свой уровень теперь узнают из
         # /api/access/v1/me); запись из реестра тоже снята — сторож

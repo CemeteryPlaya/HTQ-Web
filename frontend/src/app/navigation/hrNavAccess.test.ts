@@ -67,7 +67,7 @@ const ROLES: Record<string, Permissions> = {
       'hr.employees.transfer': DENY,
       'hr.personnel_file': VIEW, 'hr.employees.military': DENY,
       'hr.orders': VIEW, 'hr.incentives': VIEW, 'hr.absences': VIEW,
-      'hr.recruitment': VIEW,
+      'hr.recruitment': VIEW, 'hr.sites': VIEW,
     },
   ),
   middle: permissionsOf(
@@ -80,7 +80,7 @@ const ROLES: Record<string, Permissions> = {
       'hr.employees.identity': DENY, 'hr.employees.transfer': DENY,
       'hr.personnel_file': FULL, 'hr.employees.military': DENY,
       'hr.orders': FULL, 'hr.incentives': FULL, 'hr.absences': FULL,
-      'hr.recruitment': FULL,
+      'hr.recruitment': FULL, 'hr.sites': FULL,
     },
   ),
   senior: permissionsOf(
@@ -94,7 +94,7 @@ const ROLES: Record<string, Permissions> = {
       'hr.employees.identity': DENY, 'hr.employees.transfer': EDIT,
       'hr.personnel_file': FULL, 'hr.employees.military': EDIT,
       'hr.orders': FULL, 'hr.incentives': FULL, 'hr.absences': FULL,
-      'hr.recruitment': FULL,
+      'hr.recruitment': FULL, 'hr.sites': FULL,
     },
   ),
   lead: permissionsOf(
@@ -108,7 +108,7 @@ const ROLES: Record<string, Permissions> = {
       'hr.employees.identity': DENY, 'hr.employees.transfer': EDIT,
       'hr.personnel_file': ADMIN, 'hr.employees.military': EDIT,
       'hr.orders': ADMIN, 'hr.incentives': ADMIN, 'hr.absences': ADMIN,
-      'hr.recruitment': ADMIN,
+      'hr.recruitment': ADMIN, 'hr.sites': ADMIN,
     },
   ),
 };
@@ -134,6 +134,8 @@ const NOBODY = permissionsOf({}, {});
 /** Старая таблица `HRLayout.navItems[].levels` — кто видел пункт ДО задачи 10. */
 const LEGACY_LEVELS: Record<string, string[]> = {
   '/hr/employees': ['junior', 'middle', 'senior', 'lead'],
+  // Модуль «Объекты» (25.11): `view` на `hr.sites` у всех четырёх (access/0035).
+  '/objects': ['junior', 'middle', 'senior', 'lead'],
   // Новый пункт (личное дело): в старой таблице его не было — виден всем
   // четырём ролям, у которых есть `view` на `hr.personnel_file` (access/0030).
   '/hr/personnel-files': ['junior', 'middle', 'senior', 'lead'],

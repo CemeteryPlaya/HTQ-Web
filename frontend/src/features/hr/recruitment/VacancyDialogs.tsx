@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { reportApiError } from '@/lib/apiError';
 
+import { SiteField } from './SiteField';
 import { usePeople } from './usePeople';
 
 const NONE = '__none__';
@@ -29,12 +30,13 @@ export function VacancyEditDialog({ vacancy, open, onOpenChange }: {
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [form, setForm] = useState({ title: '', headcount: '1', desired_start: '', requirements: '' });
+  const [form, setForm] = useState({ title: '', headcount: '1', desired_start: '', requirements: '', site_id: '' });
 
   useEffect(() => {
     if (open) {
       setForm({ title: vacancy.title, headcount: String(vacancy.headcount),
-        desired_start: vacancy.desired_start ?? '', requirements: vacancy.requirements });
+        desired_start: vacancy.desired_start ?? '', requirements: vacancy.requirements,
+        site_id: vacancy.site_id ? String(vacancy.site_id) : '' });
     }
   }, [open, vacancy]);
 
@@ -42,6 +44,7 @@ export function VacancyEditDialog({ vacancy, open, onOpenChange }: {
     mutationFn: () => patchVacancy(vacancy.id, {
       title: form.title.trim(), headcount: Number(form.headcount),
       desired_start: form.desired_start || null, requirements: form.requirements,
+      site_id: form.site_id ? Number(form.site_id) : null,
     }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['recruitment'] });
@@ -80,6 +83,7 @@ export function VacancyEditDialog({ vacancy, open, onOpenChange }: {
                 onChange={(desired_start) => setForm({ ...form, desired_start })} />
             </div>
           </div>
+          <SiteField id="vac-site" value={form.site_id} onChange={(site_id) => setForm({ ...form, site_id })} />
           <div className="grid gap-1.5">
             <Label htmlFor="vac-req">{t('hr.recruitment.vacancy.requirements', 'Требования')}</Label>
             <Textarea id="vac-req" rows={4} maxLength={5000} value={form.requirements}

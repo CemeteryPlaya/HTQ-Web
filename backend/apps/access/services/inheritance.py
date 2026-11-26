@@ -175,7 +175,7 @@ def inherit(user_id: int, company: str) -> Inherited:
                      expected=False, user_id=user_id, company=ancestor)
             continue
 
-        if brief is None or not brief.get("serves_subsidiaries"):
+        if brief is None or not brief.get("serves_subsidiaries") or brief.get("dismissed"):
             continue
 
         role_ids = list(

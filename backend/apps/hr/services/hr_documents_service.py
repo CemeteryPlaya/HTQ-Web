@@ -188,6 +188,10 @@ def _order_out(order: PersonnelOrder, ctx: Ctx) -> dict:
         # Увольнение: сколько работник возмещает по договорам обучения
         # (этап C) — подсказка кадровику, удержание он передаёт сам.
         "trainings_refund": _trainings_refund(order, ctx),
+        # Объект перевода или приёма; название — справочник `work-sites`.
+        "site_id": order.site_id,
+        # «Применить к карточке» (services/order_apply.py): когда перенесён.
+        "applied_at": _iso(order.applied_at),
     }
 
 
@@ -231,6 +235,18 @@ def _order_write(order: PersonnelOrder, data: dict, ctx: Ctx) -> None:
     for key in ("basis", "comment"):
         if key in data:
             setattr(order, key, _text(data, key))
+    if "site_id" in data:
+        site_id = data["site_id"]
+        if site_id is not None:
+            from apps.hr.services import work_sites
+
+            site = work_sites.brief(site_id)
+            if site is None:
+                raise DocError("Объект не найден")
+            # Закрытый объект заново не выбирают (26.11); уже стоящий — остаётся.
+            if site["status"] == work_sites.CLOSED and site_id != order.site_id:
+                raise DocError(work_sites.closed_detail(site))
+        order.site_id = site_id
     if order.kind != PersonnelOrderKind.HIRE and order.employee is None:
         raise DocError("Приказ о переводе или увольнении — про работающего сотрудника: выберите его")
     if order.employee is None and not order.candidate_name:
@@ -355,9 +371,15 @@ def _leave_title(leave: LeaveRequest) -> str:
             f"{_days(leave.date_from, leave.date_to)} дн. — {_full_name(leave.employee)}")
 
 
+def _site_label(site: dict) -> str:
+    return f"{site['name']} ({site['region']})" if site.get("region") else site["name"]
+
+
 def _trip_out(trip: BusinessTrip, ctx: Ctx) -> dict:
     return {
         **_employee_out(trip.employee),
+        # Объект компании, куда едут (25.11); пусто — не на объект.
+        "site_id": trip.site_id,
         "destination": trip.destination, "country": trip.country, "purpose": trip.purpose,
         "date_from": _iso(trip.date_from), "date_to": _iso(trip.date_to),
         "days": _days(trip.date_from, trip.date_to),
@@ -378,8 +400,28 @@ def _trip_write(trip: BusinessTrip, data: dict, ctx: Ctx) -> None:
     for key in ("destination", "purpose", "basis"):
         if key in data:
             setattr(trip, key, _text(data, key))
+    if "site_id" in data:
+        # Командировка на объект компании (25.11): место назначения без
+        # подписи берётся из объекта — «Аккудук (Кыргызстан)».
+        site = None
+        if data["site_id"] is not None:
+            from apps.hr.services import work_sites
+
+            site = work_sites.brief(data["site_id"])
+            if site is None:
+                raise DocError("Объект не найден")
+            # На закрытый объект не командируют (26.11); уже стоящий — остаётся.
+            if site["status"] == work_sites.CLOSED and site["id"] != trip.site_id:
+                raise DocError(work_sites.closed_detail(site))
+        # Своё место назначения в том же запросе важнее; иначе подпись объекта —
+        # если места нет или объект сменился.
+        explicit = _text(data, "destination") if "destination" in data else ""
+        if site is not None and not explicit and (
+                not trip.destination or trip.site_id != site["id"]):
+            trip.destination = _site_label(site)
+        trip.site_id = site["id"] if site is not None else None
     if not trip.destination:
-        raise DocError("Укажите место командировки")
+        raise DocError("Укажите объект или место командировки")
     _check_dates(trip)
 
 
@@ -465,6 +507,39 @@ SPECS: dict[str, DocSpec] = {spec.key: spec for spec in (
 #: Типы, привязанные к одному сотруднику (у графика отпусков — строки).
 EMPLOYEE_DOCS = ("orders", "bonuses", "awards", "reprimands", "leave-requests", "business-trips")
 
+# ── файлы документа (24.11): подписанный экземпляр и приложения ─────────────
+#
+# Владелец ``apps.files`` у каждого типа свой (``apps/hr/file_owners.py``),
+# ключ — предмет согласования типа; у поощрения предмета нет — ``hr.award``.
+# Типы файлов — ``<префикс>_signed`` («Подписанный экземпляр», один + версии)
+# и ``<префикс>_file`` (приложения: заявление, служебная записка, отчёт),
+# справочник — миграция ``files/0013_hr_document_file_types``.
+
+FILE_PREFIX: dict[str, str] = {
+    "orders": "hr_order", "bonuses": "hr_bonus", "awards": "hr_award",
+    "reprimands": "hr_reprimand", "leave-requests": "hr_leave",
+    "business-trips": "hr_trip", "vacation-schedules": "hr_vacation_schedule",
+}
+
+
+def files_owner(spec: DocSpec) -> str:
+    return spec.subject_type or "hr.award"
+
+
+SALARY_NODE = "hr.employees.salary"
+
+
+def ctx_for(access) -> Ctx:
+    """Контекст документа по правам вызывающего: область отдела и оклад."""
+    if access.can_read_all:
+        department_id = None
+    else:
+        # Область отдела без отдела — не видно ничего (-1 не совпадёт ни с кем).
+        department_id = access.department_id if access.department_id is not None else -1
+    salary = access.flags_for(SALARY_NODE)
+    return Ctx(department_id=department_id, sees_salary="view" in salary,
+               edits_salary="edit" in salary)
+
 
 def spec_of(key: str) -> DocSpec:
     spec = SPECS.get(key)
@@ -526,14 +601,41 @@ def _assert_not_in_payroll(spec: DocSpec, obj) -> None:
                    f"сначала отзовите его.", 409)
 
 
+def _ack_counts(spec: DocSpec, objs) -> dict[int, dict]:
+    # Импорт здесь: ``acknowledgements`` сам стоит на этом модуле.
+    from apps.hr.services import acknowledgements
+
+    return acknowledgements.counts(spec, objs)
+
+
+def _signed_ids(spec: DocSpec, ids) -> set:
+    """У каких документов приложен подписанный экземпляр (25.11) — одним
+    запросом на страницу; без подсистемы файлов — ни у каких."""
+    from apps.files import interface as files
+
+    ids = list(ids)
+    if not ids:
+        return set()
+    try:
+        return files.owners_with_documents(files_owner(spec), ids, f"{FILE_PREFIX[spec.key]}_signed")
+    except ServiceDisabled as exc:
+        return fallback("hr.hr_documents.files_disabled", set(), expected=True, exc=exc,
+                        reason="файлы выключены — отметки «подписанный экземпляр» нет")
+
+
 def out(spec: DocSpec, obj, ctx: Ctx, regs: dict | None = None,
-        settings: dict | None = None, pays=_UNSET) -> dict:
+        settings: dict | None = None, pays=_UNSET, acks=_UNSET, signed=_UNSET) -> dict:
     """Документ для экрана. ``regs`` — регистрации списка одним запросом
     (``registration_service.live_map``); без них — запрос на документ. Так же
-    ``pays`` — позиции «Начислений» (``_payroll_statuses``)."""
+    ``pays`` — позиции «Начислений» (``_payroll_statuses``) и ``acks`` —
+    счётчики ознакомления (``acknowledgements.counts``)."""
     approvable = spec.subject_type is not None
     if regs is None:
         regs = reg_svc.live_map(spec.key, [obj.pk])
+    if acks is _UNSET:
+        acks = _ack_counts(spec, [obj])
+    if signed is _UNSET:
+        signed = _signed_ids(spec, [obj.pk])
     registration = regs.get(obj.pk)
     data = {
         "id": obj.pk,
@@ -550,6 +652,15 @@ def out(spec: DocSpec, obj, ctx: Ctx, regs: dict | None = None,
         # кадровик у утверждённого документа.
         "registration": reg_svc.reg_out(registration, settings),
         "journal": spec.journal,
+        # Папка файлов документа в ``apps.files`` (подписанный экземпляр,
+        # приложения) — ``/api/files/v1/<files_owner>/<id>/files/``.
+        "files_owner": files_owner(spec),
+        # Ознакомление работников: ``{done, total}`` у изданного документа,
+        # ``None`` — не издан или знакомить некого (``acknowledgements``).
+        "ack": acks.get(obj.pk),
+        # Приложен ли подписанный экземпляр (скан) — он же закрывает пункт
+        # личного дела (``personnel_file/hr_docs_link.py``).
+        "signed": obj.pk in signed,
         **spec.out(obj, ctx),
     }
     if spec.payroll_purpose is not None:
@@ -704,7 +815,9 @@ def rows_out(spec: DocSpec, objs, ctx: Ctx, pays=_UNSET) -> list[dict]:
     settings = reg_svc.journal_settings()
     if pays is _UNSET:
         pays = _payroll_statuses(spec, ids)
-    return [out(spec, obj, ctx, regs, settings, pays) for obj in objs]
+    acks = _ack_counts(spec, objs)
+    signed = _signed_ids(spec, ids)
+    return [out(spec, obj, ctx, regs, settings, pays, acks, signed) for obj in objs]
 
 
 def list_page(spec: DocSpec, ctx: Ctx, f: Filters) -> dict:

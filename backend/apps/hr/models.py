@@ -209,6 +209,11 @@ class Employee(HrBase):
     position = models.ForeignKey(
         Position, on_delete=models.PROTECT, related_name="employees"
     )
+    # Объект (площадка ``tasks.Site``), где человек работает, если не в
+    # центральном офисе: проект в Кыргызстане, вахта (24.11). Голый id, а не
+    # FK: справочник объектов ведёт аппка tasks, межаппных FK нет — список,
+    # проверка и создание идут через ``tasks.interface``. Пусто — не указан.
+    site_id = models.IntegerField(null=True, blank=True, db_index=True)
     hire_date = models.DateField()
     termination_date = models.DateField(null=True, blank=True)
     status = models.CharField(
@@ -729,6 +734,10 @@ class Vacancy(HrBase):
     task_id = models.IntegerField(null=True, blank=True)
     headcount = models.PositiveSmallIntegerField(default=1, db_default=1)
     desired_start = models.DateField(null=True, blank=True)
+    #: Объект, где будет работать принятый (26.11): голый id ``tasks.Site``,
+    #: как ``Employee.site_id``; пусто — центральный офис. Уходит в карточку
+    #: сотрудника по кандидату (``card.onboarding`` → ``prefill.site_id``).
+    site_id = models.IntegerField(null=True, blank=True, db_index=True)
     #: Автор заявки — id учётки (``TokenPayload.user_id``), как ``created_by``.
     requested_by = models.IntegerField(null=True, blank=True)
     close_reason = models.CharField(
@@ -1342,6 +1351,15 @@ class PersonnelOrder(signoff.Approvable, HrBase):
     salary = models.DecimalField(max_digits=12, decimal_places=2, default=0, db_default=0)
     basis = models.CharField(max_length=255, default="", db_default="")
     comment = models.TextField(default="", db_default="")
+    # Объект (``tasks.Site``), куда переводят или принимают (24.11). Голый id:
+    # справочник объектов ведёт аппка tasks. Пусто — объект в карточке
+    # сотрудника приказ не меняет.
+    site_id = models.IntegerField(null=True, blank=True)
+    # «Применить к карточке» (24.11): когда и кто перенёс утверждённый приказ
+    # в карточку сотрудника (``services/order_apply.py``). Ручное действие
+    # кадровика, а не эффект согласования; пусто — ещё не применён.
+    applied_at = models.DateTimeField(null=True, blank=True)
+    applied_by_id = models.IntegerField(null=True, blank=True)
 
     class Meta:
         verbose_name = "Кадровый приказ"
@@ -1518,6 +1536,11 @@ class BusinessTrip(signoff.Approvable, HrBase):
     estimated_cost = models.DecimalField(max_digits=12, decimal_places=2,
                                          default=0, db_default=0)
     basis = models.CharField(max_length=255, default="", db_default="")
+    # Объект, куда едут (25.11): сотрудник ЦО в командировке на объекте
+    # компании. Голый id ``tasks.Site``, как у ``Employee.site_id``; пусто —
+    # командировка не на объект (совещание, выставка). ``destination`` остаётся
+    # подписью и при объекте заполняется его названием.
+    site_id = models.IntegerField(null=True, blank=True, db_index=True)
 
     class Meta:
         verbose_name = "Командировка"
@@ -2872,6 +2895,57 @@ class DocRegistration(HrBase):
 
     def __str__(self) -> str:
         return f"<DocRegistration({self.number} от {self.reg_date}, {self.doc}#{self.object_id})>"
+
+
+class AckMethod(models.TextChoices):
+    """Как работник ознакомлен с кадровым документом (24.11)."""
+
+    #: Сам нажал «Ознакомлен(а)» в профиле. Это отметка, а не подпись:
+    #: «под роспись» закона закрывают три отметки кадровика ниже.
+    ELECTRONIC = "electronic", "Ознакомлен(а) в системе"
+    PAPER = "paper", "Подпись на бумаге"
+    #: ТК РК ст. 65 п. 5: отказ подтвердить ознакомление подписью — запись в акте.
+    REFUSED = "refused", "Отказ от подписи"
+    #: Там же, ч. 2: ознакомить лично нельзя — копия заказным письмом с уведомлением.
+    MAILED = "mailed", "Копия заказным письмом"
+
+
+#: Отметки кадровика — закрывают ознакомление «под роспись».
+ACK_HR_METHODS = (AckMethod.PAPER, AckMethod.REFUSED, AckMethod.MAILED)
+
+
+class DocAcknowledgement(HrBase):
+    """Отметка об ознакомлении работника с кадровым документом (24.11).
+
+    Документ адресуется ключом типа (``hr_documents_service.SPECS``) и id —
+    как в журнале регистрации. У работника по документу не больше одной
+    отметки «в системе» (ставит он сам) и одной отметки кадровика (подпись,
+    отказ, письмо — новая заменяет прежнюю); уникальность — по способу.
+    """
+
+    doc = models.CharField(max_length=32)
+    object_id = models.PositiveIntegerField()
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE,
+                                 related_name="doc_acknowledgements")
+    method = models.CharField(max_length=16, choices=AckMethod.choices)
+    #: День ознакомления (отказа, отправки письма).
+    on = models.DateField()
+    #: Кто поставил отметку (``users.User.id``): сам работник или кадровик.
+    recorded_by = models.IntegerField(null=True, blank=True)
+    note = models.CharField(max_length=500, default="", db_default="", blank=True)
+
+    class Meta:
+        verbose_name = "Ознакомление с кадровым документом"
+        verbose_name_plural = "Ознакомления с кадровыми документами"
+        constraints = [
+            models.UniqueConstraint(fields=["doc", "object_id", "employee", "method"],
+                                    name="uq_hr_doc_ack"),
+        ]
+        indexes = [models.Index(fields=["doc", "object_id"], name="ix_hr_doc_ack_doc"),
+                   models.Index(fields=["employee", "doc"], name="ix_hr_doc_ack_employee")]
+
+    def __str__(self) -> str:
+        return f"<DocAcknowledgement({self.doc}#{self.object_id}, {self.employee_id}, {self.method})>"
 
 
 # ═══════════════════════════════════════════════════════════════════════════

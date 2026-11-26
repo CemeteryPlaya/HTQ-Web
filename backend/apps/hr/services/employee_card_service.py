@@ -156,6 +156,11 @@ def build_card(employee_id: int, *, mode: str = "full", access=None) -> dict:
     if mode == "full":
         card["email"] = emp.email
         card["phone"] = emp.phone
+        # Объект, где человек работает (24.11) — только во внутренней
+        # карточке: публичная ссылка «Поделиться» его не показывает.
+        from apps.hr.services import work_sites
+
+        card["site"] = work_sites.brief(emp.site_id)
     else:
         # Belt-and-braces: never let PII leak to a public-link consumer even
         # if the caller forgets to strip it on the route layer.
@@ -168,5 +173,17 @@ def build_card(employee_id: int, *, mode: str = "full", access=None) -> dict:
         card["t2"] = t2_svc.read_sections(emp.id, access)
     else:
         card["t2"] = {}
+
+    # Отпуск или командировка — сейчас и ближайшие (24.11): только во
+    # внутренней карточке и тем, кто видит документы отсутствий.
+    if mode == "full" and access is not None:
+        from django.utils import timezone
+
+        from apps.hr.services import absences
+
+        if absences.visible(access):
+            today = timezone.localdate()
+            card["absence"] = absences.current([emp.id], today).get(emp.id)
+            card["next_absence"] = absences.upcoming(emp.id, today)
 
     return card

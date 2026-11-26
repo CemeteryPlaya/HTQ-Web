@@ -67,6 +67,7 @@ def recruitment(task_id: int, token) -> dict | None:
         "hired": stages["hired"],
         "stages": stages,
         "desired_start": _iso(vacancy.desired_start),
+        "site_name": vacancies.site_names([vacancy.site_id]).get(vacancy.site_id),
         "status": vacancy.status,
         "status_label": _label(VacancyStatus, vacancy.status),
         "close_reason": vacancy.close_reason,
@@ -135,7 +136,14 @@ def onboarding(task_id: int, token) -> dict | None:
                      "email": application.candidate_email or "",
                      "phone": application.candidate_phone or "",
                      "department_id": vacancy.department_id, "position_id": vacancy.position_id,
-                     "hire_date": _iso(application.start_date)}
+                     # Объект вакансии (26.11) — в карточку принятого.
+                     "site_id": vacancy.site_id,
+                     "hire_date": _iso(application.start_date),
+                     # Вариант А (26.11): форма сразу предлагает завести
+                     # учётную запись по анкете — карточка и вход одним окном.
+                     "suggest_account": True}
                     if can_create else None),
+        # Карточка уже есть, а учётной записи нет — подсказка блока.
+        "employee_has_account": (employee.user_id is not None) if employee is not None else None,
         "can_open": _recruiter_role(ctx, vacancy.department_id),
     }

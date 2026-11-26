@@ -280,6 +280,8 @@ class EmployeeCreate(BaseModel):
     phone: str | None = Field(default=None, max_length=20)
     department_id: int
     position_id: int
+    # Объект (``tasks.Site``), где человек работает; пусто — не указан.
+    site_id: int | None = None
     hire_date: date
     status: str = Field(default="active", pattern=_STATUS_PATTERN)
     avatar_url: str | None = Field(default=None, max_length=500)
@@ -310,6 +312,9 @@ class EmployeeUpdate(BaseModel):
     phone: str | None = None
     department_id: int | None = None
     position_id: int | None = None
+    # Объект: не прислан — не трогать, явный ``null`` — снять (единственное
+    # поле, где null значим: сервис смотрит ``model_fields_set``).
+    site_id: int | None = None
     status: str | None = Field(default=None, pattern=_STATUS_PATTERN)
     avatar_url: str | None = None
     bio: str | None = None
@@ -326,6 +331,62 @@ class EmployeeUpdate(BaseModel):
     @classmethod
     def _strip_personnel_number(cls, v):
         return v.strip() if isinstance(v, str) else v
+
+
+class WorkSiteCreate(BaseModel):
+    """Новый объект из карточки сотрудника (``POST work-sites``)."""
+
+    name: str = Field(..., max_length=200)
+    region: str | None = Field(default=None, max_length=120)
+    address: str | None = Field(default=None, max_length=500)
+
+    @field_validator("name", mode="after")
+    @classmethod
+    def _name_required(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Укажите название объекта")
+        return v
+
+
+SiteStatusLiteral = Literal["active", "suspended", "closed"]
+
+
+class SiteCardIn(WorkSiteCreate):
+    """Новый объект в модуле «Объекты» (``POST sites``, 25.11)."""
+
+    code: str | None = Field(default=None, max_length=32)
+    description: str = Field(default="", max_length=5000)
+    status: SiteStatusLiteral = "active"
+    #: «Проекты» объекта (26.11) — id «Проектов» модуля БЗО (UUID строкой).
+    project_refs: list[str] = Field(default_factory=list, max_length=50)
+
+
+class SiteCardPatch(BaseModel):
+    """Правка объекта (``PATCH sites/<id>``): только присланные поля."""
+
+    name: str | None = Field(default=None, max_length=200)
+    code: str | None = Field(default=None, max_length=32)
+    region: str | None = Field(default=None, max_length=120)
+    address: str | None = Field(default=None, max_length=500)
+    description: str | None = Field(default=None, max_length=5000)
+    status: SiteStatusLiteral | None = None
+    #: Набор «Проектов» целиком; не прислан — не трогать (26.11).
+    project_refs: list[str] | None = Field(default=None, max_length=50)
+
+    @field_validator("name", mode="after")
+    @classmethod
+    def _name_not_blank(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("Укажите название объекта")
+        return v.strip() if v is not None else v
+
+    @field_validator("status", mode="after")
+    @classmethod
+    def _status_not_null(cls, v):
+        if v is None:
+            raise ValueError("Укажите статус объекта")
+        return v
 
 
 class EmployeeTransfer(BaseModel):
@@ -378,6 +439,10 @@ class EmployeeListQuery(BaseModel):
     search: str | None = None
     page: int = Field(default=1, ge=1)
     limit: int = Field(default=20, ge=1, le=200)
+    #: Где работает (25.11, модуль «Объекты»): ``office`` — ЦО (объект не
+    #: указан), ``site`` — на объектах; ``site_id`` — на этом объекте.
+    placement: Literal["office", "site"] | None = None
+    site_id: int | None = None
 
 
 # ── префилл сотрудника (перенос уже имеющихся данных) ───────────────────────
@@ -578,6 +643,8 @@ class VacancyPatch(BaseModel):
     desired_start: date | None = None
     requirements: str | None = Field(default=None, max_length=5000)
     description: str | None = Field(default=None, max_length=5000)
+    #: Объект (26.11); явный ``null`` — центральный офис.
+    site_id: int | None = None
 
 
 class ApplicationListQuery(BaseModel):
@@ -1106,7 +1173,27 @@ class EmployeeUpdateRequest(EmployeeUpdate):
     card_t2: EmployeeCardT2Patch | None = None
 
 
-class EducationItem(BaseModel):
+class AnketaRow(BaseModel):
+    """Общее у строк анкеты Т-2 (24.11): постоянный ключ строки и вложения.
+
+    ``id`` — ключ строки: к нему привязаны файлы, поэтому им не может быть
+    порядок строк (удаление одной сдвигало бы чужие вложения). Пустой —
+    сервис выдаёт новый при сохранении. ``files`` — ``document_id``
+    документов личного дела (``apps.files``, владелец ``hr.employee``),
+    приложенных к записи: сам файл лежит в пункте дела, запись лишь ссылается
+    на него. Повторы схлопываются."""
+
+    id: str = Field(default="", max_length=64)
+    files: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        default_factory=list, max_length=20)
+
+    @field_validator("files")
+    @classmethod
+    def _unique_files(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(v))
+
+
+class EducationItem(AnketaRow):
     institution: str = ""
     degree: str = ""
     field: str = ""
@@ -1130,7 +1217,7 @@ class TrainingItem(OrderedDates):
     document: str = ""
 
 
-class ExperienceItem(BaseModel):
+class ExperienceItem(AnketaRow):
     org: str = ""
     position: str = ""
     date_from: date | None = None
@@ -1138,7 +1225,7 @@ class ExperienceItem(BaseModel):
     note: str = ""
 
 
-class RelativeItem(BaseModel):
+class RelativeItem(AnketaRow):
     relation: str = ""
     full_name: str = ""
     birth_date: date | None = None
@@ -1394,6 +1481,8 @@ class PersonnelOrderIn(BaseModel):
     salary: Money | None = Field(default=None, ge=0)
     basis: str = Field(default="", max_length=255)
     comment: str = Field(default="", max_length=5000)
+    # Объект (``tasks.Site``) перевода или приёма; пусто — не меняется.
+    site_id: int | None = None
 
 
 class PersonnelOrderPatch(_PatchKeep):
@@ -1409,6 +1498,8 @@ class PersonnelOrderPatch(_PatchKeep):
     salary: Money | None = Field(default=None, ge=0)
     basis: str | None = Field(default=None, max_length=255)
     comment: str | None = Field(default=None, max_length=5000)
+    # ``null`` — убрать объект из приказа.
+    site_id: int | None = None
 
 
 class BonusIn(BaseModel):
@@ -1491,7 +1582,10 @@ class LeaveRequestPatch(OrderedDates, _PatchKeep):
 
 class BusinessTripIn(OrderedDates):
     employee_id: int
-    destination: str = Field(min_length=1, max_length=255)
+    #: Объект компании, куда едут (25.11); без места назначения оно берётся
+    #: из названия объекта. Нет ни того, ни другого — 422.
+    site_id: int | None = None
+    destination: str = Field(default="", max_length=255)
     country: str = Field(default="", pattern=r"^[A-Za-z]{0,2}$")
     purpose: str = Field(default="", max_length=255)
     date_from: date
@@ -1504,6 +1598,7 @@ class BusinessTripPatch(OrderedDates, _PatchKeep):
     KEEP = ("employee_id", "destination", "date_from", "date_to")
 
     employee_id: int | None = None
+    site_id: int | None = None
     destination: str | None = Field(default=None, max_length=255)
     country: str | None = Field(default=None, pattern=r"^[A-Za-z]{0,2}$")
     purpose: str | None = Field(default=None, max_length=255)
@@ -1579,6 +1674,23 @@ class HrDocRegisterIn(BaseModel):
 
 class HrDocAnnulIn(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
+
+
+class HrOrderLinkIn(BaseModel):
+    """``POST orders/<id>/link-employee``: карточка для приказа о приёме кандидата."""
+
+    employee_id: int
+
+
+class HrDocAckIn(BaseModel):
+    """``POST <doc>/<id>/acknowledgements``: отметка кадровика об ознакомлении
+    работника — подпись на бумаге, отказ от подписи, копия заказным письмом
+    (ТК РК ст. 65 п. 5). Отметку «в системе» ставит только сам работник."""
+
+    employee_id: int
+    method: Literal["paper", "refused", "mailed"]
+    on: date
+    note: str = Field("", max_length=500)
 
 
 class JournalStartIn(BaseModel):

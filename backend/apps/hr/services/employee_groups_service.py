@@ -18,6 +18,7 @@ collection() is None`` -> пустые списки без обращения к
 """
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from apps.hr.models import EmployeeGroups
@@ -49,6 +50,21 @@ def read(employee_id: int) -> dict[str, list]:
     return {k: list(data.get(k) or []) for k in _LISTS}
 
 
+def _with_row_ids(rows: list[dict]) -> list[dict]:
+    """У каждой строки — свой постоянный ``id`` (24.11): к нему привязаны
+    вложения записи. Пустой или повторный ключ получает новый — повтор
+    привязал бы файлы одной записи к двум."""
+    seen: set[str] = set()
+    out = []
+    for row in rows:
+        row = dict(row)
+        if not row.get("id") or row["id"] in seen:
+            row["id"] = uuid.uuid4().hex
+        seen.add(row["id"])
+        out.append(row)
+    return out
+
+
 def replace(employee_id: int, groups: dict[str, Any]) -> dict[str, list]:
     if groups.get("trainings"):
         raise TrainingsMoved()
@@ -56,7 +72,7 @@ def replace(employee_id: int, groups: dict[str, Any]) -> dict[str, list]:
     data = dict(row.data or {})
     for k in _LISTS:
         if k in groups and groups[k] is not None:
-            data[k] = groups[k]
+            data[k] = _with_row_ids(groups[k])
     row.data = data
     row.save()
     return read(employee_id)

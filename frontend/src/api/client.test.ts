@@ -13,6 +13,20 @@ import api from './client';
 import { REFRESH_TOKEN_KEY } from '@/lib/auth/profileStorage';
 
 describe('API Client', () => {
+  it('постраничный конверт разворачивается в массив, а с keepEnvelope — нет', async () => {
+    const envelope = { items: [{ id: 1 }], total: 250, page: 1, pages: 5, limit: 50 };
+    const original = api.defaults.adapter;
+    api.defaults.adapter = (async (config: InternalAxiosRequestConfig) => ({
+      data: envelope, status: 200, statusText: 'OK', headers: {}, config,
+    })) as AxiosAdapter;
+    try {
+      expect((await api.get('hr/v1/employees/')).data).toEqual([{ id: 1 }]);
+      expect((await api.get('hr/v1/employees/', { keepEnvelope: true })).data).toEqual(envelope);
+    } finally {
+      api.defaults.adapter = original;
+    }
+  });
+
   it('должен быть экземпляром axios с перехватчиками', () => {
     expect(api).toBeDefined();
     expect(api.interceptors).toBeDefined();

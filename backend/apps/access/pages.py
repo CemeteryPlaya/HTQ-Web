@@ -34,6 +34,7 @@ PAGES: tuple[tuple[str, str], ...] = (
     ("/hr/archive", "Кадры: архив"),
     ("/hr/share-links", "Кадры: публичные ссылки"),
     ("/hr/pmo", "Кадры: PMO"),
+    ("/objects", "Объекты"),
     ("/tasks/roadmap", "Задачи: роудмап"),
     ("/tasks/reports", "Задачи: отчётность"),
     ("/tasks/resources", "Задачи: ресурсы"),

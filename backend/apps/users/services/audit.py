@@ -15,15 +15,16 @@ Call from the identity domain's privileged mutations (R3 remediation task):
   ``must_change_password`` flag (``admin_set_password``)
 * ``user.suspended`` — admin soft-delete (status -> SUSPENDED)
   (``_admin_delete_user``)
-* ``registration.approved`` / ``registration.rejected`` — moderation of a
-  pending self-registration (``approve_registration``/``reject_registration``)
+* ``registration.approved`` / ``registration.rejected`` — бывшая модерация
+  самостоятельной регистрации: ручки сняты 26.11 (регистрации на платформе
+  нет), прежние строки журнала остаются как история
 
 ``request`` is the Django ``HttpRequest`` — used only to pull IP/user-agent/
 correlation-id, mirroring the cms/media originals' ``request`` parameter.
 
 **Non-fatal by construction (review fix-pass on R3):** by the time any call
 site above reaches this, the primary mutation (create/update/set-password/
-suspend/approve/reject) has already been committed — an audit-write failure
+suspend) has already been committed — an audit-write failure
 (e.g. a transient DB hiccup) must not turn an already-applied admin action
 into a 500 for the caller. The ``AuditLog.objects.create`` call is wrapped
 in ``try/except Exception: logger.exception(...)`` here, once, so every

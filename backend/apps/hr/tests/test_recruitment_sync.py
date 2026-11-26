@@ -68,12 +68,13 @@ def test_interview_becomes_a_subtask_of_the_requester(org):
     assert (interview.due_date, interview.assignee_id) == (dt.date(2030, 3, 7), org.lead.user_id)
     assert [e["kind"] for e in moved["events"]] == ["created", "stage", "interview"]
 
-    # Отказ — причина обязательна, открытое собеседование отменяется.
+    # Отказ — причина обязательна, карточка собеседования уходит с досок.
     assert stage(org, candidate["id"], "rejected").status_code == 422
-    assert stage(org, candidate["id"], "rejected",
-                 rejection_reason="Нет допуска НАКС").status_code == 200
+    rejected = stage(org, candidate["id"], "rejected", rejection_reason="Нет допуска НАКС")
+    assert rejected.status_code == 200
+    assert rejected.json()["interview_task_id"] is None
     interview.refresh_from_db()
-    assert interview.status == "cancelled"
+    assert interview.is_deleted is True
 
 
 def test_interview_needs_a_time_and_a_working_interviewer(org):
@@ -97,6 +98,60 @@ def test_done_interview_lands_in_the_candidate_log(org):
         application_id=candidate["id"], comment="Собеседование проведено").exists()
 
 
+def test_only_the_current_stage_has_a_card(org):
+    """Решение 23.11: у кандидата на досках — только карточка текущего этапа.
+    Уход с «Собеседования» убирает его карточку, даже закрытую проводящим."""
+    task, vacancy = request_hiring(org)
+    candidate = add_candidate(org, vacancy)
+    interview_id = stage(org, candidate["id"], "interview",
+                         interview_at=INTERVIEW_AT).json()["interview_task_id"]
+    for status in ("in_progress", "done"):                  # проводящий закрыл сам
+        send("patch", f"{TASKS}/tasks/{interview_id}/", org.head.headers, {"status": status})
+
+    offer = stage(org, candidate["id"], "offer").json()
+    assert offer["interview_task_id"] is None
+    assert _task(interview_id).is_deleted is True
+    live = Task.objects.filter(parent_id=task["id"], is_deleted=False)
+    assert not live.exists()
+
+    start = (timezone.localdate() + dt.timedelta(days=20)).isoformat()
+    hired = stage(org, candidate["id"], "hired", start_date=start).json()
+    assert list(live.values_list("task_type__slug", flat=True)) == ["onboarding"]
+    assert live.get().pk == hired["onboarding_task_id"]
+
+    # Новая дата выхода после выполненной карточки — тот же выход, не второй.
+    onboarding_id = hired["onboarding_task_id"]
+    Task.objects.filter(pk=onboarding_id).update(status="done")
+    later = (timezone.localdate() + dt.timedelta(days=30)).isoformat()
+    again = stage(org, candidate["id"], "hired", start_date=later).json()
+    assert again["onboarding_task_id"] == onboarding_id
+    assert live.count() == 1 and _task(onboarding_id).due_date.isoformat() == later
+
+
+def test_second_interview_round_replaces_the_closed_card(org):
+    task, vacancy = request_hiring(org)
+    candidate = add_candidate(org, vacancy)
+    first = stage(org, candidate["id"], "interview",
+                  interview_at=INTERVIEW_AT).json()["interview_task_id"]
+    Task.objects.filter(pk=first).update(status="done")
+    second = stage(org, candidate["id"], "interview",
+                   interview_at="2030-03-09T11:00").json()["interview_task_id"]
+    assert second != first
+    assert _task(first).is_deleted is True
+    assert list(Task.objects.filter(parent_id=task["id"], is_deleted=False)
+                .values_list("pk", flat=True)) == [second]
+
+
+def test_deleting_a_candidate_removes_the_interview_card(org):
+    _task_row, vacancy = request_hiring(org)
+    candidate = add_candidate(org, vacancy)
+    interview_id = stage(org, candidate["id"], "interview",
+                         interview_at=INTERVIEW_AT).json()["interview_task_id"]
+    assert send("delete", f"{HR}/applications/{candidate['id']}/",
+                org.lead.headers).status_code == 204
+    assert _task(interview_id).is_deleted is True
+
+
 # ── найм ────────────────────────────────────────────────────────────────────
 
 def test_hire_fills_the_vacancy_and_closes_the_request(org):
@@ -112,15 +167,21 @@ def test_hire_fills_the_vacancy_and_closes_the_request(org):
             onboarding.due_date.isoformat()) == ("onboarding", task["id"],
                                                  org.recruiter.user_id, start)
     items = [item.text for item in onboarding.checklists.get().items.order_by("position")]
-    assert len(items) == 5 and "ЕСУТД" in items[3]
+    # 26.11: «Рабочее место и учётная запись» разделён — учётную запись
+    # рекрутинг отмечает сам, когда карточку связали с кандидатом.
+    assert len(items) == 6 and "ЕСУТД" in items[4]
+    assert items[:2] == ["Карточка сотрудника в «Кадрах»", "Учётная запись в системе"]
     vacancy = _vacancy(vacancy)
     assert (vacancy.status, vacancy.close_reason) == ("closed", "filled")
     assert _task(task["id"]).status == "done"
 
-    # Вернули из «Принят» — выход отменён, вакансия и заявка снова в работе.
-    assert stage(org, candidate["id"], "offer").status_code == 200
+    # Вернули из «Принят» — карточка выхода уходит с досок, вакансия и заявка
+    # снова в работе.
+    back = stage(org, candidate["id"], "offer")
+    assert back.status_code == 200
+    assert back.json()["onboarding_task_id"] is None
     onboarding.refresh_from_db()
-    assert onboarding.status == "cancelled"
+    assert onboarding.is_deleted is True
     vacancy = _vacancy(vacancy)
     assert (vacancy.status, vacancy.close_reason) == ("open", "")
     assert _task(task["id"]).status == "in_progress"
@@ -244,7 +305,8 @@ def test_onboarding_card_offers_the_employee_form_and_keeps_the_link(org):
     assert card["prefill"] == {
         "last_name": "Серикбаев", "first_name": "Нурлан", "middle_name": "Ержанович",
         "email": "nurlan@example.kz", "phone": "+7 701 555 11 22",
-        "department_id": org.site.pk, "position_id": org.engineer.pk, "hire_date": start}
+        "department_id": org.site.pk, "position_id": org.engineer.pk, "hire_date": start,
+        "site_id": None, "suggest_account": True}
 
     employee = send("post", f"{HR}/employees/", org.lead.headers, {
         "first_name": "Нурлан", "last_name": "Серикбаев", "email": "nurlan@example.kz",

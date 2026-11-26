@@ -13,7 +13,6 @@ thing about this Django port's copies):
   - ``services/user/app/api/v1/auth.py``         :: ``TokenResponse``, ``TokenRefreshResponse``
   - ``services/user/app/api/v1/profile.py``      :: ``ProfileResponse``
   - ``services/user/app/api/v1/admin.py``        :: ``AdminUserResponse``
-  - ``services/user/app/api/v1/registration.py`` :: ``PendingUserResponse``
   - ``services/user/app/api/v1/items.py``        :: ``ItemResponse``
   - ``services/user/app/api/v1/users.py``        :: ``UserOption``
 
@@ -195,27 +194,6 @@ def test_admin_user_response_matches_fastapi_schema_shape():
                        is_staff=True, is_superuser=True)
     _make_user(username="listed", email="listed@htq.test", first_name="Lis", last_name="Ted")
     resp = Client().get(f"{BASE}/admin/users/", **_auth(admin))
-    assert resp.status_code == 200
-    body = resp.json()
-    assert isinstance(body, list) and body
-    for row in body:
-        _assert_matches_contract(row, contract)
-
-
-# ── PendingUserResponse ───────────────────────────────────────────────────────
-
-
-@pytest.mark.django_db
-def test_pending_user_response_matches_fastapi_schema_shape():
-    """Shape derived from
-    services/user/app/api/v1/registration.py::PendingUserResponse — NOT a
-    live FastAPI capture (see module docstring)."""
-    contract = _load("pending_user_response.json")
-    admin = _make_user(username="adminpend", email="adminpend@htq.test",
-                       is_staff=True, is_superuser=True)
-    _make_user(username="waiting", email="waiting@htq.test", status=UserStatus.PENDING,
-               display_name="Waiting Person")
-    resp = Client().get(f"{BASE}/pending-registrations/", **_auth(admin))
     assert resp.status_code == 200
     body = resp.json()
     assert isinstance(body, list) and body

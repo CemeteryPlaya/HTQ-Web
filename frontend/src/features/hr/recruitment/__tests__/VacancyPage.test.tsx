@@ -92,6 +92,19 @@ describe('VacancyPage', () => {
     expect(within(interview).getByText(/2030/)).toBeInTheDocument();
   });
 
+  it('где работать (26.11): объект вакансии, без объекта — ЦО', async () => {
+    api.vacancy.mockResolvedValue(detail({ site_id: 4, site_name: 'Аккудук' }));
+    const { unmount } = renderPage();
+    const where = (await screen.findByText('Где работать')).closest('div')!;
+    expect(within(where).getByText('Аккудук')).toBeInTheDocument();
+    unmount();
+
+    api.vacancy.mockResolvedValue(detail());
+    renderPage();
+    const office = (await screen.findByText('Где работать')).closest('div')!;
+    expect(within(office).getByText('Центральный офис')).toBeInTheDocument();
+  });
+
   it('«Взять в работу» — пока нет рекрутера', async () => {
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: /Взять в работу/ }));

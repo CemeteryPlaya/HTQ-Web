@@ -131,7 +131,7 @@
       "adminTools": "Administration",
       "employees": "Employees",
       "departments": "Departments",
-      "positions": "Positions",
+      "positions": "Staff positions",
       "timeTracking": "Time tracking",
       "vacancies": "Vacancies",
       "applications": "Applications",
@@ -179,6 +179,22 @@
     "pageSubtitle": "Personal details, account settings and work HR information",
     "hrCard": "My HR card",
     "myPmoProjects": "My PMO projects",
+    "hrDocs": {
+      "title": "HR documents",
+      "pendingCount": "Awaiting acknowledgement: {{count}}",
+      "pending": "Please read",
+      "done": "Acknowledged {{date}}",
+      "regDate": "of {{date}}",
+      "basis": "Basis",
+      "hrMark": "HR mark: {{label}}, {{date}}",
+      "hint": "The mark confirms that you have read the document. A signature on the paper copy is separate, if HR asks for one.",
+      "pdf": "Open PDF",
+      "acknowledge": "I have read it",
+      "acknowledged": "Acknowledgement saved",
+      "youAcknowledged": "You acknowledged it on {{date}}",
+      "showAll": "Show all ({{count}})",
+      "showLess": "Show less"
+    },
     "pmoAllocation": "Allocation: {{percent}}%",
     "pmoLead": "Lead",
     "employeeCardMissing": "The employee card was not found.",
@@ -623,12 +639,13 @@
     "navigation": "Navigation",
     "nav": {
       "employees": "Employees",
+      "sites": "Sites",
       "personnelFiles": "Personnel files",
       "esutd": "ESUTD",
       "hrDocs": "HR documents",
       "departments": "Departments",
       "structure": "Structure",
-      "positions": "Positions",
+      "positions": "Staff positions",
       "orgChart": "Org Chart",
       "pmo": "PMO",
       "shareLinks": "Public Links",
@@ -750,6 +767,12 @@
         "subtitle": "Manage vacancies, applications, and offers in one place."
       },
       "employees": {
+        "orderHint": {
+          "transfer": "A transfer is made by an order: without it the HR history and T-2 will not see it, and there will be no contract amendment. Better issue an order and apply it to the card.",
+          "dismiss": "A dismissal is made by an order: without it the HR history and T-2 will not see it, and the contract will not be terminated. Better issue an order and apply it to the card.",
+          "transferLink": "Issue a transfer order",
+          "dismissLink": "Issue a dismissal order"
+        },
         "title": "Employees",
         "subtitle": "Active team members, roles, and contact details.",
         "error": "Error loading employees",
@@ -859,7 +882,51 @@
         },
         "openCard": "Open card",
         "actions": {
-          "share": "Share"
+          "share": "Share",
+          "dismiss": "Dismiss",
+          "deleteMistaken": "Delete card created by mistake"
+        },
+        "deleteDialog": {
+          "title": "Delete a card created by mistake?",
+          "description": "Card “{{name}}”. Only a card created by mistake can be deleted — one with no contract, orders or documents. If the employee no longer works here, issue a dismissal order instead.",
+          "confirm": "Delete",
+          "dismiss": "Issue dismissal order",
+          "failed": "Could not delete the card"
+        },
+        "placement": {
+          "label": "Where they work",
+          "all": "All",
+          "office": "Head office",
+          "site": "Sites",
+          "siteLabel": "Site",
+          "allSites": "All sites"
+        },
+        "scope": {
+          "department": "your department only",
+          "site": "your site only"
+        },
+        "pager": {
+          "shown": "Showing {{from}}–{{to}} of {{total}}",
+          "pageOf": "Page {{page}} of {{pages}}",
+          "prev": "Previous page",
+          "next": "Next page"
+        },
+        "editNotFound": "Employee card not found",
+        "site": {
+          "label": "Site",
+          "hint": "Where the person works if not at the head office: a project site, a shift camp.",
+          "none": "Not set",
+          "search": "Search sites…",
+          "notFound": "No site found",
+          "create": "Create a new site",
+          "createTitle": "New site",
+          "name": "Name",
+          "region": "Country, region",
+          "regionPlaceholder": "For example: Kyrgyzstan, Naryn region",
+          "address": "Address",
+          "closed": "closed",
+          "createFailed": "Could not create the site",
+          "picked": "Picked the existing site “{{name}}”"
         },
         "description": "Description",
         "grade": "Grade",
@@ -967,7 +1034,11 @@
         "passwordHint": "The password is shown in clear — pass it to the employee. It cannot be viewed later.",
         "mustChangePasswordNotice": "On first sign-in the employee must replace this password with their own — the one you gave stops working.",
         "fromAccount": "Filled in from the account",
-        "readOnlyNotice": "This card is read-only — editing requires HR permissions"
+        "readOnlyNotice": "This card is read-only — editing requires HR permissions",
+        "accountFromCandidate": {
+          "hint": "The hired candidate has no account yet. Create it here: the name comes from the application, the e-mail is the corporate one. The password is shown once — hand it over on the first working day.",
+          "button": "Create an account from the application"
+        }
       },
       "structure": {
         "title": "Company Structure",
@@ -998,15 +1069,15 @@
         }
       },
       "positions": {
-        "title": "Positions",
-        "subtitle": "Job titles and department alignment.",
+        "title": "Staff positions",
+        "subtitle": "Company job titles, their levels and department alignment.",
         "error": "Error loading positions",
         "create": "Create Position",
         "new": "New Position",
         "edit": "Edit Position",
         "deleteConfirm": "Delete this position?",
         "tabs": {
-          "positions": "Positions",
+          "positions": "Staff positions",
           "levels": "Levels"
         },
         "filters": {
@@ -1462,6 +1533,10 @@
       "openVacancies": "Open Vacancies",
       "editVacancy": "Edit vacancy",
       "candidate": {
+        "hireOrder": "Issue a hiring order",
+        "offerHint": "Attach the offer as the “Offer” type. Once the candidate is hired and the employee card is created, the CV and the offer go into the personnel file automatically.",
+        "offerInFile": "The CV and the offer are in the employee's personnel file (items “CV” and “Job offer”). From now on they can only be marked deleted, not erased.",
+        "files": "CV and offer",
         "lastName": "Last name",
         "firstName": "First name",
         "middleName": "Middle name",
@@ -1556,6 +1631,8 @@
       },
       "newRequest": "Hiring request",
       "request": {
+        "site": "Workplace",
+        "office": "Head office",
         "needDepartment": "Choose a department",
         "needPosition": "Choose a position",
         "badHeadcount": "How many people: from 1 to 100",
@@ -1590,6 +1667,7 @@
         "comment": "Comment"
       },
       "vacancy": {
+        "site": "Workplace",
         "saveError": "Could not save the vacancy",
         "edit": "Edit vacancy",
         "editHint": "The start date becomes the due date of the request task.",
@@ -1620,6 +1698,7 @@
         "addCandidate": "Candidate"
       },
       "card": {
+        "site": "Site",
         "request": "Hiring request",
         "position": "Position",
         "department": "Department",
@@ -1641,7 +1720,8 @@
         "onboarding": "Onboarding",
         "startDate": "Start date",
         "employeeCard": "Employee record: {{name}}",
-        "createEmployee": "Create employee record"
+        "createEmployee": "Create employee record",
+        "noAccount": "The card has no account — the employee cannot sign in. Link one in the card: “Pull data”."
       }
     },
     "vacancyStatus": {
@@ -1673,7 +1753,7 @@
       "createPositionError": "Could not create the position",
       "weightError": "Could not pick a free weight — set it by hand.",
       "systemShort": "sys.",
-      "noLevelsHint": "No levels exist yet — add them in HR → Positions, the “Levels” tab.",
+      "noLevelsHint": "No levels exist yet — add them in HR → Staff positions, the “Levels” tab.",
       "accessJunior": "Junior — basic viewing",
       "accessMiddle": "Middle — editing their own department",
       "accessSenior": "Senior — full viewing plus creation",
@@ -2068,7 +2148,7 @@
       "orderHint": "The lower the number, the higher the level in the hierarchy.",
       "confirmDeleteWithPositions": "Level L{{level}} holds {{count}} pos. After deletion they end up on a level with no range. Delete it?",
       "confirmDelete": "Delete level L{{level}}?",
-      "panelHint": "The rungs of the position hierarchy: the name and colour a level is shown with in the org chart and on the “Positions” tab."
+      "panelHint": "The rungs of the position hierarchy: the name and colour a level is shown with in the org chart and on the “Staff positions” tab."
     },
     "share": {
       "publicLink": "Public link",
@@ -2119,6 +2199,12 @@
       "noPositions": "no positions"
     },
     "docs": {
+      "signedCopy": "signed scan",
+      "hireLink": {
+        "hint": "The hiring order for «{{name}}» is not linked to an employee card: without the link it is missing from the HR history, the personnel file and acknowledgement. Once the card exists, pick it.",
+        "button": "Link to the card",
+        "done": "The order is linked to the employee card"
+      },
       "title": "HR documents",
       "subtitle": "Orders, bonuses and awards, reprimands, leave and business trips. Documents that go through approval can be edited while they are drafts or returned for rework.",
       "tabsLabel": "Document types",
@@ -2147,6 +2233,8 @@
         "orderKind": "Order type",
         "position": "Position",
         "department": "Department",
+        "site": "Site",
+        "tripSite": "Company site",
         "effectiveDate": "Effective date",
         "salary": "Salary, ₸",
         "basis": "Grounds (order, application)",
@@ -2260,6 +2348,66 @@
       "payrollRowAccrued": "accounting: accrued · {{month}}",
       "payrollRowHanded": "accounting: awaiting accrual · {{month}}",
       "trainingsRefund": "Under training agreements the employee reimburses {{amount}}. Hand the deduction over to accounting in the «Training» section of the personnel file.",
+      "files": "Document files",
+      "print": "Print",
+      "printFailed": "Could not build the printable form",
+      "ack": {
+        "notAcknowledged": "not acknowledged",
+        "acknowledged": "acknowledged",
+        "title": "Acknowledgement",
+        "counter": "{{done}} of {{total}}",
+        "row": "acknowledged: {{done}} of {{total}}",
+        "deadline": "Signature due by {{date}}",
+        "needsRegistration": "Signature is due within three working days of issue (Labour Code of Kazakhstan, art. 65 para 5). Register the order and the deadline will be counted from the registration date.",
+        "noLines": "The schedule has no lines — nobody to acknowledge.",
+        "noEmployee": "The order has no employee card — there is nobody to mark. The printable form has an acknowledgement sheet.",
+        "notYet": "not acknowledged",
+        "overdue": "signature overdue",
+        "mark": "Mark",
+        "change": "Change",
+        "unmark": "Remove",
+        "marked": "Mark saved",
+        "method": "How acknowledged",
+        "on": "Date",
+        "note": "Note",
+        "notePlaceholder": "Note (optional)",
+        "notePlaceholderRefused": "Refusal act: number, witnesses",
+        "remind": "Remind those who have not read it",
+        "reminded": "Reminder sent: {{count}}",
+        "withoutAccount": "Without an account: {{count}} — acknowledge them on paper.",
+        "hint": "Employees mark it themselves in their profile. HR marks a paper signature, a refusal or a letter.",
+        "methods": {
+          "electronic": "in the system",
+          "paper": "Signed on paper",
+          "refused": "Refused to sign",
+          "mailed": "Copy sent by registered mail"
+        }
+      },
+      "acting": {
+        "title": "Acting holder",
+        "position": "Position «{{position}}» for {{period}}.",
+        "routes": "Approvals go through it: {{routes}}.",
+        "gaps": "Not covered: {{gaps}}. Documents that reach this position will wait until the employee is back.",
+        "notNeeded": "The position is not a managerial one and takes no part in approval routes — an acting holder is usually not needed.",
+        "employee": "Acting employee",
+        "basis": "Basis",
+        "save": "Assign",
+        "assign": "Assign an acting holder",
+        "assigned": "Acting holder assigned"
+      },
+      "apply": {
+        "amendment": "An amendment dated {{date}} will be added to «{{contract}}»: {{subject}} Deadline to register it in ESUTD — 15 calendar days.",
+        "accessCloses": "From {{date}} the employee's position permissions and company sign-in close automatically: the dismissal date is the last working day. The account and its correspondence are kept.",
+        "handover": "Hand over before the dismissal",
+        "title": "Employee card",
+        "button": "Apply to the card",
+        "done": "The order has been applied to the employee card",
+        "applied": "Applied to the card on {{date}}",
+        "openCard": "Open the card",
+        "contract": "{{label}} — terminated on {{date}}",
+        "basis": "Termination grounds: {{basis}}",
+        "noRight": "Only someone who keeps orders and may transfer and dismiss employees can apply it."
+      },
       "filterReset": "Reset",
       "searchServer": "Search by employee, basis, registration number",
       "journalLink": "Registration journal",
@@ -2487,6 +2635,8 @@
       "errNewEnd": "Enter the new contract end date"
     },
     "personnelFile": {
+      "fromHrDocs": "from HR documents",
+      "fromRecruitment": "from recruitment",
       "title": "Personnel file",
       "cardTab": "Card",
       "subtitle": "Documents in filing order: upload a file with the \"Upload\" button in the right item below. Optional items are set by the company; special documents follow the employee's categories.",
@@ -2725,7 +2875,13 @@
       },
       "groups": {
         "title": "T-2 questionnaire: education, experience, family",
-        "hint": "Goes into the T-2 personnel card. Attach copies of diplomas and certificates as files in the file items.",
+        "hint": "Goes into the T-2 personnel card. Attach a diploma, certificate or work-record document with the paperclip on its row — the file goes into the personnel file item.",
+        "attach": "Attach a file to the row",
+        "attachHint": "The file goes into the personnel file item “{{item}}”",
+        "attached": "File attached to the row",
+        "detach": "Detach “{{name}}” from the row",
+        "detachHint": "The file stays in the personnel file item — delete it in “All files”",
+        "detached": "File detached from the row",
         "education": "Education",
         "experience": "Previous employment",
         "trainings": "Professional development and training",
@@ -2753,12 +2909,14 @@
           "organization": "Organization",
           "relation": "Relation",
           "full_name": "Full name",
-          "birth_date": "Date of birth"
+          "birth_date": "Date of birth",
+          "files": "Attachments"
         }
       }
     },
     "employeeCard": {
       "noRights": "Not enough rights for the HR section",
+      "absence": "Absence",
       "backToList": "Back to the list",
       "finance": "Finance",
       "salary": "Salary: {{value}}",
@@ -7395,6 +7553,91 @@
       "externalHint": "The tree is derived from the company hierarchy and cannot be edited: an employee of a parent company is the manager of employees of subsidiary companies. The link means subordination, not a transfer of permissions. The rule applies to managerial positions that have participation in the external hierarchy enabled.",
       "registryClosed": "The full company tree is shown when you have access to the company registry; what is listed here is only what your permissions let you see.",
       "externalEmpty": "There are no subordinate companies: your position is not marked as managerial with participation in the external hierarchy. This is not a loading error — the flag is set on the position's card."
+    }
+  },
+  "sites": {
+    "projects": "Projects:",
+    "nav": {
+      "title": "Sites"
+    },
+    "eyebrow": "HR",
+    "title": "Sites",
+    "subtitle": "Where people work outside the head office: project sites, shift camps, sites abroad. An employee without a site belongs to the head office.",
+    "new": "New site",
+    "loadFailed": "Could not load sites — no access or the service is unavailable.",
+    "totalsLabel": "Headcount",
+    "office": "Head office",
+    "onSites": "On sites",
+    "total": "Total working",
+    "unavailable": "The site directory lives in the Tasks module, which is turned off for this company.",
+    "listLabel": "Sites",
+    "search": "Search by name, code, region",
+    "filterLabel": "Which sites",
+    "filterOpen": "Open",
+    "filterAll": "All, including closed",
+    "empty": "No sites yet. Add the first one and set it on employees' cards.",
+    "nothingFound": "Nothing matches.",
+    "headcount": "Employees: {{count}}",
+    "back": "All sites",
+    "notFound": "Site not found or no access.",
+    "edit": "Edit",
+    "staff": "Site employees",
+    "openRegistry": "Open in the Employees registry",
+    "noStaff": "Nobody on this site yet. A site is set on the employee's card — the «Site» field.",
+    "atWork": "on site",
+    "table": {
+      "employee": "Employee",
+      "position": "Position",
+      "department": "Department",
+      "now": "Now",
+      "from": "From",
+      "to": "To",
+      "period": "Period",
+      "state": "State"
+    },
+    "sendTrip": "Send on a trip",
+    "trips": "Arrived on business trips",
+    "noTrips": "Nobody is arriving on a business trip now or in the coming days.",
+    "fromOffice": "Head office · {{department}}",
+    "fromSite": "from site «{{site}}»",
+    "onTrips": "On business trips to sites",
+    "onTrip": "on a trip: {{count}}",
+    "sendTripHere": "Bring here on a trip",
+    "outgoing": "Away on business trips",
+    "noOutgoing": "Nobody from this site is going on business trips.",
+    "tripState": {
+      "in": {
+        "now": "On site now",
+        "planned": "Arriving",
+        "pending": "Awaiting approval"
+      },
+      "out": {
+        "now": "There now",
+        "planned": "Leaving",
+        "pending": "Awaiting approval"
+      }
+    },
+    "status": {
+      "active": "Works in progress",
+      "suspended": "Suspended",
+      "closed": "Closed"
+    },
+    "form": {
+      "projects": "Projects",
+      "noProjects": "No projects yet.",
+      "projectsHint": "A site is a project location: it shows which project a person works on. A project without a task board gets one automatically.",
+      "saved": "Site saved",
+      "created": "Site added",
+      "newTitle": "New site",
+      "description": "A site is where people work outside the head office: a project site, a shift camp, also abroad.",
+      "nameRequired": "Enter the site name",
+      "name": "Name",
+      "code": "Code",
+      "status": "Status",
+      "region": "Country, region",
+      "regionHint": "For example: Kyrgyzstan or Pavlodar region",
+      "address": "Address",
+      "notes": "Description"
     }
   },
   "payroll": {

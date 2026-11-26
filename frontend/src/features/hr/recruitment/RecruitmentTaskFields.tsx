@@ -2,7 +2,8 @@
  * Блок «Подбор сотрудника» окна «Создать задачу» (рекрутинг, 22.11).
  *
  * Руководитель выбирает отдел (по умолчанию свой), должность из должностей
- * этого отдела, число мест, желаемую дату выхода и требования. Задача уходит
+ * этого отдела, число мест, желаемую дату выхода, где работать (ЦО или объект
+ * проекта, 26.11) и требования. Задача уходит
  * в отдел подбора — его называет подсказка сервера (`hint` типа задачи); сам
  * отдел задачи и проверки ставит сервер (`apps/hr/recruitment/task_bridge.py`).
  */
@@ -20,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 
 import type { RecruitmentDraft } from './recruitmentDraft';
+import { SiteField } from './SiteField';
 
 interface Props {
   value: RecruitmentDraft;
@@ -106,6 +108,7 @@ export function RecruitmentTaskFields({ value, onChange, hint }: Props) {
           <DateInput id="rec-start" value={value.desired_start}
             onChange={(desired_start) => set({ desired_start })} />
         </div>
+        <SiteField id="rec-site" value={value.site_id} onChange={(site_id) => set({ site_id })} />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="rec-requirements">{t('hr.recruitment.request.requirements', 'Требования к кандидату')}</Label>

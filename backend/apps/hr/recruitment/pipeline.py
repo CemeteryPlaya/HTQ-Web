@@ -10,11 +10,14 @@
   сотрудника» с чек-листом — тому, кто оформляет выход (настройка), иначе
   рекрутеру заявки. Принят последний — вакансия укомплектована, заявка в
   «Готово» (``vacancies.after_hire_change``).
-* «Отказ» — причина; открытая подзадача собеседования отменяется.
+* «Отказ» — причина.
 
-Уход из «Собеседования» назад (к «Новый»/«Рассмотрен») тоже отменяет
-открытое собеседование; уход из «Принят» — подзадачу выхода, и вакансия,
-укомплектованная этим наймом, открывается снова.
+У кандидата на досках видна только карточка ТЕКУЩЕГО этапа (решение
+пользователя 23.11): уход с этапа — в любую сторону, к «Отказу» тоже —
+убирает его подзадачу с досок (мягкое удаление, журнал задачи остаётся в
+базе), и открытую, и уже закрытую проводящим; новый этап ставит свою.
+Уход из «Принят» ещё и открывает снова вакансию, укомплектованную этим
+наймом.
 """
 
 from __future__ import annotations
@@ -41,14 +44,21 @@ from .access import Ctx, RecruitmentError
 NEW, REVIEWED, INTERVIEW = ApplicationStatus.NEW, ApplicationStatus.REVIEWED, ApplicationStatus.INTERVIEW
 HIRED, REJECTED = ApplicationStatus.HIRED, ApplicationStatus.REJECTED
 
+#: Пункты, которые рекрутинг закрывает сам (``candidates.link_employee``):
+#: карточка связана с кандидатом — первый, у карточки есть учётная запись —
+#: второй. Тексты — ключ поиска пункта: правка текста здесь отвяжет пункты
+#: уже поставленных задач (у них останется прежний текст).
+ITEM_EMPLOYEE = "Карточка сотрудника в «Кадрах»"
+ITEM_ACCOUNT = "Учётная запись в системе"
 ONBOARDING_CHECKLIST = (
     "Выход сотрудника",
     [
-        "Карточка сотрудника в «Кадрах»",
+        ITEM_EMPLOYEE,
+        ITEM_ACCOUNT,
         "Трудовой договор и приказ о приёме",
         "Личное дело: документы при приёме",
         "Договор — в ЕСУТД (5 рабочих дней со дня подписания)",
-        "Рабочее место и учётная запись",
+        "Рабочее место",
     ],
 )
 
@@ -98,6 +108,9 @@ def _schedule_interview(application: Application, vacancy: Vacancy, data,
                           description=description, due_date=local.date(),
                           assignee_id=interviewer)
     else:
+        # Прошлое собеседование уже закрыто проводящим — новый круг ставит
+        # новую карточку, а закрытую убирает: на досках — только текущая.
+        tasks_link.remove(application.interview_task_id, actor_id)
         application.interview_task_id = tasks_link.create(
             type_slug="interview", summary=summary, description=description,
             parent_id=vacancy.task_id, assignee_id=interviewer, reporter_id=actor_id,
@@ -125,13 +138,19 @@ def _hire(application: Application, vacancy: Vacancy, data, old: str,
                 "Чтобы принять ещё, увеличьте число мест в вакансии")
     application.start_date = start
     name = candidates.full_name(application)
-    if tasks_link.is_open(application.onboarding_task_id):
+    current = tasks_link.brief(application.onboarding_task_id)
+    if current is not None and current["status"] != "cancelled":
+        # Карточка выхода уже есть — открытая или выполненная кадровиком:
+        # новая дата выхода переносит её срок, вторую карточку не ставим.
         tasks_link.update(application.onboarding_task_id, actor_id, due_date=start)
         return
+    tasks_link.remove(application.onboarding_task_id, actor_id)     # отменённая — с досок
+    site = vacancies.site_names([vacancy.site_id]).get(vacancy.site_id) if vacancy.site_id else None
     application.onboarding_task_id = tasks_link.create(
         type_slug="onboarding", summary=f"Выход сотрудника: {name} — {vacancy.title}",
         description=(f"Дата выхода — {start:%d.%m.%Y}. Отдел — {vacancy.department.name}, "
-                     f"должность — {vacancy.position.title}."),
+                     f"должность — {vacancy.position.title}"
+                     + (f", объект — {site}" if site else "") + "."),
         parent_id=vacancy.task_id, assignee_id=_onboarding_assignee(vacancy, actor_id),
         reporter_id=actor_id, due_date=start, checklist=ONBOARDING_CHECKLIST)
 
@@ -159,10 +178,10 @@ def change_stage(ctx: Ctx, application_id: int, data, actor_id: int | None) -> A
             raise RecruitmentError("Напишите причину отказа", status=422)
         application.rejection_reason = reason
 
-    if old == INTERVIEW and new in (NEW, REVIEWED, REJECTED):
-        tasks_link.cancel_if_open(application.interview_task_id, actor_id)
-    if old == HIRED and new != HIRED:
-        tasks_link.cancel_if_open(application.onboarding_task_id, actor_id)
+    if new != INTERVIEW and tasks_link.remove(application.interview_task_id, actor_id):
+        application.interview_task_id = None
+    if new != HIRED and tasks_link.remove(application.onboarding_task_id, actor_id):
+        application.onboarding_task_id = None
 
     if old != new:
         application.status = new

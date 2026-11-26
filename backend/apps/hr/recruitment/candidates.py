@@ -218,9 +218,15 @@ def delete(ctx: Ctx, application_id: int, actor_id: int | None) -> None:
     application = get_visible(ctx, application_id, lock=True)
     if application.status == ApplicationStatus.HIRED:
         raise RecruitmentError("Принятого кандидата не удаляют — сначала верните его из «Принят»")
+    if application.employee_id is not None:
+        # 26.11: резюме и оффер связанного кандидата — документы личного дела
+        # (``personnel_file/hr_docs_link.py``); без анкеты они выпали бы из дела.
+        raise RecruitmentError("Кандидат связан с карточкой сотрудника — его резюме и оффер "
+                               "в личном деле, анкету не удаляют")
     from . import tasks_link
 
-    tasks_link.cancel_if_open(application.interview_task_id, actor_id)
+    tasks_link.remove(application.interview_task_id, actor_id)
+    tasks_link.remove(application.onboarding_task_id, actor_id)
     files.owner_deleted(OWNER_TYPE, application.id, actor_id=actor_id)
     application.delete()
 
@@ -241,6 +247,12 @@ def link_employee(ctx: Ctx, application_id: int, employee_id: int,
     application.save(update_fields=["employee", "updated_at"])
     log(application, ApplicationEventKind.EMPLOYEE, actor_id,
         comment=" ".join(p for p in (employee.last_name, employee.first_name) if p))
+    # Чек-лист «Выход сотрудника» (вариант А, 26.11): что сделано здесь —
+    # отмечается само; «Рабочее место» и документы остаются кадровику.
+    from . import pipeline, tasks_link
+
+    done = [pipeline.ITEM_EMPLOYEE] + ([pipeline.ITEM_ACCOUNT] if employee.user_id else [])
+    tasks_link.check_items(application.onboarding_task_id, done, actor_id)
     return application
 
 

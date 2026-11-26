@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { fromIsoDate } from '@/components/ui/date-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { usePermissions } from '@/hooks/usePermissions';
+import { cn } from '@/lib/utils';
 
 import { DOC_CONFIGS, money } from './docConfig';
 
@@ -73,7 +74,26 @@ export function EmployeeHrDocs({ employeeId }: { employeeId: number }) {
                           .filter(Boolean).join(' · ')}
                       </span>
                     </Link>
-                    {row.approval_state && <ApprovalStateBadge state={row.approval_state} />}
+                    <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                      {/* Подписанный экземпляр и ознакомление (25.11): скан
+                          закрывает пункт дела, «не ознакомлен» — повод напомнить. */}
+                      {row.signed && (
+                        <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-700 dark:text-emerald-300">
+                          {t('hr.docs.signedCopy', 'скан подписан')}
+                        </span>
+                      )}
+                      {row.ack && (
+                        <span className={cn('rounded-md px-2 py-0.5 text-xs',
+                          row.ack.done === row.ack.total
+                            ? 'bg-muted text-muted-foreground'
+                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-300')}>
+                          {row.ack.done === row.ack.total
+                            ? t('hr.docs.ack.acknowledged', 'ознакомлен')
+                            : t('hr.docs.ack.notAcknowledged', 'не ознакомлен')}
+                        </span>
+                      )}
+                      {row.approval_state && <ApprovalStateBadge state={row.approval_state} />}
+                    </span>
                   </li>
                 ))}
               </ul>

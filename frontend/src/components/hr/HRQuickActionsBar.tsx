@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,35 +25,37 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { usePermissions } from '@/hooks/usePermissions';
 import api from '@/api/client';
+import { countHrList } from '@/api/hr';
 
 export const HRQuickActionsBar: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const location = useLocation();
   const permissions = usePermissions();
   // Плитка ведёт на создание сотрудника — тот же узел и признак, что
   // проверяет бэкенд (`EMPLOYEES_CREATE` → `hr.employees: create`,
   // apps/hr/legacy_roles.py). Ранее читалось из `useHRLevel().canCreateEmployee`.
   const canCreateEmployee = permissions.can('hr.employees', 'create');
 
-  // Quick stats query for HR overview
+  // Счётчики панели. Сотрудники и должности — постраничные списки, поэтому
+  // число берётся из `total`, а не из длины первой страницы: раньше «Сотрудников»
+  // и «Должностей» упирались в 20 (лимит страницы по умолчанию). Сотрудники —
+  // только работающие, как и подзаголовок реестра.
   const { data: stats } = useQuery({
     queryKey: ['hr-quick-stats'],
     queryFn: async () => {
-      try {
-        const [empRes, deptRes, posRes] = await Promise.allSettled([
-          api.get('hr/v1/employees/'),
-          api.get('hr/v1/departments/'),
-          api.get('hr/v1/positions/'),
-        ]);
-        const employeesCount = empRes.status === 'fulfilled' && Array.isArray(empRes.value.data) ? empRes.value.data.length : 0;
-        const departmentsCount = deptRes.status === 'fulfilled' && Array.isArray(deptRes.value.data) ? deptRes.value.data.length : 0;
-        const positionsCount = posRes.status === 'fulfilled' && Array.isArray(posRes.value.data) ? posRes.value.data.length : 0;
-
-        return { employeesCount, departmentsCount, positionsCount };
-      } catch {
-        return { employeesCount: 0, departmentsCount: 0, positionsCount: 0 };
-      }
+      const [empRes, deptRes, posRes] = await Promise.allSettled([
+        countHrList('employees/', { status: 'active' }),
+        api.get('hr/v1/departments/'),
+        countHrList('positions/'),
+      ]);
+      const count = (res: PromiseSettledResult<number | null>) =>
+        res.status === 'fulfilled' ? res.value : null;
+      return {
+        employeesCount: count(empRes),
+        departmentsCount: deptRes.status === 'fulfilled' && Array.isArray(deptRes.value.data)
+          ? deptRes.value.data.length : null,
+        positionsCount: count(posRes),
+      };
     },
     staleTime: 60000,
   });
@@ -75,18 +76,24 @@ export const HRQuickActionsBar: React.FC = () => {
 
           {stats && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="flex items-center gap-1.5 bg-muted/60 px-2.5 py-1 rounded-lg font-medium text-foreground">
-                <Users className="h-3.5 w-3.5 text-primary" />
-                {t('hr.quickActions.employeesCount')} <strong className="font-semibold">{stats.employeesCount}</strong>
-              </span>
-              <span className="flex items-center gap-1.5 bg-muted/60 px-2.5 py-1 rounded-lg font-medium text-foreground">
-                <Building2 className="h-3.5 w-3.5 text-primary" />
-                {t('hr.quickActions.departmentsCount')} <strong className="font-semibold">{stats.departmentsCount}</strong>
-              </span>
-              <span className="flex items-center gap-1.5 bg-muted/60 px-2.5 py-1 rounded-lg font-medium text-foreground">
-                <BriefcaseBusiness className="h-3.5 w-3.5 text-primary" />
-                {t('hr.quickActions.positionsCount')} <strong className="font-semibold">{stats.positionsCount}</strong>
-              </span>
+              {stats.employeesCount != null && (
+                <span className="flex items-center gap-1.5 bg-muted/60 px-2.5 py-1 rounded-lg font-medium text-foreground">
+                  <Users className="h-3.5 w-3.5 text-primary" />
+                  {t('hr.quickActions.employeesCount')} <strong className="font-semibold">{stats.employeesCount}</strong>
+                </span>
+              )}
+              {stats.departmentsCount != null && (
+                <span className="flex items-center gap-1.5 bg-muted/60 px-2.5 py-1 rounded-lg font-medium text-foreground">
+                  <Building2 className="h-3.5 w-3.5 text-primary" />
+                  {t('hr.quickActions.departmentsCount')} <strong className="font-semibold">{stats.departmentsCount}</strong>
+                </span>
+              )}
+              {stats.positionsCount != null && (
+                <span className="flex items-center gap-1.5 bg-muted/60 px-2.5 py-1 rounded-lg font-medium text-foreground">
+                  <BriefcaseBusiness className="h-3.5 w-3.5 text-primary" />
+                  {t('hr.quickActions.positionsCount')} <strong className="font-semibold">{stats.positionsCount}</strong>
+                </span>
+              )}
             </div>
           )}
         </div>

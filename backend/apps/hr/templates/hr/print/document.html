@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+{% comment %}
+Печатная форма кадрового документа (24.11, пункт 2 плана доработок
+«Кадровых документов»): приказ по личному составу, о премировании,
+поощрении, взыскании, отпуске, командировке и график отпусков.
+
+Контекст — apps/hr/services/hr_doc_print.py::context:
+  company_name  — компания документа
+  number        — регистрационный номер («12-к»); пусто — место под номер
+  reg_date      — дата регистрации (ДД.ММ.ГГГГ)
+  draft         — документ ещё не утверждён: пометка «Проект»
+  form          — PrintForm: title, subject, order_text, rows [(поле, значение)],
+                  table {columns, rows}, basis, commanding
+  ack_rows      — лист ознакомления: [{name, marks: [«ознакомлен(а) в системе
+                  25.11.2026», …]}]; подпись и дата — от руки
+  generated_at  — когда сформирован
+
+Многострочный комментарий — только тегом comment: однострочный комментарий
+шаблонов Django попал бы в документ.
+{% endcomment %}
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>{{ form.title }}{% if number %} № {{ number }}{% endif %}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 20mm 15mm 18mm 25mm;
+    /* Поля страницы шрифт body не наследуют — задаём его явно. */
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      font-family: "DejaVu Sans", sans-serif; font-size: 8px; color: #666;
+    }
+    @bottom-left {
+      content: "Сформирован {{ generated_at }}";
+      font-family: "DejaVu Sans", sans-serif; font-size: 8px; color: #666;
+    }
+  }
+  /* DejaVu Sans — шрифт кириллицы в образе (fonts-dejavu-core, backend/Dockerfile). */
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 11px; color: #111; margin: 0; line-height: 1.45; }
+  .company { text-align: center; font-weight: 700; font-size: 12px; text-transform: uppercase; }
+  .draft { text-align: center; color: #b00; font-weight: 700; margin-top: 4px; letter-spacing: 1px; }
+  .approve { width: 45%; margin: 10px 0 0 auto; font-size: 10.5px; }
+  .approve div { margin-bottom: 3px; }
+  h1 { text-align: center; font-size: 15px; letter-spacing: 2px; margin: 16px 0 6px; }
+  .reg { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+  .reg td { border: none; padding: 0; }
+  .reg .right { text-align: right; }
+  .subject { font-weight: 700; margin: 12px 0; }
+  .command { font-weight: 700; letter-spacing: 1px; margin: 12px 0 6px; }
+  .order-text { margin-bottom: 6px; }
+  table.facts, table.lines, table.ack { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+  table.facts td, table.lines th, table.lines td, table.ack th, table.ack td {
+    border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top;
+  }
+  table.facts td.name { width: 34%; color: #333; }
+  table.lines th, table.ack th { background: #f0f0f0; font-weight: 700; }
+  thead { display: table-header-group; }  /* шапка таблицы — на каждой странице */
+  tr { page-break-inside: avoid; }
+  .basis { margin: 8px 0 22px; }
+  .sign { width: 100%; border-collapse: collapse; margin-top: 18px; page-break-inside: avoid; }
+  .sign td { border: none; padding: 0 0 3px; vertical-align: bottom; }
+  .sign .hint { font-size: 8px; color: #666; text-align: center; }
+  .ack-sheet { page-break-inside: avoid; margin-top: 26px; }
+  .ack-sheet h2 { font-size: 12px; margin: 0 0 6px; }
+  table.ack td.blank { width: 22%; }
+  .electronic { font-size: 9px; color: #333; }
+</style>
+</head>
+<body>
+<div class="company">{{ company_name }}</div>
+{% if draft %}<div class="draft">ПРОЕКТ — ДОКУМЕНТ НЕ УТВЕРЖДЁН</div>{% endif %}
+
+{% if not form.commanding %}
+<div class="approve">
+  <div><strong>УТВЕРЖДАЮ</strong></div>
+  <div>Руководитель ____________ / ______________</div>
+  <div>«____» ______________ 20___ г.</div>
+</div>
+{% endif %}
+
+<h1>{{ form.title|upper }}{% if not form.commanding %} {{ form.subject }}{% endif %}</h1>
+<table class="reg">
+  <tr>
+    <td>{% if reg_date %}{{ reg_date }}{% else %}«____» ______________ 20___ г.{% endif %}</td>
+    <td class="right">№ {% if number %}{{ number }}{% else %}__________{% endif %}</td>
+  </tr>
+</table>
+
+{% if form.commanding %}
+<div class="subject">{{ form.subject }}</div>
+<div class="command">ПРИКАЗЫВАЮ:</div>
+<div class="order-text">1. {{ form.order_text }}</div>
+{% endif %}
+
+{% if form.rows %}
+<table class="facts">
+  {% for name, value in form.rows %}
+  <tr><td class="name">{{ name }}</td><td>{{ value }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+{% if form.table %}
+<table class="lines">
+  <thead>
+    <tr>{% for title in form.table.columns %}<th>{{ title }}</th>{% endfor %}</tr>
+  </thead>
+  <tbody>
+    {% for row in form.table.rows %}
+    <tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+    {% empty %}
+    <tr><td colspan="{{ form.table.columns|length }}">Строк нет</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if form.basis %}<div class="basis"><strong>Основание:</strong> {{ form.basis }}</div>{% endif %}
+
+{% if form.commanding %}
+<table class="sign">
+  <tr>
+    <td style="width: 34%">Руководитель</td>
+    <td style="width: 30%">_______________________</td>
+    <td>_____________________________</td>
+  </tr>
+  <tr><td></td><td class="hint">подпись</td><td class="hint">фамилия, инициалы</td></tr>
+</table>
+{% endif %}
+
+{% if ack_rows %}
+<section class="ack-sheet">
+  <h2>С {% if form.commanding %}приказом{% else %}графиком{% endif %} ознакомлен(а):</h2>
+  <table class="ack">
+    <thead>
+      <tr><th>Фамилия, имя, отчество</th><th>Подпись</th><th>Дата</th></tr>
+    </thead>
+    <tbody>
+      {% for row in ack_rows %}
+      <tr>
+        <td>{{ row.name }}{% for mark in row.marks %}<div class="electronic">{{ mark }}</div>{% endfor %}</td>
+        <td class="blank"></td>
+        <td class="blank"></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+</body>
+</html>

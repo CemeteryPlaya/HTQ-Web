@@ -13,7 +13,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Pencil, Share2 } from 'lucide-react';
+import { ArrowLeft, Palmtree, Pencil, Plane, Share2 } from 'lucide-react';
 
 import { fetchEmployeeCard, fetchCardT2, type CardT2Section } from '@/api/hr';
 import HRLayout from '@/components/hr/HRLayout';
@@ -26,6 +26,7 @@ import { PersonnelFileTab } from '@/features/hr/personnelFile/PersonnelFileTab';
 import { usePermissions } from '@/hooks/usePermissions';
 import { SECTION_FIELDS, SECTION_NODE, fieldValueLabel } from '@/components/hr/cardT2Fields';
 import { useTranslation } from 'react-i18next';
+import { cn } from '@/lib/utils';
 
 /** Строка «подпись — значение» внутри секции Т-2. */
 const Row = ({ label, value }: { label: string; value?: string | null }) => (
@@ -107,7 +108,11 @@ const HREmployeeCard = () => {
   });
 
   const title = data?.full_name || t('share.employee.title');
-  const subtitle = [data?.position?.title, data?.department?.name]
+  // Объект — где человек работает, если не в центральном офисе (24.11).
+  const siteLabel = data?.site
+    ? (data.site.region ? `${data.site.name} (${data.site.region})` : data.site.name)
+    : null;
+  const subtitle = [data?.position?.title, data?.department?.name, siteLabel]
     .filter(Boolean)
     .join(' · ');
 
@@ -175,6 +180,27 @@ const HREmployeeCard = () => {
             </Button>
           </div>
         </div>
+
+        {/* Отпуск или командировка по утверждённому документу (24.11) —
+            сейчас и ближайшие; ключей нет без права на документы отсутствий. */}
+        {(data.absence || data.next_absence) && (
+          <div className="flex flex-wrap gap-2" aria-label={t('hr.employeeCard.absence', 'Отсутствие')}>
+            {[data.absence, data.next_absence].filter(Boolean).map((item) => (
+              <span
+                key={item!.date_from + item!.kind}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium',
+                  item!.kind === 'trip'
+                    ? 'border-sky-300 bg-sky-500/10 text-sky-700'
+                    : 'border-amber-300 bg-amber-500/10 text-amber-700',
+                )}
+              >
+                {item!.kind === 'trip' ? <Plane className="h-3.5 w-3.5" /> : <Palmtree className="h-3.5 w-3.5" />}
+                {item!.label}
+              </span>
+            ))}
+          </div>
+        )}
 
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList>

@@ -256,35 +256,3 @@ def test_admin_delete_user_writes_audit_log(superuser, plain_user):
     assert log.changes == {
         "status": "suspended", "is_staff": False, "is_superuser": False,
     }
-
-
-# ── registration approve -> "registration.approved" ──────────────────────────
-
-
-@pytest.mark.django_db
-def test_approve_registration_writes_audit_log(superuser, db):
-    pending = User.objects.create(username="p1", email="p1@htq.test", password="x",
-                                  status=UserStatus.PENDING)
-    resp = Client().post(f"{BASE}/pending-registrations/{pending.id}/approve/", **_auth(superuser))
-    assert resp.status_code == 204
-
-    log = AuditLog.objects.get(action="registration.approved")
-    assert log.resource_type == "User"
-    assert log.resource_id == str(pending.id)
-    assert log.user_id == superuser.id
-
-
-# ── registration reject -> "registration.rejected" ───────────────────────────
-
-
-@pytest.mark.django_db
-def test_reject_registration_writes_audit_log(superuser, db):
-    pending = User.objects.create(username="p2", email="p2@htq.test", password="x",
-                                  status=UserStatus.PENDING)
-    resp = Client().post(f"{BASE}/pending-registrations/{pending.id}/reject/", **_auth(superuser))
-    assert resp.status_code == 204
-
-    log = AuditLog.objects.get(action="registration.rejected")
-    assert log.resource_type == "User"
-    assert log.resource_id == str(pending.id)
-    assert log.user_id == superuser.id

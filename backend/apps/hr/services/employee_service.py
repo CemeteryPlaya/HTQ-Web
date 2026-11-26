@@ -13,8 +13,8 @@
 from __future__ import annotations
 
 from django.db import transaction
-from django.db.models import Q, Value
-from django.db.models.functions import Concat
+from django.db.models import Count, Q, Value
+from django.db.models.functions import Coalesce, Concat
 
 from apps.hr.models import AuditLog, Department, Employee, EmployeeStatus, Position
 from apps.hr.services import audit_service
@@ -33,6 +33,18 @@ class PositionNotFound(Exception):
     """422 {"detail": "Position not found"} — position_id не существует."""
 
 
+class SiteNotFound(Exception):
+    """422 {"detail": "Site not found"} — объекта (``tasks.Site``) нет."""
+
+
+class SiteClosed(Exception):
+    """422 — объект закрыт (26.11): заново на него не ставят; ``detail`` — текст."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
 class EmailAlreadyInUse(Exception):
     """409 {"detail": "Email already in use"}."""
 
@@ -45,6 +57,58 @@ class PersonnelNumberTaken(Exception):
         super().__init__(self.detail)
 
 
+class EmployeeHasRecords(Exception):
+    """409: у сотрудника есть кадровые записи — карточку не удаляют.
+
+    Удаление — только для карточки, заведённой по ошибке. Ушедшего сотрудника
+    оформляют приказом об увольнении: иначе договор, приказы и личное дело
+    остались бы привязаны к невидимой карточке, без даты увольнения и без
+    отметки о прекращении договора в ЕСУТД.
+    """
+
+    def __init__(self, records: list[str]) -> None:
+        self.records = records
+        self.detail = (
+            "Карточку нельзя удалить: у сотрудника есть " + ", ".join(records)
+            + ". Удалить можно только карточку, заведённую по ошибке; "
+            "ушедшего сотрудника оформите приказом об увольнении."
+        )
+        super().__init__(self.detail)
+
+
+# Кадровые записи, при которых карточку не удаляют (обратные связи модели
+# Employee). Порядок — порядок слов в ответе. Анкета, воинский учёт, роли в
+# PMO и шаблоны графика сюда не входят: это данные самой карточки, а не след
+# того, что сотрудник работал.
+_DELETION_BLOCKERS: tuple[tuple[str, str], ...] = (
+    ("employment_contracts", "трудовой договор"),
+    ("personnel_orders", "кадровые приказы"),
+    ("personnel_history", "записи кадровой истории"),
+    ("bonuses", "премии"),
+    ("awards", "поощрения"),
+    ("reprimands", "взыскания"),
+    ("leave_requests", "заявления на отпуск"),
+    ("vacation_schedule_lines", "строки графика отпусков"),
+    ("business_trips", "командировки"),
+    ("trainings", "обучение"),
+    ("time_entries", "учёт рабочего времени"),
+    ("documents", "документы"),
+    ("personnel_file_entries", "опись личного дела"),
+)
+
+
+def deletion_blockers(employee: Employee) -> list[str]:
+    """Что мешает удалить карточку — пусто, если она заведена по ошибке."""
+    from apps.files import interface as files
+    from apps.hr.personnel_file.catalog import OWNER_TYPE
+
+    found = [label for rel, label in _DELETION_BLOCKERS
+             if getattr(employee, rel).exists()]
+    if files.owners_with_documents(OWNER_TYPE, [employee.pk]):
+        found.append("файлы личного дела")
+    return found
+
+
 def _assert_personnel_number_free(number: str | None, *, exclude_id: int | None = None) -> None:
     if not number:
         return
@@ -53,6 +117,24 @@ def _assert_personnel_number_free(number: str | None, *, exclude_id: int | None 
         qs = qs.exclude(pk=exclude_id)
     if qs.exists():
         raise PersonnelNumberTaken(number)
+
+
+def _assert_site_exists(site_id: int | None) -> None:
+    """Объект проверяется в справочнике задач. Выключенный у компании модуль
+    задач — ``ServiceDisabled`` (503): назначить объект, которого не
+    проверить, нельзя, а пустое значение проверки не требует. Зовётся только
+    для НОВОГО объекта (создание, смена), поэтому закрытый — отказ
+    ``SiteClosed`` (26.11), а уже стоящий у сотрудника закрытый не мешает."""
+    if site_id is None:
+        return
+    from apps.hr.services import work_sites
+    from apps.tasks import interface as tasks
+
+    rows = tasks.list_sites_brief([site_id])
+    if not rows:
+        raise SiteNotFound
+    if rows[0]["status"] == work_sites.CLOSED:
+        raise SiteClosed(work_sites.closed_detail(rows[0]))
 
 
 def _assert_department_exists(department_id: int) -> None:
@@ -108,25 +190,58 @@ def list_employees(
     search: str | None = None,
     page: int = 1,
     limit: int = 20,
+    placement: str | None = None,
+    site_id: int | None = None,
+    counts: dict | None = None,
 ) -> tuple[list[Employee], int]:
+    """Страница реестра. ``placement`` (25.11): ``office`` — ЦО (объект не
+    указан), ``site`` — на объектах; ``site_id`` — на одном объекте.
+    ``counts`` — словарь, который заполняется числом по вкладкам «Все / ЦО /
+    Объекты» тем же отбором, кроме самого места работы."""
     qs = Employee.objects.filter(is_deleted=False).select_related("department", "position")
     if department_id is not None:
         qs = qs.filter(department_id=department_id)
     if status is not None:
         qs = qs.filter(status=status)
-    if search:
-        pattern = search.strip()
-        qs = qs.annotate(_full_name=Concat("first_name", Value(" "), "last_name")).filter(
+    pattern = (search or "").strip()
+    if pattern:
+        # Поиск реестра «Сотрудники» идёт здесь, а не в браузере: тот искал
+        # только по загруженной первой странице. Поэтому поля — те же, что
+        # искал экран: ФИО в обоих порядках, почта, телефон, должность, отдел.
+        qs = qs.annotate(
+            _full_name=Concat("first_name", Value(" "), "last_name"),
+            _fio=Concat("last_name", Value(" "), "first_name", Value(" "),
+                        Coalesce("middle_name", Value(""))),
+        ).filter(
             Q(first_name__icontains=pattern)
             | Q(last_name__icontains=pattern)
             | Q(middle_name__icontains=pattern)
             | Q(email__icontains=pattern)
+            | Q(phone__icontains=pattern)
+            | Q(position__title__icontains=pattern)
+            | Q(department__name__icontains=pattern)
             | Q(_full_name__icontains=pattern)
+            | Q(_fio__icontains=pattern)
         )
+
+    if counts is not None:
+        counts.update(qs.order_by().aggregate(
+            all=Count("id"),
+            office=Count("id", filter=Q(site_id__isnull=True)),
+            site=Count("id", filter=Q(site_id__isnull=False)),
+        ))
+    if site_id is not None:
+        qs = qs.filter(site_id=site_id)
+    elif placement == "office":
+        qs = qs.filter(site_id__isnull=True)
+    elif placement == "site":
+        qs = qs.filter(site_id__isnull=False)
 
     total = qs.count()
     offset = (page - 1) * limit
-    items = list(qs.order_by("last_name")[offset:offset + limit])
+    # Полный порядок, а не только фамилия: при однофамильцах на границе
+    # страниц порядок без «id» отдавал бы человека дважды или ни разу.
+    items = list(qs.order_by("last_name", "first_name", "middle_name", "id")[offset:offset + limit])
     return items, total
 
 
@@ -183,6 +298,7 @@ def ensure_company_membership(user_id: int | None) -> None:
 def create_employee(data, *, changed_by_id: int) -> Employee:
     _assert_department_exists(data.department_id)
     _assert_position_exists(data.position_id)
+    _assert_site_exists(getattr(data, "site_id", None))
     if _email_taken(data.email):
         raise EmailAlreadyInUse
     _assert_personnel_number_free(data.personnel_number)
@@ -240,6 +356,14 @@ def update_employee(id: int, data, *, changed_by_id: int,
         _assert_department_exists(patch["department_id"])
     if "position_id" in patch:
         _assert_position_exists(patch["position_id"])
+    if "site_id" in data.model_fields_set:
+        # Не через exclude_none выше: явный null — «снять объект». Неизменный
+        # объект не трогается и не проверяется (он мог быть удалён в задачах).
+        if data.site_id != employee.site_id:
+            _assert_site_exists(data.site_id)
+            patch["site_id"] = data.site_id
+        else:
+            patch.pop("site_id", None)
     if "email" in patch and patch["email"] != employee.email and _email_taken(patch["email"]):
         raise EmailAlreadyInUse
     if "personnel_number" in patch:
@@ -278,8 +402,14 @@ def update_employee(id: int, data, *, changed_by_id: int,
 @transaction.atomic
 def delete_employee(id: int, *, changed_by_id: int) -> None:
     """Мягкое удаление — порт repo.soft_delete: is_deleted=True И
-    status='terminated' (обе колонки, не только is_deleted)."""
+    status='terminated' (обе колонки, не только is_deleted).
+
+    Только для карточки без кадровых записей (``deletion_blockers``), иначе
+    ``EmployeeHasRecords`` — сотрудника увольняют приказом."""
     employee = get_employee(id)
+    blockers = deletion_blockers(employee)
+    if blockers:
+        raise EmployeeHasRecords(blockers)
     employee.is_deleted = True
     employee.status = EmployeeStatus.TERMINATED
     employee.save()

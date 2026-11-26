@@ -64,7 +64,7 @@ def _is_external_manager(user_id: int) -> bool:
                  reason="кадровый модуль недоступен, руководителя не определить",
                  exc=exc, expected=True, user_id=user_id)
         return False
-    if brief is None:
+    if brief is None or brief.get("dismissed"):
         return False
     return bool(brief.get("is_manager")) and brief.get("external_hierarchy") == "inherit"
 

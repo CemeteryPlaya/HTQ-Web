@@ -59,6 +59,15 @@ const FILTERS: { value: Filter; key: string; fallback: string; test: (r: Personn
 const isFilter = (value: string | null): value is Filter =>
   FILTERS.some((f) => f.value === value);
 
+/** Где работает: центральный офис (объект не указан) или объект. */
+type Placement = 'all' | 'office' | 'site';
+
+const PLACEMENTS: { value: Placement; key: string; fallback: string }[] = [
+  { value: 'all', key: 'hr.pages.employees.placement.all', fallback: 'Все' },
+  { value: 'office', key: 'hr.pages.employees.placement.office', fallback: 'ЦО' },
+  { value: 'site', key: 'hr.pages.employees.placement.site', fallback: 'Объекты' },
+];
+
 function Completeness({ row }: { row: PersonnelFileRow }) {
   const { t } = useTranslation();
   const total = row.present + row.missing;
@@ -108,18 +117,46 @@ const PersonnelFilesPage = () => {
   const query = useQuery({ queryKey: PERSONNEL_FILES_KEY, queryFn: fetchPersonnelFiles });
   const all = useMemo(() => query.data ?? [], [query.data]);
 
-  const counts = useMemo(
-    () => Object.fromEntries(FILTERS.map((f) => [f.value, all.filter(f.test).length])) as Record<Filter, number>,
-    [all],
-  );
-  const rows = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    const test = FILTERS.find((f) => f.value === filter)?.test ?? (() => true);
-    const found = all.filter((row) => test(row) && (!needle || [row.full_name, row.number,
-      row.personnel_number, row.position_title, row.department_name]
-      .filter(Boolean).join(' ').toLowerCase().includes(needle)));
-    return filter === 'missing' ? [...found].sort((a, b) => b.missing - a.missing) : found;
-  }, [all, filter, search]);
+  // Где работает (25.11): «Все / ЦО / Объекты» и объект — тоже в адресе, как
+  // в реестре «Сотрудники» (`?placement=site&site=<id>`).
+  const placementParam = params.get('placement');
+  const placement: Placement = placementParam === 'office' || placementParam === 'site' ? placementParam : 'all';
+  const siteParam = Number(params.get('site'));
+  const siteFilter = placement === 'site' && Number.isFinite(siteParam) && siteParam > 0 ? siteParam : null;
+  const setPlacement = (value: Placement, site: number | null = null) => {
+    const next = new URLSearchParams(params);
+    if (value === 'all') next.delete('placement'); else next.set('placement', value);
+    if (site != null) next.set('site', String(site)); else next.delete('site');
+    setParams(next, { replace: true });
+  };
+  const placementTest = (row: PersonnelFileRow, value: Placement = placement): boolean => {
+    if (value === 'office') return row.site_id == null;
+    if (value === 'site') return row.site_id != null && (siteFilter == null || row.site_id === siteFilter);
+    return true;
+  };
+  const statusTest = FILTERS.find((f) => f.value === filter)?.test ?? (() => true);
+  // Объекты для выбора — из самих дел: без лишнего запроса к справочнику.
+  const sites = useMemo(() => {
+    const seen = new Map<number, string>();
+    all.forEach((row) => { if (row.site_id != null) seen.set(row.site_id, row.site_name ?? `#${row.site_id}`); });
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], 'ru'));
+  }, [all]);
+
+  // Числа каждого переключателя — с учётом другого, но не своего.
+  const counts = Object.fromEntries(FILTERS.map((f) => [
+    f.value, all.filter((row) => f.test(row) && placementTest(row)).length,
+  ])) as Record<Filter, number>;
+  const placementCounts = Object.fromEntries((['all', 'office', 'site'] as Placement[]).map((p) => [
+    p, all.filter((row) => statusTest(row) && (p === 'site'
+      ? row.site_id != null : placementTest(row, p))).length,
+  ])) as Record<Placement, number>;
+
+  const needle = search.trim().toLowerCase();
+  const found = all.filter((row) => statusTest(row) && placementTest(row) && (!needle || [
+    row.full_name, row.number, row.personnel_number, row.position_title, row.department_name,
+    row.site_name,
+  ].filter(Boolean).join(' ').toLowerCase().includes(needle)));
+  const rows = filter === 'missing' ? [...found].sort((a, b) => b.missing - a.missing) : found;
 
   const open = (row: PersonnelFileRow) => navigate(`/hr/employees/${row.employee_id}?tab=personnel-file`);
   const statusText = (row: PersonnelFileRow) => (row.dismissed
@@ -172,6 +209,37 @@ const PersonnelFilesPage = () => {
           ))}
         </ToggleGroup>
       </div>
+
+      {/* ЦО и объекты — раздельно (25.11). Объектов ни у кого нет — переключателя нет. */}
+      {sites.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup
+            type="single"
+            value={placement}
+            onValueChange={(v) => { if (v) setPlacement(v as Placement); }}
+            className="flex-wrap justify-start"
+            aria-label={t('hr.pages.employees.placement.label', 'Где работают')}
+          >
+            {PLACEMENTS.map((p) => (
+              <ToggleGroupItem key={p.value} value={p.value} size="sm" className="gap-1.5">
+                {t(p.key, p.fallback)}
+                <span className="rounded-full bg-muted px-1.5 text-[11px] tabular-nums">{placementCounts[p.value]}</span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          {placement === 'site' && (
+            <select
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              value={siteFilter != null ? String(siteFilter) : ''}
+              aria-label={t('hr.pages.employees.placement.siteLabel', 'Объект')}
+              onChange={(e) => setPlacement('site', e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">{t('hr.pages.employees.placement.allSites', 'Все объекты')}</option>
+              {sites.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          )}
+        </div>
+      )}
 
       {/* Восемь фильтров занимают свою строку; поиск и действия — следующую. */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -250,7 +318,7 @@ const PersonnelFilesPage = () => {
                     <div className="text-xs text-muted-foreground">
                       {[
                         row.personnel_number && t('hr.personnelFile.cover.personnelNumber', 'таб. № {{n}}', { n: row.personnel_number }),
-                        row.position_title, row.department_name,
+                        row.position_title, row.department_name, row.site_name,
                       ].filter(Boolean).join(' · ') || '—'}
                     </div>
                     {/* На телефоне колонок номера и статуса нет — они здесь. */}

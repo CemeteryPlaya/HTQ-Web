@@ -29,7 +29,8 @@ create_user}, Р3 без S2S, см. блок ниже).
     terminated|suspended|rejected требует can_transfer_employee — иначе 403 с
     точным detail исходника;
   * DELETE — мягкое удаление (is_deleted=True И status='terminated' — ОБЕ
-    колонки, не только is_deleted);
+    колонки, не только is_deleted), и только карточки без кадровых записей
+    (24.11): с договором, приказами, документами — 409 employee_has_records;
   * /me/ отдаёт профиль БЕЗ фильтра is_deleted (мягко удалённый видит себя);
   * transfer игнорирует effective_date (буквальное поведение исходника);
   * все мутации пишут запись в hr_auditlog (create/update/delete), history
@@ -44,11 +45,14 @@ import datetime
 import pytest
 from django.test import Client
 
-from apps.hr.models import AuditLog, Department, Employee, EmployeeCard, PMO, PMOMember, Position
+from apps.hr.models import (
+    PMO, AuditLog, Department, Employee, EmployeeCard, PersonnelOrder, PMOMember, Position,
+)
 from apps.users.models import User, UserStatus
 from htqweb.authn.jwt import issue_token_pair
 
 BASE = "/api/hr/v1/employees"
+WORK_SITES = "/api/hr/v1/work-sites"
 
 
 def _dep(name, path, **kw):
@@ -293,7 +297,9 @@ def test_list_returns_empty_page_for_foreign_department_query(middle, other_dep)
     resp = Client().get(f"{BASE}/?department_id={other_dep.id}", **headers)
     assert resp.status_code == 200
     body = resp.json()
-    assert body == {"items": [], "total": 0, "page": 1, "pages": 0, "limit": 20}
+    assert body == {"items": [], "total": 0, "page": 1, "pages": 0, "limit": 20,
+                    # Вкладки «Все / ЦО / Объекты» (25.11) — тоже пустые.
+                    "placement_counts": {"all": 0, "office": 0, "site": 0}}
 
 
 @pytest.mark.django_db
@@ -321,6 +327,44 @@ def test_list_filters_by_status_and_search(admin_auth, hr_dep):
 
     resp2 = Client().get(f"{BASE}/?search=Иванов", **admin_auth)
     assert [i["email"] for i in resp2.json()["items"]] == ["ivanov@htq.test"]
+
+
+@pytest.mark.django_db
+def test_list_search_covers_the_fields_the_registry_searched(admin_auth, hr_dep, other_dep):
+    """Поиск реестра «Сотрудники» переехал на сервер (24.11): до этого экран
+    искал в браузере по первым 200 строкам — по ФИО, почте, телефону,
+    должности и отделу. Сервер обязан находить по тем же полям, иначе после
+    переезда поиск по должности тихо перестал бы находить людей."""
+    _emp(hr_dep, _pos("Главный бухгалтер", hr_dep, weight=100), "kim@htq.test",
+         first_name="Светлана", last_name="Ким", middle_name="Юрьевна", phone="+7 (700) 100-20-02")
+    _emp(other_dep, _pos("Инженер", other_dep, weight=101), "nur@htq.test",
+         first_name="Даурен", last_name="Нурсеитов")
+
+    def found(q):
+        resp = Client().get(f"{BASE}/", {"search": q}, **admin_auth)
+        return [i["email"] for i in resp.json()["items"]]
+
+    assert found("бухгалтер") == ["kim@htq.test"]           # должность
+    assert found("Финансы") == ["nur@htq.test"]             # отдел
+    assert found("100-20-02") == ["kim@htq.test"]           # телефон
+    assert found("Ким Светлана") == ["kim@htq.test"]        # «Фамилия Имя»
+    assert found("Ким Светлана Юрьевна") == ["kim@htq.test"]
+    assert found("Даурен Нурсеитов") == ["nur@htq.test"]    # «Имя Фамилия»
+    assert found("   ") == ["kim@htq.test", "nur@htq.test"]  # пробелы — без отбора
+
+
+@pytest.mark.django_db
+def test_list_pages_do_not_lose_namesakes(admin_auth, hr_dep):
+    """Однофамильцы на границе страниц: полный порядок (фамилия, имя,
+    отчество, id) — каждый попадает ровно на одну страницу."""
+    pos = _pos("A", hr_dep, weight=100)
+    for i in range(5):
+        _emp(hr_dep, pos, f"same{i}@htq.test", first_name="А", last_name="Ким")
+    seen = []
+    for page in (1, 2, 3):
+        resp = Client().get(f"{BASE}/", {"page": page, "limit": 2}, **admin_auth)
+        seen += [i["email"] for i in resp.json()["items"]]
+    assert sorted(seen) == [f"same{i}@htq.test" for i in range(5)]
 
 
 @pytest.mark.django_db
@@ -620,6 +664,31 @@ def test_delete_soft_deletes_and_terminates(admin_auth, hr_dep):
     assert target.status == "terminated"
     # GET после удаления -> 404, т.к. get_employee фильтрует is_deleted
     assert Client().get(f"{BASE}/{target.id}/", **admin_auth).status_code == 404
+
+
+@pytest.mark.django_db
+def test_delete_refused_when_employee_has_personnel_records(admin_auth, hr_dep):
+    """Удаляют только карточку, заведённую по ошибке (24.11). У сотрудника
+    с приказом карточка остаётся — его увольняют приказом, а не «удаляют»
+    со статусом «Уволен» без даты увольнения и отметки в ЕСУТД."""
+    pos = _pos("A", hr_dep, weight=153)
+    target = _emp(hr_dep, pos, "d4@htq.test")
+    PersonnelOrder.objects.create(
+        kind="dismiss", employee=target, position=pos, department=hr_dep,
+        effective_date=datetime.date(2026, 11, 24),
+    )
+    resp = Client().delete(f"{BASE}/{target.id}/", **admin_auth)
+    assert resp.status_code == 409
+    body = resp.json()
+    assert body["code"] == "employee_has_records"
+    assert body["records"] == ["кадровые приказы"]
+    assert "приказом об увольнении" in body["detail"]
+    target.refresh_from_db()
+    assert target.is_deleted is False
+    assert target.status == "active"
+    assert not AuditLog.objects.filter(
+        entity_type="employee", entity_id=target.id, action="delete",
+    ).exists()
 
 
 @pytest.mark.django_db
@@ -1398,3 +1467,172 @@ def test_users_post_forces_password_change_even_if_client_says_otherwise(lead):
     )
     assert resp.status_code == 201
     assert User.objects.get(email="keep-pwd@htq.test").must_change_password is True
+
+
+# ── объект, где работает сотрудник (24.11) ──────────────────────────────────
+#
+# Человек может работать не в центральном офисе, а на объекте проекта, в том
+# числе за границей (Кыргызстан, Аккудук). Объект — ``tasks.Site``, у
+# сотрудника — голый ``site_id``; справочник для формы и создание объекта —
+# ``work-sites``.
+
+def _site(name, **kw):
+    from apps.tasks.models import Site
+
+    return Site.objects.create(name=name, **kw)
+
+
+@pytest.mark.django_db
+def test_create_employee_with_site(admin_auth, hr_dep):
+    pos = _pos("Инженер", hr_dep, weight=160)
+    site = _site("Аккудук", region="Кыргызстан")
+    payload = {**_create_payload(hr_dep, pos, "site1@htq.test"), "site_id": site.id}
+    resp = Client().post(f"{BASE}/", payload, content_type="application/json", **admin_auth)
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["site_id"] == site.id
+    emp = Employee.objects.get(email="site1@htq.test")
+    assert emp.site_id == site.id
+    assert Client().get(f"{BASE}/{emp.id}/", **admin_auth).json()["site_id"] == site.id
+
+
+@pytest.mark.django_db
+def test_create_employee_unknown_site_422(admin_auth, hr_dep):
+    pos = _pos("Инженер", hr_dep, weight=161)
+    payload = {**_create_payload(hr_dep, pos, "site2@htq.test"), "site_id": 999999}
+    resp = Client().post(f"{BASE}/", payload, content_type="application/json", **admin_auth)
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "Site not found"
+    assert not Employee.objects.filter(email="site2@htq.test").exists()
+
+
+@pytest.mark.django_db
+def test_update_keeps_site_unless_sent_and_clears_on_explicit_null(admin_auth, hr_dep):
+    """Сохранение карточки без ``site_id`` объект не трогает; явный null —
+    снимает. Вьюха собирает схему с exclude_unset — иначе любое сохранение
+    отмечало бы site_id присланным и снимало объект."""
+    site = _site("Аккудук")
+    target = _emp(hr_dep, _pos("A", hr_dep, weight=162), "site3@htq.test", site_id=site.id)
+
+    resp = Client().put(f"{BASE}/{target.id}/", {"phone": "+77001234567"},
+                        content_type="application/json", **admin_auth)
+    assert resp.status_code == 200, resp.content
+    target.refresh_from_db()
+    assert target.site_id == site.id
+
+    resp = Client().put(f"{BASE}/{target.id}/", {"site_id": None},
+                        content_type="application/json", **admin_auth)
+    assert resp.status_code == 200, resp.content
+    target.refresh_from_db()
+    assert target.site_id is None
+    log = AuditLog.objects.filter(entity_type="employee", entity_id=target.id,
+                                  action="update").order_by("-id").first()
+    assert log.new_values == {"site_id": "None"}
+
+
+@pytest.mark.django_db
+def test_changing_site_requires_transfer_permission(middle, hr_dep):
+    """Объект — место работы, как отдел и должность: меняет его держатель
+    права перевода. Тот же объект в теле — не смена и не 403."""
+    _emp_self, headers = middle
+    site = _site("Аккудук")
+    other = _site("Сазаган")
+    target = _emp(hr_dep, _pos("A", hr_dep, weight=163), "site4@htq.test", site_id=site.id)
+
+    resp = Client().put(f"{BASE}/{target.id}/", {"site_id": other.id},
+                        content_type="application/json", **headers)
+    assert resp.status_code == 403
+    target.refresh_from_db()
+    assert target.site_id == site.id
+
+    resp = Client().put(f"{BASE}/{target.id}/", {"site_id": site.id, "phone": "+77007654321"},
+                        content_type="application/json", **headers)
+    assert resp.status_code == 200, resp.content
+
+
+@pytest.mark.django_db
+def test_work_sites_create_list_and_duplicate(admin_auth):
+    resp = Client().post(WORK_SITES,
+                         {"name": "  Аккудук ", "region": "Кыргызстан"},
+                         content_type="application/json", **admin_auth)
+    assert resp.status_code == 201, resp.content
+    created = resp.json()
+    assert created == {"id": created["id"], "name": "Аккудук", "region": "Кыргызстан",
+                       "status": "active"}
+
+    listed = Client().get(WORK_SITES, **admin_auth).json()
+    assert listed["available"] is True
+    assert created in listed["items"]
+
+    # Тот же объект другим регистром — 409 с существующим, второго не заводим.
+    dup = Client().post(WORK_SITES, {"name": "аккудук"},
+                        content_type="application/json", **admin_auth)
+    assert dup.status_code == 409
+    assert dup.json()["code"] == "site_exists"
+    assert dup.json()["site"]["id"] == created["id"]
+
+    empty = Client().post(WORK_SITES, {"name": "   "},
+                          content_type="application/json", **admin_auth)
+    assert empty.status_code == 422
+
+
+@pytest.mark.django_db
+def test_work_sites_create_needs_create_or_transfer(middle):
+    """Создаёт объект тот, кто вправе поставить его сотруднику: middle не
+    заводит карточек и не переводит — 403; список при этом читает."""
+    _emp_self, headers = middle
+    url = WORK_SITES
+    resp = Client().post(url, {"name": "Аккудук"}, content_type="application/json", **headers)
+    assert resp.status_code == 403
+    assert Client().get(url, **headers).status_code == 200
+
+
+@pytest.mark.django_db
+def test_work_sites_empty_when_tasks_disabled(admin_auth):
+    """Модуль «Задачи» выключен — объектов нет, а не сломанная форма."""
+    from django.core.cache import cache
+
+    from apps.core.models import ServiceStatus
+
+    _site("Аккудук")
+    ServiceStatus.objects.update_or_create(app_label="tasks", defaults={"enabled": False})
+    cache.clear()  # service_status кэширует флаг на 5 секунд
+    try:
+        resp = Client().get(WORK_SITES, **admin_auth)
+        assert resp.status_code == 200
+        assert resp.json() == {"available": False, "items": []}
+    finally:
+        ServiceStatus.objects.filter(app_label="tasks").update(enabled=True)
+        cache.clear()
+
+
+@pytest.mark.django_db
+def test_card_shows_site(admin_auth, hr_dep):
+    site = _site("Аккудук", region="Кыргызстан")
+    target = _emp(hr_dep, _pos("A", hr_dep, weight=164), "site5@htq.test", site_id=site.id)
+    card = Client().get(f"{BASE}/{target.id}/card", **admin_auth).json()
+    assert card["site"] == {"id": site.id, "name": "Аккудук", "region": "Кыргызстан",
+                            "status": "active"}
+
+
+@pytest.mark.django_db
+def test_closed_site_is_not_assigned_anew_but_kept(admin_auth, hr_dep):
+    """26.11: на закрытый объект заново не ставят (422 с текстом), а сотрудник,
+    уже числящийся на нём, правится как раньше."""
+    pos = _pos("Инженер", hr_dep, weight=164)
+    closed = _site("Закрытая ТЭЦ", status="closed")
+    payload = {**_create_payload(hr_dep, pos, "site5@htq.test"), "site_id": closed.id}
+    refused = Client().post(f"{BASE}/", payload, content_type="application/json", **admin_auth)
+    assert refused.status_code == 422
+    assert refused.json()["detail"].startswith("Объект «Закрытая ТЭЦ» закрыт")
+    assert not Employee.objects.filter(email="site5@htq.test").exists()
+
+    active = _site("Аккудук")
+    target = _emp(hr_dep, _pos("B", hr_dep, weight=165), "site6@htq.test", site_id=active.id)
+    moved = Client().put(f"{BASE}/{target.id}/", {"site_id": closed.id},
+                         content_type="application/json", **admin_auth)
+    assert moved.status_code == 422
+
+    keeper = _emp(hr_dep, _pos("C", hr_dep, weight=166), "site7@htq.test", site_id=closed.id)
+    kept = Client().put(f"{BASE}/{keeper.id}/", {"site_id": closed.id, "phone": "+77001234568"},
+                        content_type="application/json", **admin_auth)
+    assert kept.status_code == 200, kept.content

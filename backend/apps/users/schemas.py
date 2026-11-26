@@ -53,31 +53,10 @@ class ChangePasswordRequest(BaseModel):
 # separate ``schemas/`` package).
 
 
-class RegisterRequest(BaseModel):
-    """``POST register/`` — self-registration request.
-
-    No format/length validation beyond "required string" — the FastAPI
-    original's ``RegisterRequest`` doesn't add stricter Pydantic
-    constraints either (``email: str``, not ``EmailStr``).
-    """
-
-    email: str
-    password: str
-    full_name: str  # split into first_name + last_name — see registration_service
 
 
-class RegisterResponse(BaseModel):
-    id: int
-    email: str
-    message: str = "Registration submitted. Awaiting admin approval."
 
 
-class PendingUserResponse(BaseModel):
-    id: int
-    email: str
-    username: str
-    full_name: str
-    date_joined: str
 
 
 # ── Admin: user management (Task 2.4) ───────────────────────────────────────

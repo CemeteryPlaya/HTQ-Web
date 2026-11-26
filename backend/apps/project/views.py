@@ -111,6 +111,36 @@ def project_item(request, project_id: str):
 
 
 @api_view(methods=("GET",), module="project", level="read")
+def project_sites(request, project_id: str):
+    """Объекты «Проекта» и сколько людей на каждом (26.11): видит тот, кто
+    видит «Проект». Связь объекта с проектом — доска задач проекта
+    (``tasks.interface.project_sites_by_ref``), численность — кадры, только
+    числа. Выключенные «Задачи» — ``available: false``; выключенные кадры —
+    объекты без чисел."""
+    from apps.core.services import ServiceDisabled
+    from apps.hr import interface as hr
+    from apps.tasks import interface as tasks
+    from htqweb.fallback import fallback
+
+    project = _project(request, project_id)
+    try:
+        sites = tasks.project_sites_by_ref(str(project.pk))
+    except ServiceDisabled as exc:
+        fallback("project.sites.tasks_unavailable", None, reason="«Задачи» выключены — объектов нет",
+                 expected=True, exc=exc)
+        return {"available": False, "items": []}
+    counts: dict[int, int] = {}
+    if sites:
+        try:
+            counts = hr.site_headcounts([site["id"] for site in sites])
+        except ServiceDisabled as exc:
+            fallback("project.sites.hr_unavailable", None, reason="кадры выключены — без численности",
+                     expected=True, exc=exc)
+    return {"available": True,
+            "items": [{**site, "headcount": counts.get(site["id"])} for site in sites]}
+
+
+@api_view(methods=("GET",), module="project", level="read")
 def _members(request, project_id: str):
     return sorted(_project(request, project_id).members.values_list("user_id", flat=True))
 

@@ -120,6 +120,14 @@ describe('блок выхода сотрудника', () => {
     expect(screen.queryByRole('button', { name: 'Создать карточку сотрудника' })).not.toBeInTheDocument();
   });
 
+  it('карточка без учётной записи — предупреждение, что войти не сможет', () => {
+    renderWithProviders(<RecruitmentExtension
+      extension={onboarding({ employee: { id: 77, name: 'Серикбаев Нурлан' }, can_create_employee: false,
+        employee_has_account: false })}
+      taskId={3} />);
+    expect(screen.getByRole('note')).toHaveTextContent('сотрудник не сможет войти');
+  });
+
   it('незнакомый тип хозяина — без блока', () => {
     const { container } = renderWithProviders(
       <RecruitmentExtension extension={{ type: 'unknown' }} taskId={4} />);

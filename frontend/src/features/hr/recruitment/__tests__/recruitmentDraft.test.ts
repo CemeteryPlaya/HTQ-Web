@@ -19,10 +19,15 @@ describe('recruitmentPayload', () => {
   it('собирает блок для сервера', () => {
     expect(recruitmentPayload({
       department_id: '3', position_id: '9', headcount: '2', desired_start: '',
-      requirements: '  Опыт от 3 лет  ',
+      requirements: '  Опыт от 3 лет  ', site_id: '',
     }, t)).toEqual({
       department_id: 3, position_id: 9, headcount: 2, desired_start: null,
-      requirements: 'Опыт от 3 лет',
+      requirements: 'Опыт от 3 лет', site_id: null,
     });
+  });
+
+  it('объект (26.11): пусто — ЦО, выбранный — числом', () => {
+    const draft = { ...emptyRecruitmentDraft(), department_id: '3', position_id: '9', site_id: '4' };
+    expect(recruitmentPayload(draft, t)).toMatchObject({ site_id: 4 });
   });
 });

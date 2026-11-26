@@ -45,8 +45,20 @@ _EMPLOYEE_BRIEF_VALUES = (
     "id", "first_name", "last_name", "department_id",
     "position_id", "position__title", "status",
     "position__is_manager", "position__external_hierarchy",
-    "position__serves_subsidiaries",
+    "position__serves_subsidiaries", "termination_date",
 )
+
+
+def _dismissed(status: str, termination_date: date | None, today: date) -> bool:
+    """Уволен ли человек на ``today`` — для прав и входа (аудит 25.11).
+
+    «Уволен» в карточке ставят и заранее («Применить к карточке» приказа с
+    будущей датой), а день увольнения — последний рабочий день (ТК РК; так же
+    считает возмещение обучения). Поэтому права и вход закрываются со
+    СЛЕДУЮЩЕГО дня после даты увольнения; без даты — сразу."""
+    if status != EmployeeStatus.TERMINATED:
+        return False
+    return termination_date is None or termination_date < today
 
 
 def get_employee_brief(user_id: int, *, email: str | None = None) -> dict | None:
@@ -65,10 +77,10 @@ def get_employee_brief(user_id: int, *, email: str | None = None) -> dict | None
     """
     require_service("hr")
     alive = Employee.objects.filter(is_deleted=False)
+    today = platform_today()
     row = alive.filter(user_id=user_id).values(*_EMPLOYEE_BRIEF_VALUES).first()
     if row is None and email:
-        row = (alive.filter(email=email).order_by("id")
-               .values(*_EMPLOYEE_BRIEF_VALUES).first())
+        row = alive.filter(email=email).values(*_EMPLOYEE_BRIEF_VALUES).first()
     if row is None:
         return None
     return {
@@ -92,7 +104,63 @@ def get_employee_brief(user_id: int, *, email: str | None = None) -> dict | None
         # выше. Ключ добавлен АДДИТИВНО — остальные читает действующий фронт.
         "serves_subsidiaries": row["position__serves_subsidiaries"],
         "status": row["status"],
+        # Аудит 25.11: уволенный (после даты увольнения) не получает ролей
+        # должности — ни своих (``access.services.resolve``), ни наследуемых
+        # в дочерние компании, и не считается руководителем.
+        "dismissed": _dismissed(row["status"], row["termination_date"], today),
     }
+
+
+def site_usage(site_id: int) -> dict[str, int]:
+    """Что в кадрах держится за объект ``tasks.Site`` (аудит связей 26.11).
+
+    ``{employees, trips, orders}`` — карточки (и уволенных: объект — часть их
+    истории и подписи в деле), командировки на объект и приказы с объектом.
+    Ссылки — голые id без внешнего ключа, поэтому удаление объекта в «Задачах»
+    (``site_service.delete_site``) молча оставило бы их висящими: подпись
+    «Объект» пропала бы из карточек, командировок и печатных форм. Зовёт его
+    именно удаление; закрывают объект статусом «закрыт» (модуль «Объекты»)."""
+    require_service("hr")
+    from apps.hr.models import BusinessTrip, PersonnelOrder
+
+    return {
+        "employees": Employee.objects.filter(site_id=site_id, is_deleted=False).count(),
+        "trips": BusinessTrip.objects.filter(site_id=site_id).count(),
+        "orders": PersonnelOrder.objects.filter(site_id=site_id).count(),
+    }
+
+
+def site_headcounts(site_ids) -> dict[int, int]:
+    """Сколько работающих (не уволенных) сотрудников числится на объектах:
+    ``{site_id: N}``, объекты без людей — 0. Только числа, без ФИО: их читает
+    карточка «Проекта» (26.11), где кадровых прав может не быть."""
+    require_service("hr")
+    from django.db.models import Count
+
+    ids = [int(site_id) for site_id in site_ids]
+    counts = dict(Employee.objects.filter(site_id__in=ids, is_deleted=False)
+                  .exclude(status=EmployeeStatus.TERMINATED)
+                  .values_list("site_id").annotate(n=Count("id")).values_list("site_id", "n"))
+    return {site_id: counts.get(site_id, 0) for site_id in ids}
+
+
+def dismissal_refusal(user_id: int) -> str | None:
+    """Почему учётке закрыт вход в ТЕКУЩУЮ компанию, или ``None``.
+
+    Вход закрыт, если карточка учётки здесь — уволенного после даты
+    увольнения (аудит 25.11). Нет карточки — решает только членство (директор
+    холдинга, подрядчик, служебная учётка). Членство не отзывается (решение
+    16.10): вновь принятому вход возвращает сама карточка — статус снова
+    «Активен», — без участия суперпользователя."""
+    require_service("hr")
+    today = platform_today()
+    rows = list(Employee.objects.filter(user_id=user_id, is_deleted=False)
+                .values_list("status", "termination_date"))
+    if not rows or not all(_dismissed(status, until, today) for status, until in rows):
+        return None
+    last = max((until for _, until in rows if until is not None), default=None)
+    when = f" {last:%d.%m.%Y}" if last else ""
+    return f"Вход в компанию закрыт: сотрудник уволен{when}. Обратитесь в отдел кадров."
 
 
 def user_has_permission(user_id: int, permission: str) -> bool:

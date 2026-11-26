@@ -158,6 +158,22 @@ grep -rn "apps\.hr\.interface" backend/apps --include=*.py | grep -v '^backend/a
 | Сроки ЕСУТД, реестр, сводка | `personnel_file/esutd.py`, `personnel_file/digest.py` |
 | Табельный номер | `Employee.personnel_number` (уникален среди заданных) |
 | Кадровые документы (приказы, премии, поощрения, взыскания, отпуска, командировки, график) | `services/hr_documents_service.py` (`SPECS`), экран `features/hr/hrDocs`; поощрения без денег — `Award` |
+| Файлы документа (подписанный экземпляр, приложения) | `apps.files`, владелец — предмет согласования типа (`file_owners._register_hr_docs`), типы — `files/0013` |
+| Печатная форма документа (PDF) | `services/hr_doc_print.py`, шаблон `templates/hr/print/document.html` |
+| Ознакомление работника | `DocAcknowledgement`, `services/acknowledgements.py`; профиль работника — `services/my_hr_documents.py`, `features/hr/myDocs` |
+| Скан кадрового документа закрывает пункт дела, строка описи | `personnel_file/hr_docs_link.py` (`ORDER_ITEMS`, `DOC_ITEMS`, `documents_for`, `presence`) |
+| Резюме и оффер кандидата в личном деле | `personnel_file/hr_docs_link.py::_candidate_documents` (`hr_resume` → `pf_resume`, `hr_offer` → `pf_offer`) |
+| Уволенный: права должности и вход в компанию закрыты со дня после увольнения | `interface.get_employee_brief` (`dismissed`), `interface.dismissal_refusal`; потребители — `apps.access` и `users/views` |
+| Что передать до увольнения (кадры, задачи, согласования, «Проекты») | `services/dismissal_handover.py`; соседи — `tasks.interface.open_tasks_of`, `signoff.interface.count_awaiting`, `project.interface.managed_projects` |
+| Временный исполнитель на время отпуска или командировки | `services/absence_acting.py`; маршруты должности — `signoff.interface.routes_with_position` |
+| «Объекты» ↔ «Проекты» | `services/sites_registry.py` (`_project_labels`, `project_options`, `_set_projects`); соседи — `tasks.interface.site_projects`/`set_site_projects`/`project_sites_by_ref`, `project.interface.project_brief`; карточка «Проекта» — `project/views.project_sites` + `interface.site_headcounts` |
+| Закрытый объект заново не выбирают (сотрудник, приказ, командировка, вакансия) | `services/work_sites.py` (`CLOSED`, `closed_detail`); `employee_service.SiteClosed`, `hr_documents_service`, `recruitment/vacancies.check_site` |
+| Объект вакансии — где будет работать принятый | `Vacancy.site_id` (`hr/0053`); `recruitment/task_bridge.py`, `vacancies.py`, `card.py` (`prefill.site_id`), `pipeline.py` (описание выхода); фронт — `features/hr/recruitment/SiteField.tsx` |
+| Объект не удаляется, пока за него держатся кадры | `interface.site_usage`; потребитель — `tasks/services/site_service.delete_site` |
+| Выход сотрудника: учётная запись по анкете, чек-лист отмечается сам | `recruitment/card.py` (`suggest_account`), `recruitment/candidates.link_employee`, `tasks.interface.check_linked_items` |
+| Приказ → карточка: перевод с допсоглашением, увольнение с предупреждениями, привязка приказа о приёме | `services/order_apply.py` (`apply`, `link_hire`, `_dismissal_tails`) |
+| Модуль «Объекты» (места работы вне ЦО) | `services/sites_registry.py`, ручки `sites`, узел `hr.sites`; справочник — `tasks.Site` через `tasks.interface`; экран — `features/sites` (`/objects`) |
+| Демо-данные кадровых документов и объектов | команда `seed_hr_docs_demo` |
 | Закрытие, изъятие, архив, срок хранения | `personnel_file/archive.py`; полоса на обложке — `features/hr/personnelFile/ArchiveStrip.tsx` |
 | Обложка, опись, лист-заверитель, журнал учёта | `personnel_file/exports.py`, числа прописью — `personnel_file/words.py` |
 | Перенос старого реестра «Документы» | `personnel_file/legacy_import.py`, команда `hr_personnel_files_import` |
@@ -419,9 +435,14 @@ FastAPI-сервиса: экраны не работали (фронт ждал 
 - «Принят» — дата выхода и свободное место. Появляется подзадача «Выход
   сотрудника» с чек-листом на того, кто оформляет выход (настройка), иначе на
   рекрутера. Принят последний — вакансия укомплектована, заявка в «Готово».
-- «Отказ» — причина; открытое собеседование отменяется.
+- «Отказ» — причина.
 
-Уход назад из «Принят» отменяет выход и открывает укомплектованную вакансию.
+У кандидата на досках — только карточка текущего этапа (решение 23.11): уход
+с этапа в любую сторону убирает его подзадачу с досок мягким удалением
+(`tasks.interface.delete_linked_task`) — и открытую, и уже закрытую
+проводящим; новый этап ставит свою. Второй круг собеседования заменяет
+закрытую карточку, новая дата выхода переносит срок той же карточки выхода.
+Уход назад из «Принят» ещё и открывает укомплектованную вакансию.
 Проведённое собеседование (подзадача в «Готово») пишется в журнал кандидата.
 
 **Анкета и данные кандидата.** Рекрутер заводит кандидата сам: ФИО раздельно

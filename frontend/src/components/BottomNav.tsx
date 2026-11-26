@@ -47,6 +47,7 @@ export const BottomNav = () => {
         hasBpp: permissions.atLeast('bpp', 'read'),
         hasTender: permissions.atLeast('tender', 'read'),
         hasPayroll: permissions.atLeast('payroll', 'read'),
+        hasSites: permissions.can('hr.sites', 'view'),
         contractsFrozen,
     });
 

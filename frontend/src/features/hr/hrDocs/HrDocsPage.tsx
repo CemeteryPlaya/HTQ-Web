@@ -5,7 +5,9 @@
  * Один экран, вкладка — из адреса: `/hr/orders`, `/hr/bonuses`, … Карточка
  * документа — `/hr/<тип>/<id>`: на эти адреса ведут уведомления согласования
  * (`apps/hr/approval_hooks.py`). Новый документ — `?new=1`, с выбранным
- * сотрудником — `?new=1&employee_id=5` (так ведёт ссылка из личного дела).
+ * сотрудником — `?new=1&employee_id=5` (так ведёт ссылка из личного дела);
+ * так же заполняется любое поле формы типа — «Уволить» в реестре сотрудников
+ * ведёт на `/hr/orders?new=1&kind=dismiss&employee_id=…&position_id=…&department_id=…`.
  *
  * Вкладки видны по правам: приказы — `hr.orders`, премии, поощрения и
  * взыскания — `hr.incentives`, отпуска, командировки и график —
@@ -100,8 +102,18 @@ const HrDocsPage = () => {
     enabled: allowed && openId != null,
   });
   const creating = searchParams.get('new') === '1';
-  const presetEmployee = searchParams.get('employee_id') ?? '';
-  const defaults = useMemo(() => (presetEmployee ? { employee_id: presetEmployee } : {}), [presetEmployee]);
+  // Поля нового документа из адреса — по именам полей формы типа: личное
+  // дело ведёт с `employee_id`, «Уволить» в реестре сотрудников — ещё и с
+  // `kind=dismiss`, должностью и отделом. Чужие параметры не подхватываются.
+  const defaults = useMemo(() => {
+    const out: Record<string, string> = {};
+    if (!creating) return out;
+    for (const field of config.fields) {
+      const value = searchParams.get(field.name);
+      if (value) out[field.name] = value;
+    }
+    return out;
+  }, [creating, config, searchParams]);
 
   if (!allowed) {
     if (tabs.length > 0 && tabs[0].key !== doc) return <Navigate to={`/hr/${tabs[0].key}`} replace />;
@@ -274,6 +286,14 @@ const HrDocsPage = () => {
                         {row.payroll.status === 'accrued'
                           ? t('hr.docs.payrollRowAccrued', 'бухгалтерия: начислено · {{month}}', { month: row.payroll.month_label })
                           : t('hr.docs.payrollRowHanded', 'бухгалтерия: ждёт начисления · {{month}}', { month: row.payroll.month_label })}
+                      </div>
+                    )}
+                    {/* Ознакомление работников изданного документа (24.11). */}
+                    {row.ack && (
+                      <div className={cn('text-xs', row.ack.done === row.ack.total
+                        ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-300')}>
+                        {t('hr.docs.ack.row', 'ознакомлены: {{done}} из {{total}}',
+                          { done: row.ack.done, total: row.ack.total })}
                       </div>
                     )}
                   </TableCell>

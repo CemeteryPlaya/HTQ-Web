@@ -9,7 +9,6 @@ export const publicRoutes: RouteConfig[] = [
   { path: '/news/:slug', component: lazyPages.NewsDetail },
   { path: '/contacts', component: lazyPages.Contacts },
   { path: '/login', component: lazyPages.Login },
-  { path: '/register', component: lazyPages.Register },
   // Public org view — shareable token, no auth required
   { path: '/public/org/:token', component: lazyPages.PublicOrgView },
   // Public single-employee card — shareable token, no auth required
@@ -193,6 +192,12 @@ export const protectedRoutes: RouteConfig[] = [
   // отдельный, чтобы бухгалтер не получал кадрового уровня.
   { path: '/payroll', component: lazyPages.PayrollPage, requiresAuth: true, requires: { module: 'payroll', level: 'read' } },
 
+  // ─── «Объекты» (25.11): где работают люди вне ЦО ───────────────────────
+  // Ручки — `hr/v1/sites` под узлом `hr.sites`; маршрут пускает и держателя
+  // узла без кадрового уровня (выдан ролью в редакторе).
+  { path: '/objects', component: lazyPages.SitesPage, requiresAuth: true, requires: { module: 'hr', level: 'read', orNode: { node: 'hr.sites', flag: 'view' } } },
+  { path: '/objects/:id', component: lazyPages.SiteDetailPage, requiresAuth: true, requires: { module: 'hr', level: 'read', orNode: { node: 'hr.sites', flag: 'view' } } },
+
   { path: '/email', component: lazyPages.EmailInbox, requiresAuth: true },
   { path: '/email/oauth/callback', component: lazyPages.OAuthCallbackPage, requiresAuth: true },
 
@@ -221,7 +226,6 @@ export const protectedRoutes: RouteConfig[] = [
   // заказчика от 22.09.2026): он считал кадровый уровень копией эвристики и
   // показывал неправду. Права теперь смотрят в редакторе ролей (/access/roles)
   // и в диалоге ролей должности (/hr/positions).
-  { path: '/admin/registrations', component: lazyPages.AdminRegistrations, requiresAuth: true, requires: { module: 'users', level: 'admin' } },
   { path: '/admin/infrastructure', component: lazyPages.AdminInfrastructure, requiresAuth: true, requires: { module: 'users', level: 'admin' } },
 
   // ─── HR (admin / staff / HR-manager roles) ────────────────────────────

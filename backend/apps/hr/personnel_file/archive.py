@@ -113,7 +113,7 @@ def _uploaded_day(value: str) -> date:
 
 
 def file_documents(employee: Employee, versions: list[dict], *,
-                   sensitive_visible: bool) -> list[dict]:
+                   sensitive_visible: bool, linked_docs: list[dict] | None = None) -> list[dict]:
     """Документы, которые подшиваются в дело (``in_file``), с реквизитами
     строки описи, в хронологии документов (п. 177 Правил № 236): по дате
     документа, без неё — по дню загрузки скана.
@@ -143,6 +143,28 @@ def file_documents(employee: Employee, versions: list[dict], *,
             "extracted_at": entry.extracted_at if entry else None,
             "archive_extract": item.archive_extract,
             "uploaded_at": version["uploaded_at"],
+        })
+    # Подписанные экземпляры кадровых документов (25.11) — тоже документы
+    # дела: в описи, счёте листов и изъятии наравне с загруженными в дело.
+    if linked_docs is None:
+        from apps.hr.personnel_file import hr_docs_link
+
+        linked_docs = hr_docs_link.documents_for(employee)
+    for linked in linked_docs:
+        item = catalog.get(linked["item_code"])
+        if item is None or (item.sensitive and not sensitive_visible):
+            continue
+        entry = linked["entry"]
+        out.append({
+            "document_id": str(linked["version"]["document_id"]),
+            "item_code": item.code,
+            "title": entry.title or item.title,
+            "doc_date": entry.doc_date or _uploaded_day(linked["version"]["uploaded_at"]),
+            "doc_number": entry.doc_number,
+            "sheets": entry.sheets,
+            "extracted_at": entry.extracted_at,
+            "archive_extract": item.archive_extract,
+            "uploaded_at": linked["version"]["uploaded_at"],
         })
     out.sort(key=lambda d: (d["doc_date"], d["uploaded_at"], d["document_id"]))
     return out
@@ -292,6 +314,11 @@ def extract(employee: Employee, on: date | None = None) -> int:
     on = on or timezone.localdate()
     _not_in_future(on, "изъятия")
     codes = [item.code for item in catalog.ITEMS if item.archive_extract]
+    # Строки описи подписанных кадровых документов (премии, взыскания —
+    # временного хранения) заводятся при обращении к делу: до изъятия — тоже.
+    from apps.hr.personnel_file import hr_docs_link
+
+    hr_docs_link.documents_for(employee)
     with transaction.atomic():
         pf = _locked_file(employee)
         assert_not_archived(pf)

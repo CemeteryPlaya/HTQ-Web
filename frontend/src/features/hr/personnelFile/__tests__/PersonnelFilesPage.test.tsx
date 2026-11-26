@@ -27,7 +27,8 @@ vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => f
 
 const row = (over: Partial<PersonnelFileRow>): PersonnelFileRow => ({
   employee_id: 1, full_name: 'Сейтов Айдар', personnel_number: null, position_title: 'Кладовщик',
-  department_name: 'Склад', status: 'active', dismissed: false, termination_date: null,
+  department_name: 'Склад', site_id: null, site_name: null,
+  status: 'active', dismissed: false, termination_date: null,
   number: null, opened_at: '2025-03-03', closed_at: null, handed_to_archive_at: null,
   archive_state: 'open', archive_due_at: null, archive_due: false, storage_permanent: false,
   categories: [], missing: 0, present: 5, ...over,
@@ -76,6 +77,32 @@ describe('PersonnelFilesPage', () => {
     expect(screen.getAllByText('в архиве с 01.02.2024').length).toBeGreaterThan(0);
     // Срок хранения — «Постоянно» у дела с наградой.
     expect(screen.getByText('Постоянно')).toBeInTheDocument();
+  });
+
+  it('ЦО и объекты — отдельным переключателем, объект — из адреса (25.11)', async () => {
+    const user = userEvent.setup();
+    api.fetch.mockResolvedValue([
+      ...ROWS,
+      row({ employee_id: 5, full_name: 'Валиев Руслан', site_id: 2, site_name: 'Аккудук' }),
+      row({ employee_id: 6, full_name: 'Гусев Олег', site_id: 3, site_name: 'Экибастузская ГРЭС-2',
+        missing: 2 }),
+    ]);
+    renderWithProviders(<PersonnelFilesPage />, { route: '/hr/personnel-files?placement=site&site=2' });
+
+    expect(await screen.findByText('Валиев Руслан')).toBeInTheDocument();
+    expect(screen.queryByText('Гусев Олег')).not.toBeInTheDocument();
+    expect(screen.queryByText('Сейтов Айдар')).not.toBeInTheDocument();
+    expect(screen.getByText('Кладовщик · Склад · Аккудук')).toBeInTheDocument();
+    // Числа: «Работающие» — с учётом объекта, «Объекты» — с учётом «Работающих».
+    expect(screen.getByRole('radio', { name: /Работающие\s*1/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Объекты\s*2/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /ЦО\s*1/ })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Объект'), '');
+    expect(screen.getByText('Гусев Олег')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /ЦО/ }));
+    expect(screen.getByText('Сейтов Айдар')).toBeInTheDocument();
+    expect(screen.queryByText('Валиев Руслан')).not.toBeInTheDocument();
   });
 
   it('журнал учёта выгружается одной кнопкой', async () => {

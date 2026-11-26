@@ -34,7 +34,6 @@ import {
     Network,
     ShieldCheck,
     UserCog,
-    UserPlus,
     MessagesSquare,
     Mail as MailIcon,
     ServerCog,
@@ -466,7 +465,8 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
                 // на неё не было нигде — до неё можно было добраться только набрав
                 // адрес руками, то есть для всех, кроме автора, её не существовало.
                 { id: 'access-roles', to: '/access/roles', icon: ShieldCheck, label: t('profile.sidebar.accessRoles', 'Роли и права') },
-                { id: 'admin-registrations', to: '/admin/registrations', icon: UserPlus, label: t('profile.sidebar.registrations'), badge: <PendingRegistrationsBadge /> },
+                // «Регистрации» сняты 26.11: самостоятельной регистрации на
+                // платформе нет, учётки заводит администратор или кадры.
             );
         }
         if (chatsAdmin) {
@@ -677,21 +677,4 @@ const UnreadContactsBadge: React.FC = () => {
     const count = data?.unhandled ?? 0;
     if (!count) return null;
     return <Badge className="ml-auto h-5 px-1.5 text-[10px] bg-primary text-primary-foreground">{count}</Badge>;
-};
-
-const PendingRegistrationsBadge: React.FC = () => {
-    const { data, error } = useQuery({
-        queryKey: ['pending-registrations-count'],
-        queryFn: async () => {
-            const res = await api.get('users/v1/pending-registrations/');
-            return res.data;
-        },
-        retry: false,
-        refetchInterval: 30000,
-    });
-
-    if (error) return null;
-    const count = Array.isArray(data) ? data.length : 0;
-    if (!count) return null;
-    return <Badge variant="destructive" className="ml-auto h-5 px-1.5 text-[10px] animate-pulse">{count}</Badge>;
 };

@@ -35,7 +35,6 @@ export const visitorPages: PageCase[] = [
   { path: '/news', name: 'Новости' },
   { path: '/contacts', name: 'Контакты' },
   { path: '/login', name: 'Вход' },
-  { path: '/register', name: 'Регистрация' },
 ];
 
 export const employeePages: PageCase[] = [

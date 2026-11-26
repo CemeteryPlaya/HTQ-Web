@@ -6,9 +6,10 @@
  * чужие данные.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { corporateEmail } from '@/lib/translit';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, onTestFinished } from 'vitest';
 
 import { EmployeeFormDialog } from '@/components/hr/EmployeeFormDialog';
 
@@ -50,6 +51,15 @@ vi.mock('@/api/hr', () => ({
   })),
   createEmployeeWithCard: vi.fn(async () => ({ id: 99 })),
   updateEmployeeWithCard: vi.fn(async () => ({ id: 42 })),
+  // Объекты (24.11): закрытый в выбор не попадает.
+  fetchWorkSites: vi.fn(async () => ({
+    available: true,
+    items: [
+      { id: 5, name: 'Аккудук', region: 'Кыргызстан', status: 'active' },
+      { id: 6, name: 'Старый объект', region: null, status: 'closed' },
+    ],
+  })),
+  createWorkSite: vi.fn(),
   createDepartment: vi.fn(),
   createPosition: vi.fn(),
   createEmployeeUser: vi.fn(),
@@ -64,10 +74,12 @@ vi.mock('@/components/hr/ShareEmployeeDialog', () => ({
   ShareEmployeeDialog: () => null,
 }));
 
-import { createEmployeeWithCard, updateEmployeeWithCard } from '@/api/hr';
+import { createEmployeeWithCard, createWorkSite, fetchWorkSites, updateEmployeeWithCard } from '@/api/hr';
 
 const mockCreate = vi.mocked(createEmployeeWithCard);
 const mockUpdate = vi.mocked(updateEmployeeWithCard);
+const mockCreateSite = vi.mocked(createWorkSite);
+const mockFetchSites = vi.mocked(fetchWorkSites);
 
 const EMPLOYEE = {
   id: 42,
@@ -229,10 +241,11 @@ describe('EmployeeFormDialog — секции Т-2', () => {
     // создания, осталась бы зелёной на фронте (её ловит только бэкенд).
     renderDialog(null);
 
-    // В режиме создания role="combobox" получают 4 элемента: Пользователь,
+    // В режиме создания role="combobox" получают 5 элементов: Пользователь,
     // Статус (это тоже Radix Select — он тоже рендерит role="combobox"),
-    // Отдел, Должность — в этом порядке в DOM. Статус нам не нужен.
-    await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(4));
+    // Отдел, Должность, Объект — в этом порядке в DOM. Статус и объект здесь
+    // не нужны; объект ждём, чтобы список не менялся под ногами.
+    await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(5));
     const [userCombo, , departmentCombo, positionCombo] = screen.getAllByRole('combobox');
 
     fireEvent.click(userCombo!);
@@ -462,5 +475,197 @@ describe('EmployeeFormDialog — карточка по данным кандид
       department_id: 1, position_id: 2, hire_date: '2030-04-01',
     });
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: 99 }));
+  });
+});
+
+describe('EmployeeFormDialog — учётная запись принятого кандидата (вариант А, 26.11)', () => {
+  const renderHired = () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <EmployeeFormDialog open employee={null} onOpenChange={vi.fn()}
+            prefill={{ last_name: 'Серикбаев', first_name: 'Нурлан', middle_name: 'Ержанович',
+              email: 'nurlan@example.kz', department_id: 1, position_id: 2,
+              hire_date: '2030-04-01', suggest_account: true }} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+  };
+
+  it('предлагает завести учётную запись по анкете — ФИО и корпоративная почта уже заполнены', async () => {
+    renderHired();
+    const button = await screen.findByRole('button', { name: 'Создать учётную запись по анкете' });
+    fireEvent.click(button);
+    // Окно новой учётки: фамилия из анкеты, почта — корпоративная, не личная кандидата.
+    expect(await screen.findByDisplayValue(corporateEmail('Нурлан', 'Серикбаев'))).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue('Серикбаев').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('без права заводить учётные записи подсказки нет', async () => {
+    can.mockImplementation((node: string) => node !== 'hr.accounts');
+    renderHired();
+    expect(await screen.findByDisplayValue('Серикбаев')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Создать учётную запись по анкете' })).not.toBeInTheDocument();
+  });
+});
+
+describe('EmployeeFormDialog — объект, где работает сотрудник (24.11)', () => {
+  // Человек может работать не в центральном офисе, а на объекте проекта, в том
+  // числе за границей. Поле — рядом с отделом и должностью, объект можно
+  // завести прямо из формы.
+  const siteCombo = () => screen.findByRole('combobox', { name: 'Объект' });
+
+  function renderNew() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <EmployeeFormDialog open employee={null} onOpenChange={vi.fn()}
+            prefill={{ last_name: 'Садыев', first_name: 'Куаныш', email: 'k.s@htq.test',
+              department_id: 1, position_id: 2, hire_date: '2026-11-24' }} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  it('выбранный объект уходит в POST; закрытого в выборе нет', async () => {
+    renderNew();
+    fireEvent.click(await siteCombo());
+    expect(screen.queryByText('Старый объект')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByText('Аккудук'));
+    expect(await siteCombo()).toHaveTextContent('Аккудук · Кыргызстан');
+
+    save();
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(mockCreate.mock.calls[0]![0]).toMatchObject({ site_id: 5, department_id: 1 });
+  });
+
+  it('объект вакансии приходит из данных кандидата (26.11)', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <EmployeeFormDialog open employee={null} onOpenChange={vi.fn()}
+            prefill={{ last_name: 'Садыев', first_name: 'Куаныш', email: 'k.s2@htq.test',
+              department_id: 1, position_id: 2, hire_date: '2026-11-24', site_id: 5 }} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    expect(await siteCombo()).toHaveTextContent('Аккудук · Кыргызстан');
+    save();
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(mockCreate.mock.calls[0]![0]).toMatchObject({ site_id: 5 });
+  });
+
+  it('новый объект заводится из формы и сразу выбирается', async () => {
+    const sazagan = { id: 9, name: 'Сазаган', region: 'Кыргызстан', status: 'active' };
+    // Как сервер: после создания справочник отдаёт и новый объект.
+    const original = mockFetchSites.getMockImplementation()!;
+    mockCreateSite.mockImplementationOnce(async () => {
+      mockFetchSites.mockImplementation(async () => {
+        const base = await original();
+        return { ...base, items: [...base.items, sazagan] };
+      });
+      return sazagan;
+    });
+    onTestFinished(() => { mockFetchSites.mockImplementation(original); });
+    renderNew();
+    fireEvent.click(await siteCombo());
+    fireEvent.click(await screen.findByRole('button', { name: 'Создать новый объект' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Новый объект' });
+    fireEvent.change(within(dialog).getByLabelText('Название'), { target: { value: ' Сазаган ' } });
+    fireEvent.change(within(dialog).getByLabelText('Страна, регион'), { target: { value: 'Кыргызстан' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(mockCreateSite).toHaveBeenCalledWith({
+      name: 'Сазаган', region: 'Кыргызстан', address: undefined,
+    }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Новый объект' })).not.toBeInTheDocument());
+    expect(await siteCombo()).toHaveTextContent('Сазаган · Кыргызстан');
+  });
+
+  it('такой объект уже есть — выбирается существующий, второй не заводится', async () => {
+    mockCreateSite.mockRejectedValueOnce({
+      response: { status: 409, data: {
+        detail: 'Объект «Аккудук» уже есть — выберите его в списке', code: 'site_exists',
+        site: { id: 5, name: 'Аккудук', region: 'Кыргызстан', status: 'active' },
+      } },
+    });
+    renderNew();
+    fireEvent.click(await siteCombo());
+    fireEvent.click(await screen.findByRole('button', { name: 'Создать новый объект' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Новый объект' });
+    fireEvent.change(within(dialog).getByLabelText('Название'), { target: { value: 'аккудук' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Новый объект' })).not.toBeInTheDocument());
+    expect(await siteCombo()).toHaveTextContent('Аккудук · Кыргызстан');
+  });
+
+  it('правка: нетронутый объект в PATCH не уходит', async () => {
+    renderDialog({ ...EMPLOYEE, site_id: 5 } as typeof EMPLOYEE);
+    expect(await siteCombo()).toHaveTextContent('Аккудук');
+    save();
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    expect(mockUpdate.mock.calls[0]![1]).not.toHaveProperty('site_id');
+  });
+
+  it('правка: снятый объект уходит явным null', async () => {
+    renderDialog({ ...EMPLOYEE, site_id: 5 } as typeof EMPLOYEE);
+    fireEvent.click(await siteCombo());
+    fireEvent.click(await screen.findByRole('option', { name: /Не указан/ }));
+    save();
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    expect(mockUpdate.mock.calls[0]![1]).toMatchObject({ site_id: null });
+  });
+
+  it('без права перевода объект существующего сотрудника не меняется — как отдел', async () => {
+    can.mockImplementation(deny('hr.employees.transfer', 'edit'));
+    renderDialog({ ...EMPLOYEE, site_id: 5 } as typeof EMPLOYEE);
+    expect(await siteCombo()).toBeDisabled();
+  });
+
+  it('модуль «Задачи» выключен — поля объекта нет', async () => {
+    mockFetchSites.mockResolvedValueOnce({ available: false, items: [] });
+    renderDialog(EMPLOYEE);
+    await screen.findByText(/Финансовые данные/);
+    await waitFor(() => expect(mockFetchSites).toHaveBeenCalled());
+    expect(screen.queryByRole('combobox', { name: 'Объект' })).not.toBeInTheDocument();
+  });
+});
+
+describe('EmployeeFormDialog — перевод и увольнение руками (25.11)', () => {
+  it('статус «Уволен» без приказа — подсказка и ссылка на приказ об увольнении', async () => {
+    renderDialog(EMPLOYEE);
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    const terminated = await (async () => {
+      const trigger = (await screen.findByText(/Активен/)).closest('button');
+      act(() => {
+        fireEvent.pointerDown(trigger!, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+      });
+      return screen.findByRole('option', { name: /Уволен/ });
+    })();
+    act(() => { fireEvent.click(terminated); });
+
+    const note = await screen.findByRole('note');
+    expect(note).toHaveTextContent('Увольнение оформляется приказом');
+    const link = within(note).getByRole('link', { name: 'Оформить приказ об увольнении' });
+    expect(link.getAttribute('href')).toContain('/hr/orders?');
+    expect(link.getAttribute('href')).toContain('kind=dismiss');
+    expect(link.getAttribute('href')).toContain('employee_id=42');
+  });
+
+  it('без права на приказы — подсказка без ссылки', async () => {
+    can.mockImplementation(deny('hr.orders', 'create'));
+    renderDialog(EMPLOYEE);
+    const trigger = (await screen.findByText(/Активен/)).closest('button');
+    act(() => {
+      fireEvent.pointerDown(trigger!, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    });
+    act(() => { fireEvent.click(screen.getByRole('option', { name: /Уволен/ })); });
+    const note = await screen.findByRole('note');
+    expect(within(note).queryByRole('link')).not.toBeInTheDocument();
   });
 });

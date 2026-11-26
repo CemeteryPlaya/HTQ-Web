@@ -13,7 +13,6 @@ export const lazyPages = {
   News: React.lazy(() => import('@/pages/News')),
   NewsDetail: React.lazy(() => import('@/pages/NewsDetail')),
   Login: React.lazy(() => import('@/pages/Login')),
-  Register: React.lazy(() => import('@/pages/Register')),
   CompanyPicker: React.lazy(() => import('@/pages/CompanyPicker')),
   MyProfile: React.lazy(() => import('@/pages/MyProfile')),
   MyEmployeeCard: React.lazy(() => import('@/pages/MyEmployeeCard')),
@@ -75,7 +74,6 @@ export const lazyPages = {
   AdminContacts: React.lazy(() => import('@/pages/AdminContacts')),
   HRProjects: React.lazy(() => import('@/pages/hr/HRProjects')),
   AdminUsers: React.lazy(() => import('@/pages/AdminUsers')),
-  AdminRegistrations: React.lazy(() => import('@/pages/AdminRegistrations')),
   AdminChats: React.lazy(() => import('@/pages/AdminChats')),
   AdminMailboxes: React.lazy(() => import('@/pages/AdminMailboxes')),
   AdminInfrastructure: React.lazy(() => import('@/pages/AdminInfrastructure')),
@@ -164,4 +162,6 @@ export const lazyPages = {
 
   // «Начисления» — экран бухгалтера (apps.payroll).
   PayrollPage: React.lazy(() => import('@/features/payroll/PayrollPage')),
+  SitesPage: React.lazy(() => import('@/features/sites/SitesPage')),
+  SiteDetailPage: React.lazy(() => import('@/features/sites/SiteDetailPage')),
 };

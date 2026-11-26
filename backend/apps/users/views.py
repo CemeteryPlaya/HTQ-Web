@@ -1,4 +1,4 @@
-"""HTTP views — ``/api/users/v1/*`` (token, profile, registration, admin/users).
+"""HTTP views — ``/api/users/v1/*`` (token, profile, admin/users).
 
 Ported from ``services/user/app/api/v1/auth.py``. Views stay thin: parsing,
 auth, and status codes only — domain logic lives in
@@ -53,7 +53,6 @@ from .services import (
     auth_service,
     options_service,
     profile_service,
-    registration_service,
 )
 
 logger = logging.getLogger(__name__)
@@ -96,7 +95,41 @@ def _company_slug_for_token(request, user_id: int):
     slug = request.company["slug"]
     if not user_may_enter_company(user_id, slug):
         return None, json_error("Forbidden", 403)
+    refusal = _dismissal_refusal(user_id)
+    if refusal is not None:
+        return None, JsonResponse({"detail": refusal, "code": "employee_dismissed"}, status=403)
     return slug, None
+
+
+def _dismissal_refusal(user_id: int) -> str | None:
+    """Уволенному вход в компанию закрыт со дня после даты увольнения (аудит
+    25.11): членство не отзывается (решение 16.10), а кадровая карточка — в
+    схеме компании запроса, её поставил ``CompanyContextMiddleware``. Обе
+    двери — вход и refresh — идут сюда, поэтому выданный раньше access
+    доживает свой срок (``JWT_ACCESS_TTL_MIN``), а следующий refresh — 403.
+
+    Суперпользователь не запирается: учётка администратора на стенде бывает
+    привязана к демо-карточке. Выключенный кадровый модуль — вход по
+    членству, как до правки (штатная деградация)."""
+    if User.objects.filter(pk=user_id, is_superuser=True).exists():
+        return None
+    from apps.core.services import ServiceDisabled
+    from apps.hr import interface as hr
+
+    try:
+        return hr.dismissal_refusal(user_id)
+    except ServiceDisabled as exc:
+        fallback("users.token.hr_disabled", None,
+                 reason="кадровый модуль выключен, увольнение при входе не проверено",
+                 exc=exc, expected=True, user_id=user_id)
+        return None
+    except Exception as exc:
+        # Сбой чтения карточек не должен запирать вход всей компании — но и
+        # молчать не должен: подмена непредусмотренная.
+        fallback("users.token.dismissal_check_failed", None,
+                 reason="проверка увольнения при входе упала", exc=exc,
+                 expected=False, user_id=user_id)
+        return None
 
 
 def _client_ip(request) -> str:
@@ -385,80 +418,6 @@ def change_password(request, data: schemas.ChangePasswordRequest):
         return json_error("Current password is incorrect", 400)
 
     return {"detail": "Password changed successfully"}
-
-
-# ── Registration + moderation — POST register/, GET pending-registrations/,
-#    POST pending-registrations/{id}/approve|reject/ (Task 2.4) ────────────
-#
-# Ported from ``services/user/app/api/v1/registration.py``. Views stay
-# thin — domain logic lives in ``apps.users.services.registration_service``.
-#
-# Decision Р2 (dropped, see that module's docstring): the FastAPI source
-# publishes ``user_upserted``/``user_deactivated`` Redis pub/sub events
-# after approve/reject for messenger/task/HR replica sync. This port does
-# NOT re-publish those — noted at each call site below.
-
-
-@api_view(methods=("POST",), auth=None, body=schemas.RegisterRequest, status=201)
-def register(request, data: schemas.RegisterRequest):
-    try:
-        user = registration_service.register(
-            email=data.email, password=data.password, full_name=data.full_name,
-        )
-    except registration_service.DuplicateEmail:
-        return json_error("Email already registered", 400)
-    return schemas.RegisterResponse(id=user.id, email=user.email)
-
-
-@api_view(methods=("GET",), auth="jwt", admin=True, module=MODULE, level="admin")
-def pending_registrations(request):
-    users = registration_service.list_pending()
-    return [
-        schemas.PendingUserResponse(
-            id=u.id,
-            email=u.email,
-            username=u.username,
-            full_name=u.display_name or f"{u.first_name} {u.last_name}".strip(),
-            date_joined=u.date_joined.isoformat(),
-        )
-        for u in users
-    ]
-
-
-@api_view(methods=("POST",), auth="jwt", admin=True, module=MODULE, level="admin")
-def approve_registration(request, user_id: int):
-    try:
-        registration_service.approve(user_id)
-    except registration_service.PendingRegistrationNotFound:
-        return json_error("Pending registration not found", 404)
-    # Decision Р2: source publishes user_upserted.send(_replica_payload(user)) here — dropped.
-    audit.record_action(
-        request,
-        user_id=request.token.user_id,
-        action="registration.approved",
-        resource_type="User",
-        resource_id=str(user_id),
-        changes={"status": "active"},
-    )
-    return HttpResponse(status=204)
-
-
-@api_view(methods=("POST",), auth="jwt", admin=True, module=MODULE, level="admin")
-def reject_registration(request, user_id: int):
-    try:
-        registration_service.reject(user_id)
-    except registration_service.PendingRegistrationNotFound:
-        return json_error("Pending registration not found", 404)
-    # Decision Р2: source publishes user_deactivated.send({"id": user.id}) here — dropped.
-    audit.record_action(
-        request,
-        user_id=request.token.user_id,
-        action="registration.rejected",
-        resource_type="User",
-        resource_id=str(user_id),
-        changes={"status": "rejected"},
-    )
-    return HttpResponse(status=204)
 
 
 # ── Admin: users list/create/patch/set-password/delete (Task 2.4) ──────────

@@ -4,7 +4,7 @@
 import api from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
 import type {
-  Department, Position, Employee, EmployeeStats, HRUserOption, HRUserPrefill,
+  Department, Position, Employee, EmployeeAbsence, EmployeeStats, HRUserOption, HRUserPrefill,
   Vacancy, Application,
   PrefillSourceRef, PrefillPreview, MailboxSource, MatchSuggestions,
   BulkImportResult,
@@ -172,6 +172,77 @@ export const fetchEmployees = async (params?: Record<string, string>): Promise<E
   const query = params ? '?' + new URLSearchParams(params).toString() : '';
   const res = await api.get(`${HR}employees/${query}`);
   return unwrap<Employee>(res.data).map(normalizeEmployee);
+};
+
+/** Где работает сотрудник: `office` — центральный офис (объект не указан),
+ *  `site` — на объектах (модуль «Объекты», 25.11). */
+export type EmployeePlacement = 'office' | 'site';
+
+export interface EmployeesPage {
+  items: Employee[];
+  total: number;
+  page: number;
+  pages: number;
+  limit: number;
+  /** Числа вкладок «Все / ЦО / Объекты» — тем же отбором, без места работы. */
+  placement_counts?: { all: number; office: number; site: number };
+}
+
+export interface EmployeesPageQuery {
+  page?: number;
+  limit?: number;
+  /** ФИО в любом порядке, почта, телефон, должность, отдел — ищет сервер. */
+  search?: string;
+  status?: string;
+  department_id?: number;
+  placement?: EmployeePlacement;
+  /** Один объект (важнее `placement`). */
+  site_id?: number;
+}
+
+/** Страница реестра сотрудников с `total` — поиск и отбор идут на сервере,
+ *  а не по загруженной части списка. */
+export const fetchEmployeesPage = async (query: EmployeesPageQuery = {}): Promise<EmployeesPage> => {
+  const params: Record<string, string | number> = { page: query.page ?? 1, limit: query.limit ?? 50 };
+  if (query.search) params.search = query.search;
+  if (query.status) params.status = query.status;
+  if (query.department_id != null) params.department_id = query.department_id;
+  if (query.placement) params.placement = query.placement;
+  if (query.site_id != null) params.site_id = query.site_id;
+  const res = await api.get<EmployeesPage>(`${HR}employees/`, { params, keepEnvelope: true });
+  return { ...res.data, items: res.data.items.map(normalizeEmployee) };
+};
+
+/** Объект, где работает сотрудник, если не в центральном офисе (справочник
+ *  объектов ведёт модуль «Задачи», `tasks.Site`). */
+export interface WorkSite {
+  id: number;
+  name: string;
+  region: string | null;
+  status: 'active' | 'suspended' | 'closed' | string;
+}
+
+/** `available: false` — модуль «Задачи» у компании выключен, объектов нет. */
+export interface WorkSites {
+  available: boolean;
+  items: WorkSite[];
+}
+
+export const fetchWorkSites = async (): Promise<WorkSites> =>
+  (await api.get<WorkSites>(`${HR}work-sites`)).data;
+
+/** Новый объект из формы сотрудника. Занятое название — 409 `site_exists`
+ *  с уже существующим объектом в `site`. */
+export const createWorkSite = async (
+  body: { name: string; region?: string; address?: string },
+): Promise<WorkSite> => (await api.post<WorkSite>(`${HR}work-sites`, body)).data;
+
+/** Сколько записей отдаёт список — по `total`, без загрузки самих строк.
+ *  `null` — ответ не постраничный (счётчик тогда не показываем). */
+export const countHrList = async (path: string, params: Record<string, string> = {}): Promise<number | null> => {
+  const res = await api.get(`${HR}${path}`, { params: { ...params, page: 1, limit: 1 }, keepEnvelope: true });
+  const total = (res.data as { total?: unknown } | null)?.total;
+  return typeof total === 'number' ? total : null;
 };
 
 export const fetchEmployee = async (id: number): Promise<Employee> => {
@@ -389,6 +460,13 @@ export interface EmployeeCard {
   phone: string | null;
   department: { id: number; name: string; path: string } | null;
   position: { id: number; title: string; grade: number; level: number } | null;
+  /** Объект, где человек работает (только во внутренней карточке, не в
+   *  публичной ссылке «Поделиться»). */
+  site?: WorkSite | null;
+  /** Отпуск или командировка сейчас и ближайшие — тем, кто видит документы
+   *  отсутствий; без права ключей нет. */
+  absence?: EmployeeAbsence | null;
+  next_absence?: EmployeeAbsence | null;
   manager: EmployeeCardBrief | null;
   subordinates: EmployeeCardBrief[];
   pmos: EmployeePmoEntry[];

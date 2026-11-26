@@ -60,6 +60,20 @@ def cancel_if_open(task_id: int | None, actor_id: int | None) -> None:
         move(task_id, "cancelled", actor_id)
 
 
+def remove(task_id: int | None, actor_id: int | None) -> bool:
+    """Убрать карточку этапа с досок (мягкое удаление задачи) — и открытую,
+    и уже закрытую: у кандидата видна только карточка текущего этапа.
+    ``True`` — карточки больше нет (или и не было); ``False`` — «Задачи»
+    выключены, карточка осталась, и ссылку на неё забывать нельзя."""
+    if not task_id:
+        return True
+    try:
+        tasks.delete_linked_task(task_id, actor_id=actor_id)
+    except ServiceDisabled as exc:
+        return _skipped("hr.recruitment.task_remove", exc, False)
+    return True
+
+
 def create(**fields) -> int | None:
     try:
         return tasks.create_linked_task(**fields)
@@ -78,3 +92,13 @@ def update(task_id: int | None, actor_id: int | None, **fields) -> None:
 
 def claim(task_id: int, user_id: int) -> None:
     tasks.claim_task(task_id, user_id)
+
+
+def check_items(task_id: int | None, texts, actor_id: int | None) -> None:
+    """Отметить пункты чек-листа своей задачи (сделанное самим рекрутингом)."""
+    if not task_id:
+        return
+    try:
+        tasks.check_linked_items(task_id, texts, actor_id=actor_id)
+    except ServiceDisabled as exc:
+        _skipped("hr.recruitment.task_check_items", exc)

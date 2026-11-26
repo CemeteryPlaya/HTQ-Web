@@ -132,6 +132,7 @@ export function CandidateDialog({ open, onOpenChange, vacancyId, candidateId, re
   const permissions = usePermissions();
   const canEdit = permissions.can('hr.recruitment', 'edit');
   const canDelete = permissions.can('hr.recruitment', 'delete');
+  const canIssueOrder = permissions.can('hr.orders', 'create');
   const [currentId, setCurrentId] = useState<number | null>(candidateId ?? null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>(emptyDraft());
@@ -287,7 +288,17 @@ export function CandidateDialog({ open, onOpenChange, vacancyId, candidateId, re
                 {candidate.employee_id && (
                   <div><dt className="text-xs text-muted-foreground">{t('hr.recruitment.candidate.employee', 'Карточка сотрудника')}</dt>
                     <dd><Link className="text-primary hover:underline" to={`/hr/employees/${candidate.employee_id}`}>
-                      {candidate.employee_name}</Link></dd></div>
+                      {candidate.employee_name}</Link>
+                      {/* Принят и карточка заведена (25.11): приказ о приёме — с
+                          сотрудником и датой выхода; должность и отдел форма
+                          возьмёт из карточки. */}
+                      {canIssueOrder && (
+                        <Link className="ml-3 text-primary hover:underline"
+                          to={`/hr/orders?new=1&kind=hire&employee_id=${candidate.employee_id}${
+                            candidate.start_date ? `&effective_date=${candidate.start_date}` : ''}`}>
+                          {t('hr.recruitment.candidate.hireOrder', 'Оформить приказ о приёме')}
+                        </Link>
+                      )}</dd></div>
                 )}
                 {candidate.rejection_reason && candidate.status === 'rejected' && (
                   <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">{t('hr.recruitment.candidate.rejection', 'Причина отказа')}</dt>
@@ -304,8 +315,17 @@ export function CandidateDialog({ open, onOpenChange, vacancyId, candidateId, re
               </dl>
             )}
 
+            {/* Оффер (26.11): тип «Оффер» рядом с резюме; после приёма и связи с
+                карточкой оба документа засчитываются в личное дело сами. */}
+            {(candidate.status === 'offer' || candidate.status === 'hired') && (
+              <p role="note" className="rounded-xl border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                {candidate.employee_id
+                  ? t('hr.recruitment.candidate.offerInFile', 'Резюме и оффер — в личном деле сотрудника (пункты «Резюме» и «Предложение о работе»). Удалить их теперь можно только с пометкой, без стирания.')
+                  : t('hr.recruitment.candidate.offerHint', 'Приложите оффер типом «Оффер». Когда кандидата примут и заведут карточку, резюме и оффер сами попадут в его личное дело.')}
+              </p>
+            )}
             <FilesPanel ownerType="hr.application" ownerId={candidate.id}
-              title={t('hr.recruitment.candidate.resume', 'Резюме')} readOnly={!canEdit} />
+              title={t('hr.recruitment.candidate.files', 'Резюме и оффер')} readOnly={!canEdit} />
 
             {candidate.events.length > 0 && (
               <section>
@@ -325,7 +345,7 @@ export function CandidateDialog({ open, onOpenChange, vacancyId, candidateId, re
               </section>
             )}
 
-            {canDelete && candidate.status !== 'hired' && (
+            {canDelete && candidate.status !== 'hired' && !candidate.employee_id && (
               <div className="flex justify-end border-t pt-3">
                 <Button variant="ghost" size="sm" className="gap-1.5 text-destructive"
                   disabled={remove.isPending}

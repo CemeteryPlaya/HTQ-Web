@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import LoginForm from '../components/LoginForm';
 import { Header } from '../components/Header';
@@ -21,10 +21,9 @@ const Login = () => {
             <main className="flex-1 container mx-auto px-4 py-8 flex items-center justify-center">
                 <div className="w-full max-w-md">
                     <h1 className="text-3xl font-bold mb-6 text-center">{t('auth.signIn')}</h1>
+                    {/* Ссылки на регистрацию нет: учётки выдаёт администратор
+                        (решение 24.11), самостоятельной регистрации на сайте нет. */}
                     <LoginForm onLogin={handleLogin} />
-                    <p className="mt-4 text-center text-sm">
-                        {t('auth.noAccount')} <Link to="/register" className="text-primary hover:underline">{t('auth.registerHere')}</Link>
-                    </p>
                 </div>
             </main>
             <Footer />

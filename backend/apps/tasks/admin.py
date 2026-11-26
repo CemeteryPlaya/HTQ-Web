@@ -149,6 +149,13 @@ class SiteAdmin(ServiceGatedAdminMixin, admin.ModelAdmin):
     readonly_fields = ("created_at", "updated_at")
     inlines = (SiteBlockInline,)
 
+    def has_delete_permission(self, request, obj=None):
+        # Удаление — только ручкой «Задач» (``site_service.delete_site``): она
+        # проверяет задачи, проекты и кадры (26.11), а django-admin молча
+        # обнулил бы объект задачам (SET_NULL) и оставил висеть голые id в
+        # кадрах. Ненужный объект закрывают статусом «закрыт».
+        return False
+
 
 class SiteBlockVolumeInline(admin.TabularInline):
     """Плановые объёмы блока — инлайн по тому же правилу, что ProjectSite."""

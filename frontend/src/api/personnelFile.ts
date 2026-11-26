@@ -42,6 +42,9 @@ export interface PersonnelFileDocument {
   uploaded_at: string;
   uploaded_by_name: string | null;
   entry: PersonnelFileEntry | null;
+  /** Подписанный экземпляр кадрового документа (25.11): пункт закрыт им, а
+   *  файл живёт в самом документе — `url` ведёт на его карточку. */
+  source?: { doc: string; id: number; url: string; caption: string } | null;
 }
 
 export interface PersonnelFileItem {
@@ -308,6 +311,9 @@ export interface PersonnelFileRow {
   personnel_number: string | null;
   position_title: string | null;
   department_name: string | null;
+  /** Где работает (25.11): `null` — центральный офис, иначе объект. */
+  site_id: number | null;
+  site_name: string | null;
   status: string;
   dismissed: boolean;
   termination_date: string | null;
@@ -527,13 +533,21 @@ export const fetchMilitary = async (employeeId: number): Promise<MilitaryRecord>
 export const putMilitary = async (employeeId: number, body: MilitaryRecordInput): Promise<MilitaryRecord> =>
   (await api.put<MilitaryRecord>(`${HR}employees/${employeeId}/military`, body)).data;
 
+/** Строка анкеты Т-2: поля раздела, постоянный ключ строки и вложения (24.11).
+ *  `files` — `document_id` документов личного дела (`hr.employee`), приложенных
+ *  к записи; сам файл лежит в пункте дела. `id` без значения выдаёт сервер. */
+export type GroupRow = Record<string, string | number | null | string[] | undefined> & {
+  id?: string;
+  files?: string[];
+};
+
 /** Повторяемые группы Т-2 (`/employees/<id>/card/groups`, право — узел
  *  `hr.employees.family`). Строки — свободные словари: бэкенд хранит их JSON.
  *  Обучения здесь нет с этапа C учёта — оно в разделе «Обучение» (`Training`). */
 export interface EmployeeGroups {
-  education: Record<string, string | number | null>[];
-  experience: Record<string, string | number | null>[];
-  relatives: Record<string, string | number | null>[];
+  education: GroupRow[];
+  experience: GroupRow[];
+  relatives: GroupRow[];
 }
 
 /* ── обучение с деньгами (раздел 5 Т-2, учёт по запросу ФД, этап C) ──── */

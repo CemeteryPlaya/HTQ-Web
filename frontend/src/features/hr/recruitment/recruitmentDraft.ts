@@ -7,10 +7,13 @@ export interface RecruitmentDraft {
   headcount: string;
   desired_start: string;
   requirements: string;
+  /** Объект строкой; '' — центральный офис (26.11). */
+  site_id: string;
 }
 
 export const emptyRecruitmentDraft = (): RecruitmentDraft => ({
   department_id: '', position_id: '', headcount: '1', desired_start: '', requirements: '',
+  site_id: '',
 });
 
 /** Блок для сервера или текст ошибки для человека. */
@@ -28,5 +31,6 @@ export function recruitmentPayload(draft: RecruitmentDraft, t: (k: string, d: st
     headcount,
     desired_start: draft.desired_start || null,
     requirements: draft.requirements.trim(),
+    site_id: draft.site_id ? Number(draft.site_id) : null,
   };
 }

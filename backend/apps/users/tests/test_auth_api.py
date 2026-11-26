@@ -371,3 +371,18 @@ def test_member_refresh_on_archived_subdomain_403(active_user, archived):
 
     assert resp.status_code == 403
     assert resp.json() == {"detail": "Forbidden"}
+
+
+# ── Регистрации нет (решение 26.11) ──────────────────────────────────────────
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("path", ["register/", "pending-registrations/"])
+def test_self_registration_is_gone(path):
+    """Учётки заводит администратор или кадры — публичной регистрации и её
+    модерации на платформе нет; маршрут вернётся только осознанным решением."""
+    resp = Client().post(f"{BASE}/{path}", data={"email": "new@htq.test", "password": "S3cret!x",
+                                                 "full_name": "Новый Человек"},
+                         content_type="application/json")
+    assert resp.status_code == 404
+    assert not User.objects.filter(email="new@htq.test").exists()

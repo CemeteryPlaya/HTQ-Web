@@ -9,7 +9,8 @@ import type { HrDoc, HrDocKey, RegistrationJournal } from '@/api/hrDocs';
 import { fromIsoDate } from '@/components/ui/date-input';
 
 export type FieldKind =
-  | 'employee' | 'position' | 'department' | 'text' | 'textarea' | 'date' | 'select' | 'money' | 'year';
+  | 'employee' | 'position' | 'department' | 'site' | 'text' | 'textarea' | 'date' | 'select' | 'money'
+  | 'year';
 
 export interface FieldDef {
   name: string;
@@ -86,6 +87,11 @@ export const DOC_CONFIGS: DocConfig[] = [
         hint: 'Карточку сотрудника по приказу система не заводит — её создают в «Сотрудниках».' },
       { name: 'position_id', kind: 'position', label: 'hr.docs.fields.position', fallback: 'Должность', required: true },
       { name: 'department_id', kind: 'department', label: 'hr.docs.fields.department', fallback: 'Подразделение', required: true },
+      // Объект перевода или приёма (24.11): «Применить к карточке» переносит
+      // его в карточку сотрудника; пусто — объект в карточке не меняется.
+      { name: 'site_id', kind: 'site', label: 'hr.docs.fields.site', fallback: 'Объект',
+        showIf: (form) => form.kind === 'transfer' || form.kind === 'hire',
+        hint: 'Если сотрудник будет работать на объекте проекта. Пусто — объект в карточке не меняется.' },
       { name: 'effective_date', kind: 'date', label: 'hr.docs.fields.effectiveDate', fallback: 'Дата вступления', required: true },
       { name: 'salary', kind: 'money', label: 'hr.docs.fields.salary', fallback: 'Оклад, ₸', salary: true },
       BASIS, COMMENT,
@@ -167,7 +173,12 @@ export const DOC_CONFIGS: DocConfig[] = [
     newKey: 'hr.docs.new.businessTrips', newFallback: 'Новая командировка',
     fields: [
       EMPLOYEE,
-      { name: 'destination', kind: 'text', label: 'hr.docs.fields.destination', fallback: 'Место командировки', required: true },
+      // Объект компании (25.11): сотрудник ЦО едет на объект. Место без
+      // подписи сервер берёт из объекта; без объекта нужно место.
+      { name: 'site_id', kind: 'site', label: 'hr.docs.fields.tripSite', fallback: 'Объект компании',
+        hint: 'Если командировка на объект компании. Место назначения подставится по объекту.' },
+      { name: 'destination', kind: 'text', label: 'hr.docs.fields.destination', fallback: 'Место командировки',
+        hint: 'Не на объект — укажите город и организацию.' },
       { name: 'country', kind: 'text', label: 'hr.docs.fields.country', fallback: 'Страна (код, пусто — Казахстан)' },
       { name: 'purpose', kind: 'text', label: 'hr.docs.fields.purpose', fallback: 'Цель', wide: true },
       { name: 'date_from', kind: 'date', label: 'hr.docs.fields.dateFrom', fallback: 'С', required: true },
@@ -220,7 +231,7 @@ export function formFromDoc(config: DocConfig, doc: HrDoc | null, defaults: Reco
   return form;
 }
 
-const NUMERIC: FieldKind[] = ['employee', 'position', 'department', 'year'];
+const NUMERIC: FieldKind[] = ['employee', 'position', 'department', 'site', 'year'];
 const TEXTUAL: FieldKind[] = ['text', 'textarea'];
 
 /** Обязательные поля, которые видны в форме и пусты, — их подписи. */

@@ -412,16 +412,50 @@ def test_card_groups_put_replaces_and_get_reflects(middle):
     )
     assert resp.status_code == 200
     # Схема дописывает поля личного дела (этап 2) их умолчаниями: у
-    # образования — уровень, квалификация и документ.
+    # образования — уровень, квалификация и документ; у каждой строки
+    # (24.11) — вложения и постоянный ключ, который выдаёт сервер.
+    saved = resp.json()
+    ids = {group: [row.pop("id") for row in saved[group]] for group in saved}
+    assert all(len(row_id) == 32 for group_ids in ids.values() for row_id in group_ids)
     expected = {
-        **body,
-        "education": [{**body["education"][0], "kind": "", "qualification": "", "document": ""}],
+        "education": [{**body["education"][0], "kind": "", "qualification": "", "document": "",
+                       "files": []}],
+        "experience": [{**body["experience"][0], "files": []}],
+        "relatives": [{**body["relatives"][0], "files": []}],
     }
-    assert resp.json() == expected
+    assert saved == expected
 
-    get_resp = Client().get(f"{BASE}/{emp.id}/card/groups", **headers)
-    assert get_resp.json() == expected
+    get_resp = Client().get(f"{BASE}/{emp.id}/card/groups", **headers).json()
+    assert {group: [row["id"] for row in get_resp[group]] for group in get_resp} == ids
     assert EmployeeGroups.objects.filter(employee_id=emp.id).count() == 1
+
+
+@pytest.mark.django_db
+def test_card_groups_rows_keep_their_id_and_attachments(middle):
+    """Вложения анкеты (24.11) привязаны к записи по её ``id``, а не по
+    порядку: ключ переживает пересохранение, повтор ключа получает новый,
+    ссылки на документы схлопываются, больше 20 на запись — 422."""
+    emp, headers = middle
+    url = f"{BASE}/{emp.id}/card/groups"
+    body = {"education": [
+        {"id": "row-a", "institution": "КазНТУ", "files": ["doc-1", "doc-1", "doc-2"]},
+        {"id": "row-a", "institution": "Курсы ПТО"},
+    ]}
+    resp = Client().put(url, data=body, content_type="application/json", **headers)
+    assert resp.status_code == 200, resp.content
+    first, second = resp.json()["education"]
+    assert first["id"] == "row-a"
+    assert first["files"] == ["doc-1", "doc-2"]
+    assert second["id"] not in ("", "row-a")        # повтор ключа — новый ключ
+    assert second["files"] == []
+
+    again = Client().put(url, data={"education": [first, second]},
+                         content_type="application/json", **headers).json()["education"]
+    assert [row["id"] for row in again] == [first["id"], second["id"]]
+
+    too_many = {"education": [{"id": "row-b", "files": [f"doc-{i}" for i in range(21)]}]}
+    resp = Client().put(url, data=too_many, content_type="application/json", **headers)
+    assert resp.status_code == 422
 
 
 @pytest.mark.django_db

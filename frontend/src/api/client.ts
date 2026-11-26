@@ -23,6 +23,17 @@ import { emitServiceDisabled } from '@/lib/serviceUnavailableBus';
 import i18next from '@/i18n';
 import { toast } from 'sonner';
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /**
+     * Не разворачивать постраничный конверт `{items,total,page,pages,limit}`
+     * в массив (см. `unwrapPaginatedEnvelope`): вызывающему нужен `total` —
+     * счётчик и страницы реестра. По умолчанию конверт разворачивается.
+     */
+    keepEnvelope?: boolean;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Конфигурация
 // ---------------------------------------------------------------------------
@@ -37,13 +48,11 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/';
 /** Маршруты, которые не требуют авторизации (POST-запросы). */
 const PUBLIC_POST_ROUTES = [
   apiPath('cms', 'contact-requests/'),
-  apiPath('users', 'register/'),
 ];
 
 /** Маршруты, к которым не применяется автообновление токена. */
 const AUTH_ENDPOINTS = [
   apiPath('users', 'token/'),
-  apiPath('users', 'register/'),
 ];
 
 /**
@@ -217,7 +226,7 @@ function unwrapPaginatedEnvelope(data: unknown): unknown {
 
 client.interceptors.response.use(
   (response) => {
-    if (response?.data !== undefined) {
+    if (response?.data !== undefined && !response.config?.keepEnvelope) {
       response.data = unwrapPaginatedEnvelope(response.data);
     }
     return response;

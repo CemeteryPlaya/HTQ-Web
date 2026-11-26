@@ -1,6 +1,6 @@
 """Disableability sweep for the users domain (Task 2.7, Part A).
 
-Every endpoint currently registered in ``apps/users/urls.py`` — 24 url()
+Every endpoint currently registered in ``apps/users/urls.py`` — 16 url()
 lines, expanded per HTTP method each one actually dispatches (some paths are
 GET/PATCH or GET/POST/PATCH/DELETE collection-or-detail dispatchers that
 route by ``request.method`` inside a single view, see that module's
@@ -9,8 +9,8 @@ comments) — must degrade to the same 503 envelope (``{"detail": ...,
 ``ServiceStatus(app_label="users", enabled=False)``, and it must do so
 BEFORE Django even resolves the URL to a view (``ServiceGateMiddleware``,
 ``htqweb/middleware/service_gate.py``) — that is why a disabled users
-refuses even its own PUBLIC endpoints (``token/``, ``register/``,
-``client-errors``, ``client-events``) and a request carrying a perfectly
+refuses even its own PUBLIC endpoints (``token/``, ``client-errors``,
+``client-events``) and a request carrying a perfectly
 valid admin JWT.
 
 ENDPOINTS below was built by walking ``apps/users/urls.py`` line by line and
@@ -22,10 +22,6 @@ expanding every method each view actually accepts:
   6. profile/                                          GET, PATCH
   7. profile/change-password (+ /)                    POST x2
   8. profile/avatar (+ /)                              DELETE x2
-  9. register/                                         POST
- 10. pending-registrations/                            GET
- 11. pending-registrations/<id>/approve/               POST
- 12. pending-registrations/<id>/reject/                POST
  13. admin/users/                                       GET, POST
  14. admin/users/<id>/set-password/                     POST
  15. admin/users/<id>/                                  PATCH, DELETE
@@ -33,14 +29,13 @@ expanding every method each view actually accepts:
  19. client-events (+ /)                                POST x2
  20. users/options/                                     GET
 
-20 url() lines -> 24 (method, path) combinations below (cross-checked
+16 url() lines -> 20 (method, path) combinations below (cross-checked
 against urls.py so nothing is missed, same method the cms review used to
 verify 14/14).
 
 Background-task disableability doesn't apply here — unlike cms, the users
 app has no Celery/Dramatiq task bodies of its own to sweep (see
-``apps.users.services.registration_service``/``admin_service`` module
-docstrings: decision Р2 dropped the Redis pub/sub broadcasts, so there's no
+``apps.users.services.admin_service`` module docstring: decision Р2 dropped the Redis pub/sub broadcasts, so there's no
 background code path left that calls ``require_service("users")``).
 """
 
@@ -60,7 +55,7 @@ BASE = "/api/users/v1"
 USER_ID = 1  # the gate intercepts before URL resolution — the row need not exist
 
 # Every (method, path) apps/users/urls.py registers today, expanded per
-# HTTP method each view actually dispatches. 24 entries covering all 20
+# HTTP method each view actually dispatches. 20 entries covering all 16
 # url() lines (see module docstring for the line-by-line mapping).
 ENDPOINTS: list[tuple[str, str]] = [
     ("post", f"{BASE}/token/"),
@@ -73,10 +68,6 @@ ENDPOINTS: list[tuple[str, str]] = [
     ("post", f"{BASE}/profile/change-password/"),
     ("delete", f"{BASE}/profile/avatar"),
     ("delete", f"{BASE}/profile/avatar/"),
-    ("post", f"{BASE}/register/"),
-    ("get", f"{BASE}/pending-registrations/"),
-    ("post", f"{BASE}/pending-registrations/{USER_ID}/approve/"),
-    ("post", f"{BASE}/pending-registrations/{USER_ID}/reject/"),
     ("get", f"{BASE}/admin/users/"),
     ("post", f"{BASE}/admin/users/"),
     ("post", f"{BASE}/admin/users/{USER_ID}/set-password/"),
@@ -90,7 +81,7 @@ ENDPOINTS: list[tuple[str, str]] = [
 ]
 ENDPOINT_IDS = [f"{m.upper()} {p}" for m, p in ENDPOINTS]
 
-assert len(ENDPOINTS) == 24
+assert len(ENDPOINTS) == 20
 
 
 def _disable_users():

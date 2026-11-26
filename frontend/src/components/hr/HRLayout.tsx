@@ -30,6 +30,7 @@ import {
   ChevronRight,
   FileCheck2,
   FolderOpen,
+  HardHat,
   Stamp,
   type LucideIcon,
 } from 'lucide-react';
@@ -63,6 +64,7 @@ const isActive = (item: HRNavItem, pathname: string) =>
 const navItems: HRNavItem[] = [
   // ── Персонал
   { to: '/hr/employees', icon: Users, labelKey: 'hr.nav.employees', category: 'people' },
+  { to: '/objects', icon: HardHat, labelKey: 'hr.nav.sites', category: 'people' },
   { to: '/hr/personnel-files', icon: FolderOpen, labelKey: 'hr.nav.personnelFiles', category: 'people' },
   { to: '/hr/esutd', icon: FileCheck2, labelKey: 'hr.nav.esutd', category: 'people' },
   { to: '/hr/orders', icon: Stamp, labelKey: 'hr.nav.hrDocs', category: 'people', also: HR_DOC_PATHS },

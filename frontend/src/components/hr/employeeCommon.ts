@@ -28,6 +28,9 @@ export interface Employee {
   department_id?: number | null;
   department?: { id: number; name: string } | number | null;
   department_name?: string;
+  /** Объект, где человек работает, если не в центральном офисе (`tasks.Site`);
+   *  название — из справочника `work-sites`. */
+  site_id?: number | null;
   phone?: string;
   /** Табельный номер (личное дело, этап 3); NULL — не задан. */
   personnel_number?: string | null;

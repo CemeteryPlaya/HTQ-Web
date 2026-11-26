@@ -585,6 +585,31 @@ def serialize_process(process: ApprovalProcess, *, enrich: bool = False) -> dict
     return presentation.serialize_process(process, enrich=enrich)
 
 
+def routes_with_position(position_id: int) -> list[dict]:
+    """Действующие маршруты, где должность СВОЕЙ компании согласует этап или
+    получает эскалацию: ``[{id, name, subject_type, subject_label}]`` по
+    названию.
+
+    Для кадров (26.11): держатель такой должности уходит в отпуск — документы
+    будут ждать его, пока должности не назначен временный исполнитель
+    (``hr.ActingAssignment``; движок видит его, когда этап активируется).
+    Должности вышестоящей компании (``position_company``) сюда не входят: их
+    маршруты лежат в схемах дочерних компаний."""
+    require_service("signoff")
+    from django.db.models import Q
+
+    labels = {s.subject_type: s.label for s in registry.registered_subjects()}
+    routes = (ApprovalRoute.objects.filter(is_active=True)
+              .filter(Q(stages__roles__position_id=position_id,
+                        stages__roles__position_company="")
+                      | Q(escalation_position_id=position_id,
+                          escalation_position_company=""))
+              .distinct().order_by("name", "id"))
+    return [{"id": route.id, "name": route.name, "subject_type": route.subject_type,
+             "subject_label": labels.get(route.subject_type, route.subject_type)}
+            for route in routes]
+
+
 def registered_subjects() -> list[dict]:
     """Какие типы объектов вообще согласуемы — для настройки маршрутов."""
     return [{"subject_type": s.subject_type, "label": s.label}

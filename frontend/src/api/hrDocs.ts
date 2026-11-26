@@ -16,7 +16,7 @@ import type { AxiosResponse } from 'axios';
 
 import api from '@/api/client';
 import { API_ENDPOINTS } from '@/api/endpoints';
-import { saveBlob } from '@/lib/download';
+import { openBlob, saveBlob } from '@/lib/download';
 import type { ApprovalProcess, ApprovalState } from '@/types/signoff';
 
 const HR = `${API_ENDPOINTS.hr}/`;
@@ -91,6 +91,11 @@ export interface HrDoc {
   payroll?: HrDocPayroll | null;
   /** «Начисления» включены у компании — иначе статус не показывается. */
   payroll_available?: boolean;
+  /** Ознакомление работников изданного документа; `null` — не издан или
+   *  знакомить некого. */
+  ack?: { done: number; total: number } | null;
+  /** Приложен подписанный экземпляр (скан) — он закрывает пункт личного дела. */
+  signed?: boolean;
   [field: string]: unknown;
 }
 
@@ -176,6 +181,45 @@ export const registerHrDoc = async (
 
 export const annulHrDocRegistration = async (doc: HrDocKey, id: number, reason: string): Promise<HrDoc> =>
   (await api.post<HrDoc>(`${HR}${doc}/${id}/register/annul`, { reason })).data;
+
+/** «Применить к карточке» (24.11): что изменит перенос утверждённого приказа
+ *  о переводе или увольнении. Тексты — готовые, от сервера. */
+export interface OrderApplyPreview {
+  applicable: boolean;
+  /** Почему нельзя (не утверждён, приказ о приёме, нет сотрудника). */
+  reason: string | null;
+  applied_at: string | null;
+  changes: { field: string; label: string; from: string; to: string }[];
+  /** Договоры, которые прекратит увольнение. */
+  contracts: { id: number; label: string; terminated_at: string }[];
+  warnings: string[];
+  /** Увольнение: с этого дня права должности и вход в компанию закрываются сами. */
+  access_closes_on?: string | null;
+  /** Увольнение: что передать до ухода — роли в кадрах, задачи, согласования, «Проекты». */
+  handover?: string[];
+  /** Основание прекращения договоров (у увольнения). */
+  basis: string | null;
+  /** Перевод (25.11): допсоглашение, которое оформится к действующему
+   *  договору, — с него ЕСУТД считает срок внесения изменений. */
+  amendment?: {
+    contract_id: number; contract_label: string; signed_at: string;
+    effective_date: string; subject: string;
+  } | null;
+  /** Есть ли у вызывающего право применить (ведёт приказы и переводит). */
+  can_apply: boolean;
+}
+
+export const orderApplyKey = (id: number) => ['hr-docs', 'orders', id, 'apply'] as const;
+
+export const fetchOrderApply = async (id: number): Promise<OrderApplyPreview> =>
+  (await api.get<OrderApplyPreview>(`${HR}orders/${id}/apply`)).data;
+
+export const applyOrder = async (id: number): Promise<HrDoc> =>
+  (await api.post<HrDoc>(`${HR}orders/${id}/apply`, {})).data;
+
+/** Связать приказ о приёме кандидата с карточкой, заведённой после него (25.11). */
+export const linkHireOrder = async (id: number, employeeId: number): Promise<HrDoc> =>
+  (await api.post<HrDoc>(`${HR}orders/${id}/link-employee`, { employee_id: employeeId })).data;
 
 /** Передать утверждённый документ в бухгалтерию за месяц `ГГГГ-ММ`. */
 export const handOverHrDoc = async (doc: HrDocKey, id: number, month: string): Promise<HrDoc> =>
@@ -292,3 +336,157 @@ export const fetchEmployeeHrDocs = async (
   employeeId: number,
 ): Promise<{ documents: Partial<Record<HrDocKey, HrDoc[]>> }> =>
   (await api.get(`${HR}employees/${employeeId}/hr-documents`)).data;
+
+/* ── печать и ознакомление (24.11) ─────────────────────────────────────── */
+
+/** Печатная форма документа (PDF) — в новой вкладке. Неутверждённый
+ *  печатается с пометкой «Проект». */
+export async function openHrDocPdf(doc: HrDocKey, id: number): Promise<void> {
+  const res = await api.get(`${HR}${doc}/${id}/print.pdf`, { responseType: 'blob' });
+  openBlob(res.data as Blob, `${doc}-${id}.pdf`);
+}
+
+/** Отметка об ознакомлении: «в системе» ставит сам работник, остальные —
+ *  кадровик (подпись на бумаге, отказ от подписи, копия заказным письмом). */
+export type AckMethod = 'electronic' | 'paper' | 'refused' | 'mailed';
+export type AckHrMethod = Exclude<AckMethod, 'electronic'>;
+
+export interface AckMark {
+  method: AckMethod;
+  label: string;
+  on: string;
+  note: string;
+  /** Кто поставил отметку кадровика (в профиле работника не отдаётся). */
+  recorded_by_name?: string | null;
+}
+
+export interface AckPerson {
+  employee_id: number;
+  name: string;
+  /** Есть учётная запись — работник может отметиться сам и получить напоминание. */
+  has_account: boolean;
+  electronic: AckMark | null;
+  hr_mark: AckMark | null;
+  acknowledged: boolean;
+  /** Срок «под роспись» прошёл, отметки кадровика нет (только у взыскания). */
+  overdue: boolean;
+}
+
+export interface HrDocAcks {
+  available: boolean;
+  /** Почему знакомить некого: не утверждён, нет карточки, нет строк графика. */
+  reason: 'not_issued' | 'no_employee' | 'no_lines' | null;
+  persons: AckPerson[];
+  done: number;
+  total: number;
+  /** Последний день срока «под роспись» (ГГГГ-ММ-ДД) — только у взыскания. */
+  deadline: string | null;
+  deadline_rule: string | null;
+  /** Срок считается с даты регистрации — документ ещё не зарегистрирован. */
+  needs_registration: boolean;
+  can_mark: boolean;
+  /** Ответ «Напомнить»: сколько уведомлено и сколько без учётной записи. */
+  reminded?: number;
+  without_account?: number;
+}
+
+/* ─── Временный исполнитель на время отсутствия (26.11) ───────────────── */
+
+export interface ActingRow {
+  id: number;
+  position_id: number;
+  position_title: string;
+  employee_id: number;
+  employee_name: string;
+  date_from: string;
+  date_to: string;
+  basis: string;
+}
+
+/** Блок отпуска и командировки: кто исполняет должность отсутствующего. */
+export interface AbsenceActing {
+  available: boolean;
+  reason: 'not_absence' | 'not_live' | 'no_position' | null;
+  position: { id: number; title: string } | null;
+  employee_id?: number;
+  routes: { id: number; name: string; subject_type: string; subject_label: string }[];
+  is_manager: boolean;
+  /** Через должность идут согласования или она руководящая. */
+  needed: boolean;
+  period: { date_from: string; date_to: string } | null;
+  acting: ActingRow[];
+  /** Дни отсутствия, не закрытые ни одним назначением. */
+  gaps: { date_from: string; date_to: string }[];
+  basis: string;
+  can_assign: boolean;
+}
+
+export const absenceActingKey = (doc: HrDocKey, id: number) => ['hr-docs', doc, id, 'acting'] as const;
+
+export const fetchAbsenceActing = async (doc: HrDocKey, id: number): Promise<AbsenceActing> =>
+  (await api.get<AbsenceActing>(`${HR}${doc}/${id}/acting`)).data;
+
+export const createActingAssignment = async (body: {
+  position_id: number; employee_id: number; date_from: string; date_to: string; basis: string;
+}): Promise<ActingRow> => (await api.post<ActingRow>(`${HR}acting-assignments`, body)).data;
+
+export const hrDocAcksKey = (doc: HrDocKey, id: number) => ['hr-docs', doc, id, 'acks'] as const;
+
+const acksUrl = (doc: HrDocKey, id: number) => `${HR}${doc}/${id}/acknowledgements`;
+
+export const fetchHrDocAcks = async (doc: HrDocKey, id: number): Promise<HrDocAcks> =>
+  (await api.get<HrDocAcks>(acksUrl(doc, id))).data;
+
+export const markHrDocAck = async (
+  doc: HrDocKey, id: number,
+  body: { employee_id: number; method: AckHrMethod; on: string; note?: string },
+): Promise<HrDocAcks> => (await api.post<HrDocAcks>(acksUrl(doc, id), body)).data;
+
+export const removeHrDocAck = async (doc: HrDocKey, id: number, employeeId: number): Promise<HrDocAcks> =>
+  (await api.delete<HrDocAcks>(`${acksUrl(doc, id)}/${employeeId}`)).data;
+
+export const remindHrDocAck = async (doc: HrDocKey, id: number): Promise<HrDocAcks> =>
+  (await api.post<HrDocAcks>(`${acksUrl(doc, id)}/remind`, {})).data;
+
+/** Документ в профиле работника: те же реквизиты, что в печатной форме. */
+export interface MyHrDoc {
+  doc: HrDocKey;
+  id: number;
+  /** «приказ № 12-в «О дисциплинарном взыскании»». */
+  caption: string;
+  date: string | null;
+  number: string | null;
+  reg_date: string | null;
+  form: {
+    title: string;
+    subject: string;
+    order_text: string;
+    rows: [string, string][];
+    table: { columns: string[]; rows: string[][] } | null;
+    basis: string;
+  };
+  acknowledged: AckMark | null;
+  hr_mark: AckMark | null;
+  /** Ни одной отметки — ждёт ознакомления. */
+  pending: boolean;
+}
+
+export interface MyHrDocs {
+  /** Учётная запись связана с карточкой сотрудника. */
+  linked: boolean;
+  pending: number;
+  items: MyHrDoc[];
+}
+
+export const MY_HR_DOCS_KEY = ['my-hr-docs'] as const;
+
+export const fetchMyHrDocs = async (): Promise<MyHrDocs> =>
+  (await api.get<MyHrDocs>(`${HR}me/hr-documents`)).data;
+
+export const acknowledgeMyHrDoc = async (doc: HrDocKey, id: number): Promise<MyHrDoc> =>
+  (await api.post<MyHrDoc>(`${HR}me/hr-documents/${doc}/${id}/acknowledge`, {})).data;
+
+export async function openMyHrDocPdf(doc: HrDocKey, id: number): Promise<void> {
+  const res = await api.get(`${HR}me/hr-documents/${doc}/${id}/print.pdf`, { responseType: 'blob' });
+  openBlob(res.data as Blob, `${doc}-${id}.pdf`);
+}

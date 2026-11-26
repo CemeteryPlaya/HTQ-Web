@@ -49,6 +49,13 @@ from .personnel_file import military as military_svc
 from .personnel_file import service as pf_svc
 from .personnel_file import t2_export
 from .services import identity_request_service as identity_request_svc
+from .services import absences as absences_svc
+from .services import acknowledgements as ack_svc
+from .services import hr_doc_print as hr_doc_print_svc
+from .services import my_hr_documents as my_docs_svc
+from .services import order_apply as order_apply_svc
+from .services import sites_registry as sites_svc
+from .services import work_sites as work_sites_svc
 from .permissions import (
     CALENDAR_MANAGE,
     CALENDAR_VIEW,
@@ -1054,23 +1061,34 @@ def _list_employees(request):
         if access.department_id is None or (
             query.department_id is not None and query.department_id != access.department_id
         ):
-            return {"items": [], "total": 0, "page": query.page, "pages": 0, "limit": query.limit}
+            return {"items": [], "total": 0, "page": query.page, "pages": 0, "limit": query.limit,
+                    "placement_counts": {"all": 0, "office": 0, "site": 0}}
         effective_department_id = access.department_id
 
+    counts: dict = {}
     items, total = emp_svc.list_employees(
         department_id=effective_department_id,
         status=query.status,
         search=query.search,
         page=query.page,
         limit=query.limit,
+        placement=query.placement,
+        site_id=query.site_id,
+        counts=counts,
     )
     pages = (total + query.limit - 1) // query.limit
+    # Кто сейчас в отпуске или командировке (24.11) — пачкой на страницу и
+    # только тем, кто видит документы отсутствий.
+    absent = (absences_svc.current([e.id for e in items], timezone.localdate())
+              if absences_svc.visible(access) else {})
     return {
-        "items": [svc.serialize_employee(e) for e in items],
+        "items": [{**svc.serialize_employee(e), "absence": absent.get(e.id)} for e in items],
         "total": total,
         "page": query.page,
         "pages": pages,
         "limit": query.limit,
+        # Вкладки «Все / ЦО / Объекты» (25.11) — тем же отбором без места работы.
+        "placement_counts": counts,
     }
 
 
@@ -1105,6 +1123,10 @@ def _create_employee(request, data: schemas.EmployeeCreateRequest):
         return json_error("Department not found", 422)
     except emp_svc.PositionNotFound:
         return json_error("Position not found", 422)
+    except emp_svc.SiteNotFound:
+        return json_error("Site not found", 422)
+    except emp_svc.SiteClosed as exc:
+        return json_error(exc.detail, 422)
     except emp_svc.EmailAlreadyInUse:
         return json_error("Email already in use", 409)
     except emp_svc.PersonnelNumberTaken as exc:
@@ -1153,22 +1175,30 @@ def _update_employee(request, id: int, data: schemas.EmployeeUpdateRequest):
     if not access.has(EMPLOYEES_EDIT):
         return json_error("HR write access required", 403)
     try:
-        _require_visible_employee(id, access)
+        current = _require_visible_employee(id, access)
     except emp_svc.EmployeeNotFound:
         return json_error("Employee not found", 404)
 
+    # Объект — место работы, то есть то же условие, что отдел и должность:
+    # меняет его держатель права перевода. Прислан тот же объект — не смена.
+    site_changed = "site_id" in data.model_fields_set and data.site_id != current.site_id
     if not access.has(EMPLOYEES_TRANSFER) and (
         data.department_id is not None
         or data.position_id is not None
         or data.termination_date is not None
         or data.status in {"terminated", "suspended", "rejected"}
+        or site_changed
     ):
         return json_error(
             "Transferring, changing position, or terminating requires the transfer permission",
             403,
         )
 
-    core = schemas.EmployeeUpdate.model_validate(data.model_dump(exclude={"card_t2"}))
+    # exclude_unset: сервис отличает «объект не прислан» от «объект снят»
+    # (явный null) по model_fields_set; полный дамп отметил бы все поля
+    # присланными, и любое сохранение карточки снимало бы объект.
+    core = schemas.EmployeeUpdate.model_validate(
+        data.model_dump(exclude={"card_t2"}, exclude_unset=True))
     try:
         with transaction.atomic():
             employee, identity_request = emp_svc.update_employee(
@@ -1186,6 +1216,10 @@ def _update_employee(request, id: int, data: schemas.EmployeeUpdateRequest):
         return json_error("Department not found", 422)
     except emp_svc.PositionNotFound:
         return json_error("Position not found", 422)
+    except emp_svc.SiteNotFound:
+        return json_error("Site not found", 422)
+    except emp_svc.SiteClosed as exc:
+        return json_error(exc.detail, 422)
     except emp_svc.EmailAlreadyInUse:
         return json_error("Email already in use", 409)
     except emp_svc.PersonnelNumberTaken as exc:
@@ -1215,7 +1249,13 @@ def _delete_employee(request, id: int):
         _require_visible_employee(id, access)
     except emp_svc.EmployeeNotFound:
         return json_error("Employee not found", 404)
-    emp_svc.delete_employee(id, changed_by_id=request.token.user_id)
+    try:
+        emp_svc.delete_employee(id, changed_by_id=request.token.user_id)
+    except emp_svc.EmployeeHasRecords as exc:
+        return JsonResponse(
+            {"detail": exc.detail, "code": "employee_has_records", "records": exc.records},
+            status=409,
+        )
     return HttpResponse(status=204)
 
 
@@ -3293,14 +3333,8 @@ SALARY_NODE = "hr.employees.salary"
 
 
 def _hr_docs_ctx(access: rbac.NodeAccess) -> hr_docs_svc.Ctx:
-    if access.can_read_all:
-        department_id = None
-    else:
-        # Область отдела без отдела — не видно ничего (-1 не совпадёт ни с кем).
-        department_id = access.department_id if access.department_id is not None else -1
-    salary = access.flags_for(SALARY_NODE)
-    return hr_docs_svc.Ctx(department_id=department_id, sees_salary="view" in salary,
-                           edits_salary="edit" in salary)
+    # Одна сборка на вьюхи и владельцев файлов документа (``file_owners``).
+    return hr_docs_svc.ctx_for(access)
 
 
 def _hr_doc_access(request, doc: str, flag: str):
@@ -3468,6 +3502,142 @@ def hr_doc_payroll(request, doc: str, id: int):
     return json_error("Method Not Allowed", 405)
 
 
+# «Применить к карточке» (24.11, ``services/order_apply.py``): GET — что
+# изменит перенос, POST — перенести утверждённый приказ о переводе или
+# увольнении в карточку сотрудника. Применяет тот, кто ведёт приказы (``edit``
+# на ``hr.orders``) и вправе переводить и увольнять
+# (``hr.employees.transfer``) — те же права, что у ручной правки карточки.
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _hr_order_apply_preview(request, id: int):
+    spec, ctx, access = _hr_doc_access(request, "orders", "view")
+    may_apply = "edit" in access.flags_for(spec.node) and access.has(EMPLOYEES_TRANSFER)
+    return order_apply_svc.preview(id, ctx, may_apply=may_apply)
+
+
+@api_view(methods=("POST",), auth="jwt", module="hr", level="write")
+def _hr_order_apply(request, id: int):
+    spec, ctx, access = _hr_doc_access(request, "orders", "edit")
+    if not access.has(EMPLOYEES_TRANSFER):
+        return json_error(
+            "Применить приказ к карточке может тот, кто вправе переводить и увольнять "
+            "сотрудников", 403)
+    order = order_apply_svc.apply(id, ctx, access, user_id=request.token.user_id)
+    return hr_docs_svc.out(spec, order, ctx)
+
+
+def hr_order_apply(request, id: int):
+    if request.method == "GET":
+        return _hr_order_apply_preview(request, id=id)
+    if request.method == "POST":
+        return _hr_order_apply(request, id=id)
+    return json_error("Method Not Allowed", 405)
+
+
+# Приказ о приёме кандидата → карточка, заведённая после него (25.11): тот,
+# кто ведёт приказы (``edit`` на ``hr.orders``).
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.HrOrderLinkIn, module="hr", level="write")
+def hr_order_link_employee(request, id: int, data: schemas.HrOrderLinkIn):
+    spec, ctx, _access = _hr_doc_access(request, "orders", "edit")
+    order = order_apply_svc.link_hire(id, ctx, employee_id=data.employee_id)
+    return hr_docs_svc.out(spec, hr_docs_svc.get(spec, order.pk, ctx), ctx)
+
+
+# Печатная форма и ознакомление (24.11, пункт 2 плана доработок «Кадровых
+# документов»): PDF — тому, кто видит документ (``view`` на узле типа; оклад —
+# по праву «Зарплата и премия»); ознакомление видит он же, отметки кадровика
+# и «Напомнить» — тот, кто ведёт документы типа (``edit``). Отметку «в
+# системе» ставит только сам работник — ручки ``me/hr-documents`` ниже.
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def hr_doc_print(request, doc: str, id: int):
+    spec, ctx, _access = _hr_doc_access(request, doc, "view")
+    obj = hr_docs_svc.get(spec, id, ctx)
+    return hr_doc_print_svc.pdf_response(spec, obj, ctx, marks=ack_svc.sheet_marks(spec, obj))
+
+
+def _acks_out(spec, summary: dict, access) -> dict:
+    return {**summary, "can_mark": "edit" in access.flags_for(spec.node)}
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _get_hr_doc_acks(request, doc: str, id: int):
+    spec, ctx, access = _hr_doc_access(request, doc, "view")
+    return _acks_out(spec, ack_svc.summary(spec, hr_docs_svc.get(spec, id, ctx)), access)
+
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.HrDocAckIn, module="hr", level="write")
+def _mark_hr_doc_ack(request, doc: str, id: int, data: schemas.HrDocAckIn):
+    spec, ctx, access = _hr_doc_access(request, doc, "edit")
+    summary = ack_svc.set_mark(spec, id, ctx, employee_id=data.employee_id, method=data.method,
+                               on=data.on, note=data.note, user_id=request.token.user_id)
+    return _acks_out(spec, summary, access)
+
+
+def hr_doc_acks(request, doc: str, id: int):
+    if request.method == "GET":
+        return _get_hr_doc_acks(request, doc=doc, id=id)
+    if request.method == "POST":
+        return _mark_hr_doc_ack(request, doc=doc, id=id)
+    return json_error("Method Not Allowed", 405)
+
+
+@api_view(methods=("DELETE",), auth="jwt", module="hr", level="write")
+def hr_doc_ack_remove(request, doc: str, id: int, employee_id: int):
+    spec, ctx, access = _hr_doc_access(request, doc, "edit")
+    return _acks_out(spec, ack_svc.remove_mark(spec, id, ctx, employee_id=employee_id), access)
+
+
+@api_view(methods=("POST",), auth="jwt", module="hr", level="write")
+def hr_doc_ack_remind(request, doc: str, id: int):
+    spec, ctx, access = _hr_doc_access(request, doc, "edit")
+    return _acks_out(spec, ack_svc.remind(spec, id, ctx, actor_id=request.token.user_id),
+                     access)
+
+
+# Временный исполнитель на время отпуска или командировки (аудит связей
+# 26.11, ``services/absence_acting.py``): чтение — кто видит документ;
+# назначают существующей ручкой ``acting-assignments`` (``hr:admin``).
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def hr_doc_acting(request, doc: str, id: int):
+    from apps.access import interface as access_interface
+    from apps.hr.services import absence_acting as absence_acting_svc
+
+    spec, ctx, _access = _hr_doc_access(request, doc, "view")
+    obj = hr_docs_svc.get(spec, id, ctx)
+    level = access_interface.permission_level(request.token, "hr", current_company_or_none())
+    return absence_acting_svc.summary(spec.key, obj, can_assign=level == "admin")
+
+
+# Самообслуживание (реестр ``access/self_service.py``, причина ``self``):
+# сотрудник — из токена, как у ``employees/me``; чужой документ — 404.
+
+@api_view(methods=("GET",), auth="jwt")
+def my_hr_documents(request):
+    employee = emp_svc.get_my_employee(request.token)
+    if employee is None:
+        return {"linked": False, "pending": 0, "items": []}
+    return my_docs_svc.list_for(employee)
+
+
+@api_view(methods=("POST",), auth="jwt")
+def my_hr_document_acknowledge(request, doc: str, id: int):
+    employee = emp_svc.get_my_employee(request.token)
+    if employee is None:
+        return json_error("Employee profile not found", 404)
+    return my_docs_svc.acknowledge(employee, doc, id, user_id=request.token.user_id)
+
+
+@api_view(methods=("GET",), auth="jwt")
+def my_hr_document_print(request, doc: str, id: int):
+    employee = emp_svc.get_my_employee(request.token)
+    if employee is None:
+        return json_error("Employee profile not found", 404)
+    return my_docs_svc.pdf(employee, doc, id)
+
+
 def _journal_query(request) -> tuple[str, int]:
     try:
         query = schemas.RegistrationJournalQuery.model_validate(dict(request.GET.items()))
@@ -3598,6 +3768,124 @@ def employee_hr_documents(request, id: int):
     keys = [key for key in hr_docs_svc.EMPLOYEE_DOCS
             if "view" in access.flags_for(hr_docs_svc.SPECS[key].node)]
     return {"documents": hr_docs_svc.for_employee(employee, _hr_docs_ctx(access), keys)}
+
+
+# ── /work-sites — объекты, где работают сотрудники (24.11) ───────────────────
+#
+# Справочник объектов ведёт аппка tasks; форме сотрудника нужны список и
+# создание нового «на месте», как у отдела и должности. Создаёт тот, кто
+# вправе поставить объект сотруднику: заводит карточки или переводит людей.
+# Остальное у объекта (код, цвет, координаты, блоки) правят на странице
+# объектов в «Задачах».
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _list_work_sites(request):
+    return work_sites_svc.catalog()
+
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.WorkSiteCreate, status=201,
+          module="hr", level="write")
+def _create_work_site(request, data: schemas.WorkSiteCreate):
+    access = rbac.resolve(request)
+    if not (access.has(EMPLOYEES_CREATE) or access.has(EMPLOYEES_TRANSFER)):
+        return json_error(
+            "Создать объект может тот, кто заводит сотрудников или переводит их", 403)
+    try:
+        return work_sites_svc.create(name=data.name, region=data.region, address=data.address)
+    except work_sites_svc.SiteNameTaken as exc:
+        return JsonResponse({
+            "detail": f"Объект «{exc.site['name']}» уже есть — выберите его в списке",
+            "code": "site_exists",
+            "site": exc.site,
+        }, status=409)
+
+
+def work_sites(request):
+    if request.method == "GET":
+        return _list_work_sites(request)
+    if request.method == "POST":
+        return _create_work_site(request)
+    return json_error("Method Not Allowed", 405)
+
+
+# ── /sites — модуль «Объекты» (25.11) ─────────────────────────────────────────
+#
+# Пункт верхнего меню: объекты, где работают люди вне ЦО, их численность и
+# состав, заведение и правка объекта. Узел ``hr.sites`` (``access/0035``):
+# ``view`` — смотреть, ``create`` — заводить, ``edit`` — править; область
+# отдела режет людей и численность, не справочник. Удаления нет: объект
+# закрывают статусом — на нём числятся люди и висят задачи.
+
+def _sites_access(request, flag: str):
+    access = rbac.resolve(request)
+    if flag not in access.flags_for(sites_svc.NODE):
+        raise sites_svc.SitesError(f"Missing permission: {sites_svc.NODE} ({flag})", 403)
+    return access
+
+
+def _sites_flags(access) -> dict:
+    flags = access.flags_for(sites_svc.NODE)
+    return {
+        "can_create": "create" in flags, "can_edit": "edit" in flags,
+        # «Отправить в командировку» на объект — кто заводит командировки (25.11).
+        "can_send_trip": "create" in access.flags_for(hr_docs_svc.SPECS["business-trips"].node),
+    }
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _list_sites(request):
+    access = _sites_access(request, "view")
+    return {**sites_svc.overview(access, sees_absences=absences_svc.visible(access)),
+            **_sites_flags(access)}
+
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.SiteCardIn, status=201,
+          module="hr", level="write")
+def _create_site(request, data: schemas.SiteCardIn):
+    access = _sites_access(request, "create")
+    return {**sites_svc.create(data.model_dump()), **_sites_flags(access)}
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def site_project_options(request):
+    """«Проекты» для выбора в форме объекта (26.11) — тому, кто заводит или
+    правит объекты."""
+    access = _sites_access(request, "view")
+    flags = access.flags_for(sites_svc.NODE)
+    if "create" not in flags and "edit" not in flags:
+        raise sites_svc.SitesError(f"Missing permission: {sites_svc.NODE} (edit)", 403)
+    return sites_svc.project_options(request.token.user_id)
+
+
+def sites_collection(request):
+    if request.method == "GET":
+        return _list_sites(request)
+    if request.method == "POST":
+        return _create_site(request)
+    return json_error("Method Not Allowed", 405)
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def _get_site(request, id: int):
+    access = _sites_access(request, "view")
+    return {**sites_svc.detail(id, access, sees_absences=absences_svc.visible(access)),
+            **_sites_flags(access)}
+
+
+@api_view(methods=("PATCH",), auth="jwt", body=schemas.SiteCardPatch,
+          module="hr", level="write")
+def _patch_site(request, id: int, data: schemas.SiteCardPatch):
+    access = _sites_access(request, "edit")
+    return {**sites_svc.update(id, data.model_dump(exclude_unset=True), access),
+            **_sites_flags(access)}
+
+
+def site_card(request, id: int):
+    if request.method == "GET":
+        return _get_site(request, id=id)
+    if request.method == "PATCH":
+        return _patch_site(request, id=id)
+    return json_error("Method Not Allowed", 405)
 
 
 # ── /esutd — что внести в ЕСУТД (пункт меню «ЕСУТД») ─────────────────────────

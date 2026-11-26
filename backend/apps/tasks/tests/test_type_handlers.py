@@ -208,6 +208,16 @@ def test_update_linked_task_changes_only_its_fields(probe, org):
         tasks_interface.update_linked_task(task.pk, status="done")
 
 
+def test_delete_linked_task_is_a_soft_delete_heard_by_the_owner(probe, org):
+    task = _typed_task(department_id=org.it.id, status=Status.DONE)
+    assert tasks_interface.delete_linked_task(task.pk, actor_id=EMP_IT) is True
+    task.refresh_from_db()
+    assert task.is_deleted is True                       # строка и журнал остаются
+    assert probe.calls == [("deleted", task.pk, EMP_IT)]
+    assert tasks_interface.delete_linked_task(task.pk, actor_id=EMP_IT) is False
+    assert tasks_interface.delete_linked_task(987654) is False
+
+
 # ── карточка и справочник ──────────────────────────────────────────────────
 
 def test_card_block_comes_from_the_owner(probe):

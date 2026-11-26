@@ -6,7 +6,7 @@ import uuid
 
 from apps.core.services import require_service
 
-from .models import Project, ProjectMember
+from .models import Project, ProjectMember, ProjectStatus
 from .services import projects
 
 #: Отказ подписчика в правке «Проекта» — сосед поднимает его из своего
@@ -36,6 +36,15 @@ def member_project_ids(user_id: int) -> list[str]:
     require_service("project")
     return [str(pid) for pid in ProjectMember.objects.filter(user_id=user_id)
             .values_list("project_id", flat=True)]
+
+
+def managed_projects(user_id: int) -> list[dict]:
+    """Действующие «Проекты», где человек — руководитель: ``[{code, name}]``
+    по коду. Для предупреждения при увольнении (кадры, 26.11): руководитель
+    правит «Проект» и его структуру, без него проект останется без хозяина."""
+    require_service("project")
+    return list(Project.objects.filter(manager_user_id=user_id, status=ProjectStatus.ACTIVE)
+                .order_by("code").values("code", "name"))
 
 
 def member_user_ids(project_id: str) -> list[int]:

@@ -66,6 +66,16 @@ export type EmployeeStatus =
   | 'on_leave'
   | 'dismissed';
 
+/** Отсутствие по утверждённому документу (24.11): подпись готова на сервере —
+ *  «В отпуске до 05.12.2026», «В командировке до 12.12.2026 · Аккудук». */
+export interface EmployeeAbsence {
+  kind: 'leave' | 'trip';
+  leave_kind: string | null;
+  label: string;
+  date_from: string;
+  date_to: string;
+}
+
 export interface Employee {
   id: number;
   user: number | null;
@@ -82,6 +92,11 @@ export interface Employee {
   department: number | null;
   department_id?: number | null;
   department_name: string | null;
+  /** Объект, где человек работает, если не в центральном офисе (`tasks.Site`). */
+  site_id?: number | null;
+  /** Идущий сейчас утверждённый отпуск или командировка (только тем, кто
+   *  видит документы отсутствий); `null` — на месте. */
+  absence?: EmployeeAbsence | null;
   phone: string;
   /** Табельный номер (личное дело, этап 3); NULL — не задан. */
   personnel_number?: string | null;

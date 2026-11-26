@@ -119,8 +119,8 @@ test.describe("HR: должности и уровни", () => {
     await expect(page.getByText(/already exists|уже существует|нет свободных весов/i).first())
       .toBeVisible({ timeout: 20_000 });
 
-    // ── вкладка «Должности»: создать должность на этом уровне ────────────
-    await page.getByRole("tab", { name: /должности/i }).click();
+    // ── вкладка «Штатные единицы»: создать должность на этом уровне ────────────
+    await page.getByRole("tab", { name: /штатные единицы/i }).click();
     await page.getByRole("button", { name: /создать должность/i }).click();
 
     const dialog = page.getByRole("dialog");

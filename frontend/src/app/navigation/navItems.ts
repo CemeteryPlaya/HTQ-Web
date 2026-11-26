@@ -21,6 +21,7 @@ import {
   FileText,
   FolderOpen,
   Gavel,
+  HardHat,
   Mail,
   MessageCircle,
   Newspaper,
@@ -33,7 +34,7 @@ import {
 /** Какое право нужно, чтобы раздел был виден. */
 export type NavRequirement =
   'always' | 'editor' | 'hr' | 'tasks' | 'department' | 'messenger' | 'mail' | 'bpp' | 'tender' | 'payroll'
-  | 'contracts';
+  | 'contracts' | 'sites';
 
 export interface NavItem {
   /** Стабильный ключ для React и тестов. */
@@ -64,6 +65,8 @@ export const NAV_ITEMS: NavItem[] = [
   // «Начисления» — экран бухгалтера (`apps.payroll`): кадровые документы с деньгами.
   { id: 'payroll', href: '/payroll', icon: Calculator, labelKey: 'payroll.nav.title', labelFallback: 'Начисления', requires: 'payroll' },
   { id: 'employees', href: '/hr/employees', icon: Users, labelKey: 'profile.sidebar.employees', labelFallback: 'Сотрудники', requires: 'hr', inBottomNav: true },
+  // «Объекты» (25.11): где работают люди вне ЦО (`features/sites`), узел `hr.sites`.
+  { id: 'sites', href: '/objects', icon: HardHat, labelKey: 'sites.nav.title', labelFallback: 'Объекты', requires: 'sites' },
   { id: 'files', href: '/files', icon: FolderOpen, labelKey: 'nav.files', labelFallback: 'Файлы', requires: 'department', inBottomNav: true },
   { id: 'news', href: '/news', icon: Newspaper, labelKey: 'header.news', labelFallback: 'Новости', requires: 'always' },
   { id: 'manage-news', href: '/manage/news', icon: FileText, labelKey: 'profile.sidebar.manageNews', labelFallback: 'Упр. Новостями', requires: 'editor' },
@@ -82,6 +85,8 @@ export interface NavAbilities {
   hasTender?: boolean;
   /** `payroll:read` — экран «Начисления» (гейт маршрута `/payroll` тот же). */
   hasPayroll?: boolean;
+  /** `hr.sites: view` — модуль «Объекты» (25.11). */
+  hasSites?: boolean;
   /**
    * Раздел «Договоры» заморожен после переноса в БЗО (A6.2). Тогда пункт
    * «Договоры» уходит из шапки в меню «Закупок и оплат» как «Архив
@@ -103,6 +108,7 @@ const allowed = (item: NavItem, a: NavAbilities): boolean => {
     case 'bpp': return a.hasBpp;
     case 'tender': return Boolean(a.hasTender);
     case 'payroll': return Boolean(a.hasPayroll);
+    case 'sites': return Boolean(a.hasSites);
     case 'contracts': return !(a.contractsFrozen && a.hasBpp);
     default: return false;
   }

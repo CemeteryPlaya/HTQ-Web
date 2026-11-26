@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Briefcase, Building2, Check, ChevronDown, ChevronsUpDown, IdCard, Lock, Plus, Share2, Sparkles, UserPlus } from 'lucide-react';
+import { Briefcase, Building2, Check, ChevronDown, ChevronsUpDown, IdCard, Lock, MapPin, Plus, Share2, Sparkles, UserPlus } from 'lucide-react';
 import {
   createDepartment,
   createEmployeeUser,
   createEmployeeWithCard,
   createPosition,
+  createWorkSite,
   fetchCardT2,
   fetchDepartments,
   fetchEmployeeUsers,
   fetchPositions,
   fetchUserPrefill,
+  fetchWorkSites,
   updateEmployeeWithCard,
   type CardT2Section,
+  type WorkSite,
+  type WorkSites,
 } from '@/api/hr';
 import { PrerequisiteNotice } from '@/components/common/PrerequisiteNotice';
 import { DateInput } from '@/components/ui/date-input';
@@ -129,6 +133,8 @@ const blankForm = () => ({
   user: 'none',
   position: 'none',
   department: 'none',
+  // Объект, где человек работает, если не в центральном офисе (24.11).
+  site: 'none',
   phone: '',
   date_hired: '',
   date_dismissed: '',
@@ -155,6 +161,10 @@ export interface EmployeePrefill {
   department_id?: number | null;
   position_id?: number | null;
   hire_date?: string | null;
+  /** Объект вакансии (26.11); `null` — центральный офис. */
+  site_id?: number | null;
+  /** Принятый кандидат (вариант А, 26.11): предложить завести учётную запись по анкете. */
+  suggest_account?: boolean;
 }
 
 interface Props {
@@ -177,6 +187,7 @@ const formFromPrefill = (prefill: EmployeePrefill | null | undefined) => (prefil
   department: prefill.department_id ? String(prefill.department_id) : 'none',
   position: prefill.position_id ? String(prefill.position_id) : 'none',
   date_hired: prefill.hire_date ?? '',
+  ...(prefill.site_id ? { site: String(prefill.site_id) } : {}),
 } : {});
 
 export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCreated }: Props) {
@@ -200,6 +211,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
   const canTransferEmployee = permissions.can('hr.employees.transfer', 'edit');
   const canListUserOptions = permissions.can('hr.accounts', 'view');
   const canManageUserOptions = permissions.can('hr.accounts', 'create');
+  const canIssueOrder = permissions.can('hr.orders', 'create');
 
   // Запросы включаются только когда диалог открыт, чтобы не дёргать API на
   // каждом рендере страницы-списка.
@@ -212,6 +224,14 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
   const { data: positions } = useQuery({
     queryKey: ['hr-positions'],
     queryFn: fetchPositions,
+    enabled: open,
+  });
+
+  // Объекты ведёт модуль «Задачи»; выключен у компании — `available: false`,
+  // и поля в форме нет.
+  const { data: workSites } = useQuery({
+    queryKey: ['hr-work-sites'],
+    queryFn: fetchWorkSites,
     enabled: open,
   });
 
@@ -383,6 +403,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
       user: userId ? String(userId) : 'none',
       position: positionId ? String(positionId) : 'none',
       department: departmentId ? String(departmentId) : 'none',
+      site: employee.site_id ? String(employee.site_id) : 'none',
       phone: employee.phone || '',
       date_hired: employee.hire_date || employee.date_hired || '',
       date_dismissed: employee.termination_date || employee.date_dismissed || '',
@@ -413,7 +434,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
         // статусе «уволен/приостановлен», и middle, сохранивший карточку с
         // нетронутыми полями, получал бы 403 за то, чего не менял.
         const initial = initialFormRef.current;
-        const changed = (key: 'status' | 'position' | 'department' | 'date_dismissed' | 'personnel_number') =>
+        const changed = (key: 'status' | 'position' | 'department' | 'site' | 'date_dismissed' | 'personnel_number') =>
           !initial || form[key] !== initial[key];
         const patch: Record<string, unknown> = {
           phone: form.phone || undefined,
@@ -427,6 +448,9 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
         if (changed('status')) patch.status = backendStatus;
         if (changed('position') && form.position !== 'none') patch.position_id = Number(form.position);
         if (changed('department') && form.department !== 'none') patch.department_id = Number(form.department);
+        // Объект — только если поменяли (смена требует права перевода, как
+        // отдел); null — «снять объект», сервер отличает его от «не прислан».
+        if (changed('site')) patch.site_id = form.site === 'none' ? null : Number(form.site);
         if (changed('date_dismissed') && form.date_dismissed) patch.termination_date = form.date_dismissed;
         // Пустая строка — «снять номер» (сервер хранит незаданный как NULL).
         if (changed('personnel_number')) patch.personnel_number = form.personnel_number.trim();
@@ -458,6 +482,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
         avatar_url: form.avatar_url || undefined,
         department_id: Number(form.department),
         position_id: Number(form.position),
+        site_id: form.site !== 'none' ? Number(form.site) : undefined,
         hire_date: form.date_hired,
         status: backendStatus,
         bio: form.notes || undefined,
@@ -783,6 +808,73 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
     setCreateDepartmentOpen(true);
   };
 
+  // ─── Объект: где человек работает, если не в центральном офисе (24.11) ───
+  // Справочник объектов ведёт модуль «Задачи»; здесь — выбор и создание «на
+  // месте», как у отдела. Ставит и меняет объект тот же, кто отдел: при
+  // заведении — право создания, у существующего — право перевода.
+  const canPickSite = editing ? canTransferEmployee : canCreateEmployee;
+  const [sitePopoverOpen, setSitePopoverOpen] = useState(false);
+  const [createSiteOpen, setCreateSiteOpen] = useState(false);
+  const blankSiteForm = { name: '', region: '', address: '' };
+  const [newSiteForm, setNewSiteForm] = useState(blankSiteForm);
+  const [newSiteError, setNewSiteError] = useState<string | null>(null);
+  // Закрытые объекты в выбор не попадают, но уже стоящий у человека
+  // закрытый объект остаётся виден — иначе поле выглядело бы пустым.
+  const siteOptions = (workSites?.items ?? []).filter(
+    (site) => site.status !== 'closed' || String(site.id) === form.site,
+  );
+  const selectedSite = (workSites?.items ?? []).find((site) => String(site.id) === form.site);
+
+  const pickSite = (site: WorkSite) => {
+    // Объект сразу и в справочник: иначе до перечитывания списка поле
+    // показывало бы «Не указан» при уже выбранном объекте.
+    queryClient.setQueryData<WorkSites>(['hr-work-sites'], (old) => (old ? {
+      ...old,
+      items: [...old.items.filter((item) => item.id !== site.id), site]
+        .sort((a, b) => a.name.localeCompare(b.name, 'ru')),
+    } : old));
+    setForm((prev) => ({ ...prev, site: String(site.id) }));
+    setCreateSiteOpen(false);
+    setNewSiteForm(blankSiteForm);
+    setNewSiteError(null);
+  };
+
+  const createSiteMutation = useMutation({
+    mutationFn: () => createWorkSite({
+      name: newSiteForm.name.trim(),
+      region: newSiteForm.region.trim() || undefined,
+      address: newSiteForm.address.trim() || undefined,
+    }),
+    onSuccess: (created) => {
+      queryClient.invalidateQueries({ queryKey: ['hr-work-sites'] });
+      // Страница объектов в «Задачах» держит свой список.
+      queryClient.invalidateQueries({ queryKey: ['sites'] });
+      pickSite(created);
+    },
+    onError: (err) => {
+      // Такой объект уже есть (название без учёта регистра) — выбираем его,
+      // а не заставляем искать: второй «Аккудук» сервер всё равно не заведёт.
+      const data = (err as { response?: { data?: { code?: string; site?: WorkSite } } })
+        ?.response?.data;
+      if (data?.code === 'site_exists' && data.site) {
+        queryClient.invalidateQueries({ queryKey: ['hr-work-sites'] });
+        pickSite(data.site);
+        toast.info(t('hr.pages.employees.site.picked', 'Выбран существующий объект «{{name}}»', {
+          name: data.site.name,
+        }));
+        return;
+      }
+      setNewSiteError(explainedDetail(err) || t('hr.pages.employees.site.createFailed', 'Не удалось создать объект'));
+    },
+  });
+
+  const startCreateSite = () => {
+    setSitePopoverOpen(false);
+    setNewSiteError(null);
+    setNewSiteForm(blankSiteForm);
+    setCreateSiteOpen(true);
+  };
+
   const createUserMutation = useMutation({
     mutationFn: async (data: typeof newUserForm) => {
       return createEmployeeUser(data);
@@ -811,6 +903,31 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
       }
     },
   });
+
+  // Перевод или увольнение правкой карточки (25.11): подсказка «оформите
+  // приказом» и ссылка на новый приказ с уже выбранными полями.
+  const initialForm = initialFormRef.current;
+  const orderHint = (() => {
+    if (!editing || !initialForm) return null;
+    const params = new URLSearchParams({ new: '1', employee_id: String(editing.id) });
+    const position = form.position !== 'none' ? form.position : initialForm.position;
+    const department = form.department !== 'none' ? form.department : initialForm.department;
+    if (position !== 'none') params.set('position_id', position);
+    if (department !== 'none') params.set('department_id', department);
+    const wasDismissed = STATUS_TO_BACKEND[initialForm.status] === 'terminated';
+    if (!wasDismissed && STATUS_TO_BACKEND[form.status] === 'terminated') {
+      params.set('kind', 'dismiss');
+      if (form.date_dismissed) params.set('effective_date', form.date_dismissed);
+      return { kind: 'dismiss' as const, url: `/hr/orders?${params.toString()}` };
+    }
+    if (form.position !== initialForm.position || form.department !== initialForm.department
+      || form.site !== initialForm.site) {
+      params.set('kind', 'transfer');
+      if (form.site !== 'none') params.set('site_id', form.site);
+      return { kind: 'transfer' as const, url: `/hr/orders?${params.toString()}` };
+    }
+    return null;
+  })();
 
   return (
     <>
@@ -849,6 +966,29 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
                 {t('hr.pages.employees.prefill.open', 'Подтянуть данные')}
               </Button>
             </div>
+            {/* Принятый кандидат (вариант А, 26.11): учётная запись — тут же,
+                по ФИО анкеты и корпоративной почте; пароль покажем один раз. */}
+            {!editing && prefill?.suggest_account && canManageUserOptions
+              && (!form.user || form.user === 'none') && (
+              <div role="note"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+                <span>
+                  {t('hr.pages.employees.accountFromCandidate.hint',
+                    'У принятого кандидата ещё нет учётной записи. Заведите её здесь: ФИО — из анкеты, почта — корпоративная. Пароль покажем один раз — передайте его в день выхода.')}
+                </span>
+                <Button type="button" size="sm" className="gap-1.5" onClick={() => {
+                  setNewUserForm(withSuggestedEmail({
+                    first_name: form.first_name, last_name: form.last_name,
+                    patronymic: form.middle_name, email: '',
+                  }, false));
+                  setEmailEdited(false);
+                  setCreateUserOpen(true);
+                }}>
+                  <UserPlus className="h-3.5 w-3.5" />
+                  {t('hr.pages.employees.accountFromCandidate.button', 'Создать учётную запись по анкете')}
+                </Button>
+              </div>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
               {editing ? (
                 <label className="grid gap-2 text-sm">
@@ -1190,6 +1330,106 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
               </label>
             </div>
 
+            {/* Объект — рядом с отделом и должностью: человек может работать
+                не в центральном офисе, а на объекте проекта, в том числе за
+                границей. Нет модуля «Задачи» у компании — нет и поля. */}
+            {workSites?.available && (
+              <div className="grid gap-2 text-sm">
+                <span id="employee-site-label">{t('hr.pages.employees.site.label', 'Объект')}</span>
+                <Popover open={sitePopoverOpen} onOpenChange={setSitePopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      role="combobox"
+                      aria-expanded={sitePopoverOpen}
+                      aria-labelledby="employee-site-label"
+                      className="w-full justify-between font-normal"
+                      disabled={!canPickSite}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span className="truncate">
+                          {selectedSite
+                            ? [selectedSite.name, selectedSite.region].filter(Boolean).join(' · ')
+                            : t('hr.pages.employees.site.none', 'Не указан')}
+                        </span>
+                      </span>
+                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[--radix-popover-trigger-width] min-w-[320px] p-0" align="start">
+                    <Command>
+                      <CommandInput placeholder={t('hr.pages.employees.site.search', 'Поиск объекта…')} />
+                      {canPickSite && (
+                        <ComboboxCreateAction
+                          icon={Plus}
+                          label={t('hr.pages.employees.site.create', 'Создать новый объект')}
+                          onClick={startCreateSite}
+                        />
+                      )}
+                      <CommandList>
+                        <CommandEmpty>{t('hr.pages.employees.site.notFound', 'Объект не найден')}</CommandEmpty>
+                        <CommandGroup>
+                          <CommandItem
+                            value="none"
+                            onSelect={() => {
+                              setForm({ ...form, site: 'none' });
+                              setSitePopoverOpen(false);
+                            }}
+                          >
+                            <Check className={cn('mr-2 h-4 w-4', form.site === 'none' ? 'opacity-100' : 'opacity-0')} />
+                            {t('hr.pages.employees.site.none', 'Не указан')}
+                          </CommandItem>
+                          {siteOptions.map((site) => (
+                            <CommandItem
+                              key={site.id}
+                              value={`${site.name} ${site.region ?? ''} ${site.id}`}
+                              onSelect={() => {
+                                setForm({ ...form, site: String(site.id) });
+                                setSitePopoverOpen(false);
+                              }}
+                            >
+                              <Check className={cn('mr-2 h-4 w-4', form.site === String(site.id) ? 'opacity-100' : 'opacity-0')} />
+                              <span className="flex-1 truncate">{site.name}</span>
+                              {site.region && (
+                                <span className="ml-2 truncate text-xs text-muted-foreground">{site.region}</span>
+                              )}
+                              {site.status === 'closed' && (
+                                <span className="ml-2 rounded border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                  {t('hr.pages.employees.site.closed', 'закрыт')}
+                                </span>
+                              )}
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+                <span className="text-xs text-muted-foreground">
+                  {t('hr.pages.employees.site.hint', 'Где человек работает, если не в центральном офисе: объект проекта, вахта.')}
+                </span>
+              </div>
+            )}
+
+            {/* Перевод и увольнение руками (25.11): не запрещаем, но без
+                приказа кадровая история, Т-2 и ЕСУТД о них не узнают. */}
+            {orderHint && (
+              <p role="note" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+                {orderHint.kind === 'dismiss'
+                  ? t('hr.pages.employees.orderHint.dismiss', 'Увольнение оформляется приказом: без него кадровая история и Т-2 его не увидят, а договор не прекратится. Лучше оформить приказ и применить его к карточке.')
+                  : t('hr.pages.employees.orderHint.transfer', 'Перевод оформляется приказом: без него кадровая история и Т-2 его не увидят, а допсоглашения к договору не будет. Лучше оформить приказ и применить его к карточке.')}
+                {canIssueOrder && (
+                  <Link to={orderHint.url} className="ml-1 font-medium text-primary hover:underline"
+                    onClick={() => onOpenChange(false)}>
+                    {orderHint.kind === 'dismiss'
+                      ? t('hr.pages.employees.orderHint.dismissLink', 'Оформить приказ об увольнении')
+                      : t('hr.pages.employees.orderHint.transferLink', 'Оформить приказ о переводе')}
+                  </Link>
+                )}
+              </p>
+            )}
+
             <div className="grid gap-4 md:grid-cols-2">
               <label className="grid gap-2 text-sm">
                 {t('hr.pages.employees.fields.phone')}
@@ -1401,6 +1641,64 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
                 disabled={!newDepartmentForm.name.trim() || createDepartmentMutation.isPending}
               >
                 {createDepartmentMutation.isPending ? t('hr.common.saving') : t('hr.common.save')}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Новый объект прямо из карточки сотрудника — как отдел: не уходить в
+          «Задачи → Объекты» и не терять заполненную форму. Полей три: код,
+          цвет, координаты и блоки объекта правят на его странице. */}
+      <Dialog open={createSiteOpen} onOpenChange={setCreateSiteOpen}>
+        <DialogContent className="max-w-lg" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MapPin className="h-4 w-4" />
+              {t('hr.pages.employees.site.createTitle', 'Новый объект')}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <label className="grid gap-1.5 text-sm">
+              {t('hr.pages.employees.site.name', 'Название')}
+              <Input
+                autoFocus
+                maxLength={200}
+                value={newSiteForm.name}
+                onChange={(e) => setNewSiteForm({ ...newSiteForm, name: e.target.value })}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm">
+              {t('hr.pages.employees.site.region', 'Страна, регион')}
+              <Input
+                maxLength={120}
+                placeholder={t('hr.pages.employees.site.regionPlaceholder', 'Например: Кыргызстан, Нарынская область')}
+                value={newSiteForm.region}
+                onChange={(e) => setNewSiteForm({ ...newSiteForm, region: e.target.value })}
+              />
+            </label>
+            <label className="grid gap-1.5 text-sm">
+              {t('hr.pages.employees.site.address', 'Адрес')}
+              <Input
+                maxLength={500}
+                value={newSiteForm.address}
+                onChange={(e) => setNewSiteForm({ ...newSiteForm, address: e.target.value })}
+              />
+            </label>
+            {newSiteError && (
+              <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {newSiteError}
+              </div>
+            )}
+            <div className="mt-2 flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setCreateSiteOpen(false)}>
+                {t('hr.common.cancel')}
+              </Button>
+              <Button
+                onClick={() => createSiteMutation.mutate()}
+                disabled={!newSiteForm.name.trim() || createSiteMutation.isPending}
+              >
+                {createSiteMutation.isPending ? t('hr.common.saving') : t('hr.common.save')}
               </Button>
             </div>
           </div>
