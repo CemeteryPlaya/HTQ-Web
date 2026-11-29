@@ -86,6 +86,13 @@ describe('routeDefinitions', () => {
         expect(ungated.map((r) => r.path)).toEqual([]);
     });
 
+    it('учётные записи в кадрах закрыты тем же правом, что их ручки', () => {
+        // Экран зовёт users/v1/admin/users/ (users:admin) — кадровый уровень
+        // открыл бы страницу, отвечающую 403 первым же запросом.
+        const accounts = protectedRoutes.find((r) => r.path === '/hr/accounts');
+        expect(accounts?.requires).toEqual({ module: 'users', level: 'admin' });
+    });
+
     it('редакторские страницы CMS требуют записи в cms', () => {
         const byPath = new Map(protectedRoutes.map((r) => [r.path, r]));
         for (const path of ['/manage/home', '/manage/news', '/manage/contacts']) {

@@ -248,7 +248,9 @@ export const protectedRoutes: RouteConfig[] = [
   { path: '/hr/logs', component: lazyPages.HRLogs, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   { path: '/hr/history', component: lazyPages.HRHistory, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   { path: '/hr/archive', component: lazyPages.HRArchive, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
-  { path: '/hr/accounts', component: lazyPages.HRAccounts, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
+  // Учётки платформы — ручки users/v1/admin/users/ под users:admin; кадровый
+  // уровень сюда не пускает (тот же гейт, что у пункта меню, hrNavAccess.ts).
+  { path: '/hr/accounts', component: lazyPages.HRAccounts, requiresAuth: true, requires: { module: 'users', level: 'admin' } },
   { path: '/hr/identity-requests', component: lazyPages.HRIdentityRequests, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   { path: '/hr/org-chart', component: lazyPages.HROrgChart, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
   { path: '/hr/pmo', component: lazyPages.HRPMO, requiresAuth: true, requires: { module: 'hr', level: 'read' } },
