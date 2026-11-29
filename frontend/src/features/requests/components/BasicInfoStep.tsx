@@ -145,7 +145,8 @@ export function BasicInfoStep({ value, onChange, createdBy }: Props) {
 
       {/* Process administrators */}
       <div className="space-y-1.5">
-        <Label>{t('requests.basicInfo.processAdmins')} <span className="text-xs font-normal text-muted-foreground">{t('requests.basicInfo.upToFive')}</span></Label>
+        {/* Предел «до 5» показывает счётчик выбора (max) — в подписи не повторяем. */}
+        <Label>{t('requests.basicInfo.processAdmins')}</Label>
         <EmployeePicker
           value={cfg.process_admin_ids ?? (createdBy != null ? [createdBy] : [])}
           onChange={(ids) => patchCfg({ process_admin_ids: ids })}

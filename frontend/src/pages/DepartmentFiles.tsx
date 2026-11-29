@@ -360,14 +360,9 @@ const DepartmentFiles: React.FC = () => {
               <div className="p-2.5 rounded-xl bg-gradient-to-br from-primary/20 to-primary/10 shadow-lg shadow-primary/5">
                 <HardDrive className="h-6 w-6 text-primary" />
               </div>
-              <div>
-                <h1 className="text-2xl font-bold bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
-                  {t('profile.sidebar.departmentFiles')}
-                </h1>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {t('files.subtitle')}
-                </p>
-              </div>
+              <h1 className="text-2xl font-bold bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
+                {t('profile.sidebar.departmentFiles')}
+              </h1>
             </div>
             {selectedFolder && (
               <div className="flex flex-wrap gap-2">
@@ -519,13 +514,13 @@ const DepartmentFiles: React.FC = () => {
                         ? t('files.folderEmpty')
                         : t('files.empty')}
                     </p>
-                    <p className="text-xs text-muted-foreground/60 mt-1">
-                      {searchQuery
-                        ? t('files.tryAnotherQuery')
-                        : selectedFileFolder
-                        ? t('files.dragHint')
-                        : t('files.rootHint')}
-                    </p>
+                    {/* В корне отдела подсказки нет: кнопки «Создать папку» и
+                        «Загрузить» стоят прямо под этой строкой. */}
+                    {(searchQuery || selectedFileFolder) && (
+                      <p className="text-xs text-muted-foreground/60 mt-1">
+                        {searchQuery ? t('files.tryAnotherQuery') : t('files.dragHint')}
+                      </p>
+                    )}
                   </div>
                   {!searchQuery && (
                     <div className="mt-2 flex flex-wrap justify-center gap-2">

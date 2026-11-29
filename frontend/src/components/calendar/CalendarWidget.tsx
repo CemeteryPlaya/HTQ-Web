@@ -382,11 +382,6 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                         )}>
                             {format(currentDate, 'LLLL yyyy', { locale: dateLocale })}
                         </h2>
-                        {!compact && (
-                            <p className="text-muted-foreground text-xs md:text-sm font-medium opacity-70">
-                                {t('hr.calendar.subtitle')}
-                            </p>
-                        )}
                     </div>
                     <Button variant="outline" size="icon" onClick={handleNextMonth} aria-label="Next month" className="rounded-xl md:rounded-2xl shadow-none hover:bg-primary/5 w-8 h-8 md:w-10 md:h-10">
                         <ChevronRight className="h-4 w-4" />

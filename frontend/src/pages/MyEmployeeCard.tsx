@@ -69,9 +69,8 @@ const MyEmployeeCard = () => {
               </div>
             </div>
 
-            <div className="rounded-3xl border bg-card p-6 shadow-sm">
-              <EmployeeCardView card={data} mode="auth" hideHeader />
-            </div>
+            {/* Без общей рамки: карточки разделов и так отделены друг от друга. */}
+            <EmployeeCardView card={data} mode="auth" hideHeader />
           </div>
         )}
       </main>

@@ -8,7 +8,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Header } from '@/components/Header';
 import { BackToProfile } from '@/components/BackToProfile';
 import {
-  BarChart3, ClipboardList, Database, FolderKanban, Layers, LineChart, Table2, Inbox as InboxIcon,
+  BarChart3, Database, FolderKanban, Layers, LineChart, Table2, Inbox as InboxIcon,
 } from 'lucide-react';
 
 import { usePermissions } from '@/hooks/usePermissions';
@@ -47,11 +47,8 @@ export const RequestsLayout: React.FC<Props> = ({ title, subtitle, actions, chil
             <BackToProfile className="mb-0" />
 
             <div className="flex flex-wrap items-end justify-between gap-4">
+              {/* Надписи раздела над заголовком нет: раздел виден по меню слева. */}
               <div>
-                <div className="text-sm uppercase tracking-[0.3em] text-muted-foreground flex items-center gap-2">
-                  <ClipboardList className="h-4 w-4" />
-                  {t('profile.sidebar.requests', 'Запросы')}
-                </div>
                 <h1 className="font-display text-3xl font-semibold text-foreground">{title}</h1>
                 {subtitle && <p className="text-muted-foreground">{subtitle}</p>}
               </div>
@@ -84,9 +81,6 @@ export const RequestsLayout: React.FC<Props> = ({ title, subtitle, actions, chil
           <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)] items-start">
             <aside className="hidden lg:block">
               <div className="rounded-2xl border bg-card/70 p-4 shadow-[var(--shadow-soft)]">
-                <div className="text-xs uppercase tracking-[0.25em] text-muted-foreground mb-3">
-                  {t('requests.navigation')}
-                </div>
                 <nav className="flex flex-col gap-2">
                   {visibleNavItems.map((item) => {
                     const active = item.to === '/requests'

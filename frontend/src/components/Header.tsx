@@ -6,6 +6,7 @@ import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useContractsFreeze } from '@/hooks/useContractsFreeze';
 import { splitForHeader, visibleNavItems, type NavItem } from '@/app/navigation/navItems';
+import { requestDesktopPermission } from '@/lib/notifications/desktop';
 import { CompanySwitcher } from '@/components/companies/CompanySwitcher';
 import { ArchivedCompanyBanner } from '@/components/companies/ArchivedCompanyBanner';
 import {
@@ -29,8 +30,11 @@ const CreateTaskModal = React.lazy(() =>
 const GlobalSearch = React.lazy(() =>
   import('./GlobalSearch').then(m => ({ default: m.GlobalSearch }))
 );
-// Unread badge + desktop notifications. Lazy like its neighbours: it opens a
-// socket connection, which only logged-in users need.
+// Непрочитанные чаты: уведомления рабочего стола и число у пункта «Чаты».
+// Лениво, как соседи: модуль открывает сокет, нужный только вошедшему.
+const MessengerNotifier = React.lazy(() =>
+  import('@/features/messenger/MessengerBadge').then(m => ({ default: m.MessengerNotifier }))
+);
 const MessengerBadge = React.lazy(() =>
   import('@/features/messenger/MessengerBadge').then(m => ({ default: m.MessengerBadge }))
 );
@@ -137,15 +141,27 @@ export const Header = () => {
 
   // Вкладок стало больше, чем помещается в один ряд: держим в ряду первые
   // четыре, остальное — под «Ещё». Ряд делит место с логотипом, поиском,
-  // бейджем мессенджера, уведомлениями, языком и кнопкой профиля, поэтому
-  // порог низкий намеренно.
+  // уведомлениями, языком и кнопкой профиля, поэтому порог низкий намеренно.
   const { primary, overflow } = splitForHeader(employeeNav, 4);
 
   const navLinkClass = 'link-underline font-medium transition-colors duration-300 text-foreground hover:text-primary whitespace-nowrap';
 
+  // У пункта «Чаты» — число непрочитанных; клик по нему — жест, по которому
+  // браузер разрешает спросить про уведомления рабочего стола.
+  const isMessenger = (item: NavItem) => item.id === 'messenger';
+  const navItemExtras = (item: NavItem) => (
+    isMessenger(item) && showDeferredControls
+      ? <Suspense fallback={null}><MessengerBadge /></Suspense>
+      : null
+  );
+  const navItemClick = (item: NavItem) => (
+    isMessenger(item) ? () => requestDesktopPermission() : undefined
+  );
+
   const renderEmployeeLink = (item: NavItem) => (
-    <Link key={item.id} to={item.href} className={navLinkClass}>
+    <Link key={item.id} to={item.href} className={navLinkClass} onClick={navItemClick(item)}>
       {t(item.labelKey, item.labelFallback)}
+      {navItemExtras(item)}
     </Link>
   );
 
@@ -188,14 +204,13 @@ export const Header = () => {
             />
             <div className={`flex flex-col justify-center h-10 transition-colors duration-300 text-foreground ${isSubpage ? 'hidden sm:flex' : 'flex'}`}>
               <span className="font-display font-bold text-lg leading-tight">Hi-Tech Group</span>
-              {/* Подпись-слоган съедает ~140px в ряду, которому их не хватает.
-                  На рабочих экранах (залогинен, много разделов) она не нужна —
-                  показываем её только на широких, а гостю оставляем как было. */}
-              <span
-                className={`text-[10px] align-center leading-tight opacity-80 max-w-[140px] ${isLoggedIn ? 'hidden xl:block' : ''}`}
-              >
-                Construction services in energy sector
-              </span>
+              {/* Слоган — только для гостя сайта: в рабочей шапке его место
+                  нужно меню. */}
+              {!isLoggedIn && (
+                <span className="text-[10px] align-center leading-tight opacity-80 max-w-[140px]">
+                  Construction services in energy sector
+                </span>
+              )}
             </div>
           </a>
         </div>
@@ -217,9 +232,10 @@ export const Header = () => {
                   <DropdownMenuContent align="end" className="w-56">
                     {overflow.map((item) => (
                       <DropdownMenuItem key={item.id} asChild>
-                        <Link to={item.href} className="flex items-center gap-2">
+                        <Link to={item.href} className="flex items-center gap-2" onClick={navItemClick(item)}>
                           <item.icon className="h-4 w-4" />
                           {t(item.labelKey, item.labelFallback)}
+                          {navItemExtras(item)}
                         </Link>
                       </DropdownMenuItem>
                     ))}
@@ -251,7 +267,7 @@ export const Header = () => {
               <Search className="w-5 h-5" />
             </button>
           )}
-          {isLoggedIn && showDeferredControls && <Suspense fallback={null}><MessengerBadge /></Suspense>}
+          {isLoggedIn && showDeferredControls && <Suspense fallback={null}><MessengerNotifier /></Suspense>}
           {isLoggedIn && showDeferredControls && <Suspense fallback={null}><NotificationsViewer /></Suspense>}
           {showDeferredControls && <Suspense fallback={null}><LanguageSwitcher /></Suspense>}
         </nav>
@@ -312,10 +328,11 @@ export const Header = () => {
                       key={item.id}
                       to={item.href}
                       className={`${mobileLinkClass} gap-3`}
-                      onClick={() => setIsMobileMenuOpen(false)}
+                      onClick={() => { navItemClick(item)?.(); setIsMobileMenuOpen(false); }}
                     >
                       <item.icon className="h-4 w-4 shrink-0" />
                       {t(item.labelKey, item.labelFallback)}
+                      {navItemExtras(item)}
                     </Link>
                   ))}
                 </>

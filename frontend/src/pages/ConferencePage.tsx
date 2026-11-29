@@ -2376,29 +2376,13 @@ export const ConferencePage = () => {
         {/* Page Hero Header */}
         <div className="w-full max-w-4xl mb-8">
           <BackToProfile className="mb-6" />
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-border/40">
-            <div className="flex items-center gap-4">
-              <div className="p-4 bg-gradient-to-br from-primary/20 to-primary/5 rounded-2xl ring-1 ring-primary/30 shadow-[0_0_30px_hsl(var(--primary)/0.2)]">
-                <Video className="w-9 h-9 text-primary animate-pulse-glow" />
-              </div>
-              <div>
-                <h1 className="text-3xl sm:text-4xl font-bold font-display tracking-tight text-foreground">
-                  {t('conference.join.defaultTitle')}
-                </h1>
-                <p className="text-muted-foreground mt-1 text-base font-medium">
-                  {t('conference.page.landingSubtitle')}
-                </p>
-              </div>
+          <div className="flex items-center gap-4 pb-6 border-b border-border/40">
+            <div className="p-4 bg-gradient-to-br from-primary/20 to-primary/5 rounded-2xl ring-1 ring-primary/30 shadow-[0_0_30px_hsl(var(--primary)/0.2)]">
+              <Video className="w-9 h-9 text-primary animate-pulse-glow" />
             </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Badge variant="secondary" className="gap-1.5 py-1 px-3 bg-primary/10 text-primary border-primary/20">
-                <Shield className="w-3.5 h-3.5" /> {t('conference.page.badgeP2p')}
-              </Badge>
-              <Badge variant="secondary" className="gap-1.5 py-1 px-3 bg-secondary/10 text-secondary-foreground border-secondary/20">
-                <Zap className="w-3.5 h-3.5" /> {t('conference.page.badgeSfu')}
-              </Badge>
-            </div>
+            <h1 className="text-3xl sm:text-4xl font-bold font-display tracking-tight text-foreground">
+              {t('conference.join.defaultTitle')}
+            </h1>
           </div>
         </div>
 
@@ -2500,12 +2484,7 @@ export const ConferencePage = () => {
                       <div className="p-5 bg-background shadow-lg rounded-2xl text-primary ring-1 ring-border">
                         <MonitorPlay className="w-10 h-10" />
                       </div>
-                      <div className="max-w-lg">
-                        <h3 className="font-bold text-2xl tracking-tight">{t('conference.page.newRoomTitle')}</h3>
-                        <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-                          {t('conference.page.newRoomHint')}
-                        </p>
-                      </div>
+                      <h3 className="max-w-lg font-bold text-2xl tracking-tight">{t('conference.page.newRoomTitle')}</h3>
 
                       <div className="flex flex-col sm:flex-row gap-3 mt-2">
                         <Button

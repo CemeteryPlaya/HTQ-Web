@@ -1,8 +1,9 @@
 /**
- * Клик по desktop-уведомлению о сообщении ведёт в этот чат (H-16).
+ * Клик по desktop-уведомлению о сообщении ведёт в этот чат (H-16);
+ * число непрочитанных — у пункта «Чаты», без отдельной кнопки-значка.
  */
 import React from 'react';
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,7 +30,7 @@ vi.mock('@/lib/notifications/desktop', () => ({
   },
 }));
 
-import { MessengerBadge } from './MessengerBadge';
+import { MessengerBadge, MessengerNotifier } from './MessengerBadge';
 
 function LocationProbe({ out }: { out: { path: string } }) {
   const loc = useLocation();
@@ -37,13 +38,13 @@ function LocationProbe({ out }: { out: { path: string } }) {
   return null;
 }
 
-function mount(route: string) {
+function mount(route: string, Component: React.ComponentType = MessengerNotifier) {
   const out = { path: '' };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[route]}>
-        <MessengerBadge />
+        <Component />
         <LocationProbe out={out} />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -56,7 +57,7 @@ const message = (id: string) => ({
   message: { id, sender: { full_name: 'Иванов' }, content: JSON.stringify({ text: 'привет' }) },
 });
 
-describe('MessengerBadge — desktop-уведомление', () => {
+describe('MessengerNotifier — desktop-уведомление', () => {
   beforeEach(() => {
     shown.length = 0;
     handlers.clear();
@@ -82,5 +83,31 @@ describe('MessengerBadge — desktop-уведомление', () => {
 
     act(() => handlers.get('message_new')!(message('m2')));
     expect(shown).toHaveLength(0);
+  });
+});
+
+describe('MessengerBadge — число непрочитанных', () => {
+  it('показывает число и не является отдельной ссылкой в мессенджер', async () => {
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/tasks']}>
+          <MessengerBadge />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('1')).toBeInTheDocument();
+    expect(container.querySelector('a')).toBeNull();
+  });
+
+  it('уведомитель ничего не рисует', async () => {
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/tasks']}>
+          <MessengerNotifier />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(handlers.has('message_new')).toBe(true));
+    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -62,7 +62,7 @@ export default function NotificationSettings() {
       key: 'bell',
       icon: Bell,
       label: t('notifications.settings.bell', 'Колокольчик'),
-      hint: t('notifications.settings.bellHint', 'Лента всех уведомлений портала в шапке. Всегда включён'),
+      hint: t('notifications.settings.bellHint', 'Всегда включён'),
     },
     {
       key: 'email',

@@ -92,10 +92,7 @@ export default function RequestsPage() {
   const sent = useSent();
 
   return (
-    <RequestsLayout
-      title={t('requests.nav.inbox')}
-      subtitle={t('requests.list.subtitle')}
-    >
+    <RequestsLayout title={t('requests.nav.inbox')}>
       <Tabs defaultValue="inbox" className="space-y-4">
         <TabsList>
           <TabsTrigger value="inbox" className="gap-2">

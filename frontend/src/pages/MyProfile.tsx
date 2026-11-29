@@ -161,10 +161,11 @@ const MyProfile = () => {
                     Сайдбар растянут на два ряда (lg:row-span-2) — тогда справа
                     от него шапка и контент идут друг за другом. */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-8 gap-y-6 items-start">
-                    {/* Profile Hero Header — на мобильном в самом верху: профиль
-                        должен открываться на имени и аватаре, а не на заголовке. */}
+                    {/* Profile Hero Header — на мобильном сразу под заголовком
+                        страницы: заголовок между карточкой и задачами читался
+                        как подпись к задачам. */}
                     {profile && (
-                        <div className="order-1 lg:col-span-9 lg:col-start-4 lg:row-start-2">
+                        <div className="order-2 lg:col-span-9 lg:col-start-4 lg:row-start-2">
                             <ProfileHeader
                                 profile={profile}
                                 onAvatarChange={handleAvatarChange}
@@ -174,13 +175,8 @@ const MyProfile = () => {
                     )}
 
                     {/* Page Title Header */}
-                    <div className="order-2 flex items-center justify-between lg:col-span-12 lg:row-start-1">
-                        <div>
-                            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{t('profile.title', 'Мой профиль')}</h1>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                                {t('profile.pageSubtitle')}
-                            </p>
-                        </div>
+                    <div className="order-1 flex items-center justify-between lg:col-span-12 lg:row-start-1">
+                        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{t('profile.title', 'Мой профиль')}</h1>
                     </div>
 
                     {profile && (

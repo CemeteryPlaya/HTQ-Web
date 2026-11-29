@@ -69,17 +69,6 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({ profile, onAvatarC
                                 )}
                             </div>
                         )}
-
-                        {/* Roles Badges */}
-                        {profile.roles && profile.roles.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5 justify-center md:justify-start pt-1">
-                                {profile.roles.map(role => (
-                                    <Badge key={role} variant="outline" className="text-[10px] font-mono capitalize">
-                                        {role}
-                                    </Badge>
-                                ))}
-                            </div>
-                        )}
                     </div>
 
                     {/* Actions */}

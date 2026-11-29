@@ -2769,8 +2769,7 @@ const MessengerPage: React.FC = () => {
                                 <div className="w-24 h-24 rounded-full bg-primary/5 flex items-center justify-center mb-4">
                                     <MessageCircle className="h-12 w-12 text-primary/30" />
                                 </div>
-                                <p className="font-medium text-lg">{t('profile.sidebar.messenger')}</p>
-                                <p className="text-sm mt-1 max-w-xs text-center">
+                                <p className="text-sm max-w-xs text-center">
                                     {t('messenger.emptyStateHint')}
                                 </p>
                             </div>

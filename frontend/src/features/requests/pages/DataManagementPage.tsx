@@ -5,9 +5,8 @@
  *  granted access to; owners can manage that access. */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LineChart, RefreshCw, Table2, Users } from 'lucide-react';
+import { Info, RefreshCw, Table2, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { requestsApi } from '@/api/requests';
@@ -77,18 +77,27 @@ export default function DataManagementPage() {
             <div className="border-b px-4 py-2 text-xs font-semibold uppercase text-muted-foreground">{t('requests.data.tables')}</div>
             {tablesQ.isLoading && <div className="space-y-2 p-4"><Skeleton className="h-9" /><Skeleton className="h-9" /></div>}
             {!tablesQ.isLoading && tables.length === 0 && (
-              <div className="space-y-3 px-4 py-8 text-center text-sm text-muted-foreground">
-                <p>{t('requests.data.noTables')}</p>
-                {/* Таблицы данных видит владелец шаблона; обычному человеку
-                    здесь пусто, и уходить ни с чем он не должен — своя
-                    сводка по заявкам доступна ему всегда. */}
-                <Link
-                  to="/requests/my-stats"
-                  className="inline-flex items-center gap-1.5 text-primary hover:underline underline-offset-2"
-                >
-                  <LineChart className="h-4 w-4" />
-                  {t('requests.data.seeMyStats')}
-                </Link>
+              <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+                <p>
+                  {t('requests.data.noTables')}{' '}
+                  {/* Кто видит таблицы — по нажатию: в пустом списке правило
+                      доступа целиком только мешало. Своя сводка по заявкам —
+                      пунктом меню «Моя статистика». */}
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className="inline-flex align-text-bottom text-muted-foreground hover:text-foreground"
+                        aria-label={t('requests.data.whoSeesLabel')}
+                      >
+                        <Info className="h-4 w-4" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-72 text-sm">
+                      {t('requests.data.whoSees')}
+                    </PopoverContent>
+                  </Popover>
+                </p>
               </div>
             )}
             {tables.map((t) => (
@@ -106,9 +115,8 @@ export default function DataManagementPage() {
         </Card>
 
         <div>
-          {!active ? (
-            <Card><CardContent className="py-16 text-center text-sm text-muted-foreground">{t('requests.data.pickTable')}</CardContent></Card>
-          ) : (
+          {/* Без таблиц правая часть пуста: просить «выбрать слева» нечего. */}
+          {active && (
             <Card>
               <CardContent className="p-0">
                 <div className="flex items-center justify-between border-b px-4 py-2">

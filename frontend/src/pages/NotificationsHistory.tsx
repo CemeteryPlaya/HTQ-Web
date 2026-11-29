@@ -146,21 +146,12 @@ const NotificationsHistory: React.FC = () => {
       <Header />
       <main className="flex-1 container mx-auto py-8 px-4 max-w-5xl animate-in fade-in duration-500">
         <BackToProfile className="mb-4" />
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
-              <Bell className="h-7 w-7 text-primary" />
-              История уведомлений
-              {unreadCount > 0 && (
-                <Badge variant="destructive" className="rounded-full">
-                  {unreadCount}
-                </Badge>
-              )}
-            </h1>
-            <p className="text-muted-foreground mt-1 italic">
-              {t('notifications.history.subtitle')}
-            </p>
-          </div>
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          {/* Число непрочитанных — только на вкладке «Непрочитанные». */}
+          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
+            <Bell className="h-7 w-7 text-primary" />
+            История уведомлений
+          </h1>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm" className="gap-1.5">
               <Link to="/settings/notifications">
@@ -262,12 +253,13 @@ const NotificationsHistory: React.FC = () => {
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                           <span>{t('notifications.history.received', { stamp: fmtDate(n.created_at) })}</span>
-                          <span>
-                            {t('notifications.history.readAt')}
-                            <span className={cn(n.read_at ? '' : 'italic opacity-70')}>
-                              {n.read_at ? fmtDate(n.read_at) : '—'}
+                          {/* Непрочитанное и так видно по точке слева — без «Прочитано: —». */}
+                          {n.read_at && (
+                            <span>
+                              {t('notifications.history.readAt')}
+                              {fmtDate(n.read_at)}
                             </span>
-                          </span>
+                          )}
                           {targetLabel && (
                             <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
                               {targetLabel}

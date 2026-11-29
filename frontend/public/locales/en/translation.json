@@ -176,7 +176,6 @@
     "cropAvatar": "Crop your avatar",
     "applyCrop": "Apply",
     "phone": "Phone",
-    "pageSubtitle": "Personal details, account settings and work HR information",
     "hrCard": "My HR card",
     "myPmoProjects": "My PMO projects",
     "pmoAllocation": "Allocation: {{percent}}%",
@@ -652,7 +651,7 @@
       "identityRequests": "Profile requests"
     },
     "calendar": {
-      "title": "Production Calendar",
+      "title": "Calendar",
       "subtitle": "Work schedule, holidays and deadlines",
       "today": "Today",
       "view": {
@@ -4872,12 +4871,10 @@
     }
   },
   "settingsPage": {
-    "accountDescription": "Primary email and signing out.",
     "accountTitle": "Account",
     "bio": "About me",
     "changePassword": "Change password",
     "confirmPassword": "Confirmation",
-    "contactDescription": "Phone number and secondary email for contact and account recovery.",
     "contactSaveError": "Failed to save",
     "contactSaved": "Contact details updated",
     "contactTitle": "Contact details",
@@ -4903,7 +4900,6 @@
     "passwordDescription": "At least 8 characters. Use a unique password that you do not reuse on other services.",
     "passwordTitle": "Change password",
     "patronymic": "Patronymic",
-    "personalDescription": "First name, last name, patronymic and a short description shown in your profile and mail.",
     "personalSaveError": "Failed to save",
     "personalSaved": "Personal details updated",
     "personalTitle": "Personal details",
@@ -4915,11 +4911,10 @@
     "signatureHint": "Appended to the end of a new message — you can edit or remove it before sending.",
     "signaturePlaceholder": "John Doe\nProject Manager, Hi-Tech Group\n+7 700 000-00-00",
     "signatureSaved": "Signature saved",
-    "status": "Status",
     "terminationDate": "Termination date",
     "title": "Settings",
     "workBio": "About the employee",
-    "workDescription": "What HR or an administrator entered during onboarding. Changes are only possible through the HR section.",
+    "workDescription": "Managed by the HR department.",
     "workEmail": "Work email",
     "workEmpty": "The HR record has not been created yet. Contact HR.",
     "workPhone": "Work phone",
@@ -6271,7 +6266,7 @@
     "encryptedMessage": "🔒 Encrypted message",
     "confirmDeleteNamedGroup": "Delete the group “{{name}}” for all members? This cannot be undone.",
     "confirmDeleteGroup": "Delete the group for all members? This cannot be undone.",
-    "emptyStateHint": "Pick a chat on the left or start a new one to talk to your colleagues"
+    "emptyStateHint": "Pick a chat on the left"
   },
   "conference": {
     "join": {
@@ -6528,13 +6523,9 @@
       "codecAuto": "Automatic (VP8/H264)",
       "codecVp8": "VP8 (preferred)",
       "saveSettings": "Save settings",
-      "landingSubtitle": "Secure corporate video calls with P2P and WebTransport encryption",
-      "badgeP2p": "P2P encryption",
-      "badgeSfu": "SFU low latency",
       "tabCreate": "Create a meeting",
       "tabJoin": "Join by ID",
       "newRoomTitle": "A new room for the call",
-      "newRoomHint": "Create a secure video room instantly. Set permissions, passwords and quality.",
       "createRoom": "Create the room",
       "configure": "Configure settings",
       "joinByIdTitle": "Join by ID",
@@ -6619,7 +6610,7 @@
       "other": "Other"
     },
     "settings": {
-      "bellHint": "Feed of all portal notifications in the header. Always on",
+      "bellHint": "Always on",
       "telegramHint": "A message from the portal bot, for the sections you choose",
       "telegramLinked": "Connected",
       "unlinkTelegram": "Disconnect",
@@ -6662,7 +6653,6 @@
     "history": {
       "loadError": "Could not load the notifications",
       "errorToast": "Notification history: {{message}}",
-      "subtitle": "Every notification with its received date, read date and a link to the source.",
       "readTab": "Read",
       "emptyUnread": "No unread notifications",
       "emptyRead": "No read notifications",
@@ -6787,7 +6777,6 @@
     "loadingFolders": "Loading folders...",
     "noFolders": "No folders available",
     "noDepartment": "You are not attached to any department. Ask an HR manager to assign you to one.",
-    "subtitle": "Shared access to your department's files",
     "createFolder": "Create a folder",
     "uploadFile": "Upload a file",
     "searchInFolder": "Search in the folder...",
@@ -6797,7 +6786,6 @@
     "empty": "There are no files or folders yet",
     "tryAnotherQuery": "Try a different search query",
     "dragHint": "Drag a file here or press “Upload a file”",
-    "rootHint": "Create a folder or upload a file to the department root",
     "createdBy": "Created by: {{name}}",
     "folderName": "Folder name",
     "folderNamePlaceholder": "For example, Policies",
@@ -6897,7 +6885,6 @@
       "link_ref": "Link to a request",
       "supplier_quotes": "Supplier comparison"
     },
-    "navigation": "Navigation",
     "actions": {
       "unavailable": "The request is in the “{{status}}” state. No actions are available.",
       "failed": "Could not perform the action",
@@ -6937,7 +6924,6 @@
       "showInCatalogue": "Show in the fill-in forms (the “Submit a request” catalogue)",
       "restrictAdmins": "Stop company administrators and sub-administrators from managing the processes and data",
       "processAdmins": "Process administrators *",
-      "upToFive": "(up to 5)",
       "processAdminsHint": "The template's author by default. You can remove yourself and name someone else."
     },
     "employeePicker": {
@@ -7092,14 +7078,14 @@
       "subtitle": "A live table of every request per template",
       "access": "Access",
       "tables": "Dependent tables",
-      "noTables": "No tables available. They are created automatically with a template and are visible to its author, the process administrators and anyone granted access.",
-      "pickTable": "Pick a table on the left.",
+      "noTables": "No tables yet: they appear together with a form template.",
+      "whoSees": "A table is visible to the template's author, the process administrators and anyone granted access.",
+      "whoSeesLabel": "Who sees the tables",
       "recordCount": "Records: {{count}}",
       "noRequests": "No requests for this template yet.",
       "accessUpdated": "Access updated",
       "accessTitle": "Access to the “{{name}}” table",
-      "accessHint": "Who has access (besides the author and the process administrators)",
-      "seeMyStats": "See my own request statistics"
+      "accessHint": "Who has access (besides the author and the process administrators)"
     },
     "editor": {
       "saveError": "Could not save",
@@ -7165,7 +7151,7 @@
       "deleted": "Deleted",
       "deleteError": "Could not delete",
       "noMembers": "No members yet.",
-      "subtitle": "A project stub for templates and financial statistics",
+      "subtitle": "Projects for templates and request statistics",
       "empty": "No projects yet.",
       "budgetValue": "budget {{amount}} {{currency}}"
     },
@@ -7197,7 +7183,6 @@
     "list": {
       "initiatorNumber": "initiator #{{id}}",
       "loadError": "Could not load the requests.",
-      "subtitle": "Submitting and approving requests",
       "create": "Create a request",
       "emptyInbox": "No requests awaiting your approval.",
       "emptyDone": "You have not approved any requests yet.",

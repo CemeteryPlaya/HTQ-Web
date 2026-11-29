@@ -221,12 +221,6 @@ const PersonalInfoCard: React.FC<{ profile: UserProfile }> = ({ profile }) => {
                     <UserCircle className="h-5 w-5" />
                     {t('settingsPage.personalTitle', 'Личные данные')}
                 </CardTitle>
-                <CardDescription>
-                    {t(
-                        'settingsPage.personalDescription',
-                        'Имя, фамилия, отчество и краткое описание для отображения в профиле и почте.',
-                    )}
-                </CardDescription>
             </CardHeader>
             <CardContent>
                 <Form {...form}>
@@ -394,12 +388,6 @@ const ContactInfoCard: React.FC<{ profile: UserProfile }> = ({ profile }) => {
                     <Phone className="h-5 w-5" />
                     {t('settingsPage.contactTitle', 'Контактные данные')}
                 </CardTitle>
-                <CardDescription>
-                    {t(
-                        'settingsPage.contactDescription',
-                        'Номер телефона и дополнительная почта для связи и восстановления доступа.',
-                    )}
-                </CardDescription>
             </CardHeader>
             <CardContent>
                 <Form {...form}>
@@ -433,9 +421,13 @@ const ContactInfoCard: React.FC<{ profile: UserProfile }> = ({ profile }) => {
                 {/* Вне <form> намеренно: у почты свои действия («Подключить»,
                     «Сохранить подпись») со своей проверкой на сервере, и
                     отправлять их общей кнопкой «Сохранить» значило бы обещать
-                    одно сохранение там, где их два и они независимы. */}
-                <Separator className="my-6" />
-                <CorporateMailSettings />
+                    одно сохранение там, где их два и они независимы.
+                    Линия-разделитель — рамкой обёртки: блок почты скрывается
+                    (самоподключение выключено), обёртка пустеет и пропадает
+                    вместе с линией (`empty:hidden`). */}
+                <div className="mt-6 border-t pt-6 empty:hidden" data-testid="settings-mail-section">
+                    <CorporateMailSettings />
+                </div>
             </CardContent>
         </Card>
     );
@@ -486,10 +478,7 @@ const WorkInfoCard: React.FC = () => {
                     {t('settingsPage.workTitle', 'Кадровые данные')}
                 </CardTitle>
                 <CardDescription>
-                    {t(
-                        'settingsPage.workDescription',
-                        'Что HR/администратор указали при оформлении. Изменения возможны только через HR-раздел.',
-                    )}
+                    {t('settingsPage.workDescription', 'Меняет кадровая служба.')}
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -564,12 +553,6 @@ const WorkInfoCard: React.FC = () => {
                                 {t('settingsPage.workPhone', 'Рабочий телефон')}
                             </dt>
                             <dd className="font-medium">{data.phone || '—'}</dd>
-                        </div>
-                        <div>
-                            <dt className="text-muted-foreground">
-                                {t('settingsPage.status', 'Статус')}
-                            </dt>
-                            <dd className="font-medium capitalize">{data.status}</dd>
                         </div>
                         {data.termination_date && (
                             <div>
@@ -740,9 +723,6 @@ const AccountCard: React.FC<{ email: string; onLogout: () => Promise<void> }> = 
                     <ShieldCheck className="h-5 w-5" />
                     {t('settingsPage.accountTitle', 'Аккаунт')}
                 </CardTitle>
-                <CardDescription>
-                    {t('settingsPage.accountDescription', 'Основной email и выход из системы.')}
-                </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
                 <div className="text-sm">
