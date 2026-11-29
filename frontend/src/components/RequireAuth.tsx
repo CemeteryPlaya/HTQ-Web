@@ -53,7 +53,7 @@ const RequireAuth = ({ children, requires, page }: RequireAuthProps) => {
     if (!isLoggedIn) {
         if (mayRestore && !restoreSettled) {
             return (
-                <div className="min-h-screen bg-background flex flex-col items-center justify-center">
+                <div className="min-h-screen bg-page flex flex-col items-center justify-center">
                     <Loader2 className="h-8 w-8 animate-spin text-primary opacity-50" />
                 </div>
             );
@@ -73,7 +73,7 @@ const RequireAuth = ({ children, requires, page }: RequireAuthProps) => {
         }
         if (!activeProfile) {
             return (
-                <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-6 text-center">
+                <div className="min-h-screen bg-page flex flex-col items-center justify-center gap-4 px-6 text-center">
                     <p className="text-muted-foreground">
                         {t('auth.errors.serverUnreachable')}
                     </p>
@@ -91,7 +91,7 @@ const RequireAuth = ({ children, requires, page }: RequireAuthProps) => {
 
     if (isLoading && !activeProfile) {
         return (
-            <div className="min-h-screen bg-background flex flex-col items-center justify-center">
+            <div className="min-h-screen bg-page flex flex-col items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-primary opacity-50" />
             </div>
         );
@@ -128,7 +128,7 @@ const RequireAuth = ({ children, requires, page }: RequireAuthProps) => {
         // раньше чем сервер успеет ответить.
         if (permissions.isLoading) {
             return (
-                <div className="min-h-screen bg-background flex flex-col items-center justify-center">
+                <div className="min-h-screen bg-page flex flex-col items-center justify-center">
                     <Loader2 className="h-8 w-8 animate-spin text-primary opacity-50" />
                 </div>
             );
@@ -140,7 +140,7 @@ const RequireAuth = ({ children, requires, page }: RequireAuthProps) => {
         // вместо того, чтобы чинить запрос.
         if (permissions.isError) {
             return (
-                <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-6 text-center">
+                <div className="min-h-screen bg-page flex flex-col items-center justify-center gap-4 px-6 text-center">
                     <p className="max-w-prose text-muted-foreground">
                         {t(
                             'auth.errors.permissionsUnavailable',

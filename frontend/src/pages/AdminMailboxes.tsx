@@ -167,7 +167,7 @@ const AdminMailboxes: React.FC = () => {
     return (
         <Shell>
             <div className="flex items-start justify-between gap-4 mb-6 flex-wrap">
-                <h1 className="text-3xl font-bold">{t('admin.mailboxes.title', 'Корпоративные ящики')}</h1>
+                <h1 className="page-title">{t('admin.mailboxes.title', 'Корпоративные ящики')}</h1>
                 <Button onClick={() => setCreateOpen(true)} className="gap-2">
                     <Plus className="h-4 w-4" /> {t('admin.mailboxes.create', 'Создать ящик')}
                 </Button>
@@ -326,7 +326,7 @@ export default AdminMailboxes;
 // ─── Subcomponents ───────────────────────────────────────────────────────────
 
 const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-page flex flex-col">
         <Header />
         <main className="flex-1 container mx-auto px-4 py-8">
             <BackToProfile className="mb-4" />

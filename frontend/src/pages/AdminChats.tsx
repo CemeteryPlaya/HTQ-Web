@@ -86,7 +86,7 @@ const AdminChats = () => {
     // Auth bypass check is usually handled by interceptor logic routing to /login
     // but we can show access denied if query fails
     if (roomsError) return (
-        <div className="min-h-screen bg-background flex flex-col">
+        <div className="min-h-screen bg-page flex flex-col">
             <Header />
             <main className="flex-1 container mx-auto px-4 py-8 flex items-center justify-center">
                 <div className="text-center">
@@ -99,7 +99,7 @@ const AdminChats = () => {
     );
 
     return (
-        <div className="min-h-screen bg-background flex flex-col">
+        <div className="min-h-screen bg-page flex flex-col">
             <Header />
             <main className="flex-1 container mx-auto px-4 py-8">
                 {selectedRoomId ? (
@@ -205,7 +205,7 @@ const AdminChats = () => {
 
                             <div className="flex items-center gap-2">
                                 <MessageCircle className="h-8 w-8 text-primary" />
-                                <h1 className="text-3xl font-bold">{t('admin.chats.title', 'Управление чатами')}</h1>
+                                <h1 className="page-title">{t('admin.chats.title', 'Управление чатами')}</h1>
                             </div>
                         </div>
                         <div className="bg-card rounded-lg border">

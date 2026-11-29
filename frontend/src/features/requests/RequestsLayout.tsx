@@ -3,10 +3,11 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 
 import { Header } from '@/components/Header';
 import { BackToProfile } from '@/components/BackToProfile';
+import { SectionNav, SectionRibbon } from '@/components/layout/SectionNav';
 import {
   BarChart3, Database, FolderKanban, Layers, LineChart, Table2, Inbox as InboxIcon,
 } from 'lucide-react';
@@ -37,9 +38,17 @@ export const RequestsLayout: React.FC<Props> = ({ title, subtitle, actions, chil
   const permissions = usePermissions();
   const isAdmin = permissions.atLeast('approvals', 'admin');
   const visibleNavItems = requestsNavItems.filter((item) => !item.adminOnly || isAdmin);
+  const navItems = visibleNavItems.map((item) => ({
+    to: item.to,
+    icon: item.icon,
+    label: t(item.labelKey),
+    active: item.to === '/requests'
+      ? location.pathname === '/requests'
+      : location.pathname.startsWith(item.to),
+  }));
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-page flex flex-col">
       <Header />
       <main className="flex-1">
         <div className="container mx-auto px-4 py-8">
@@ -49,60 +58,19 @@ export const RequestsLayout: React.FC<Props> = ({ title, subtitle, actions, chil
             <div className="flex flex-wrap items-end justify-between gap-4">
               {/* Надписи раздела над заголовком нет: раздел виден по меню слева. */}
               <div>
-                <h1 className="font-display text-3xl font-semibold text-foreground">{title}</h1>
-                {subtitle && <p className="text-muted-foreground">{subtitle}</p>}
+                <h1 className="page-title">{title}</h1>
+                {subtitle && <p className="page-subtitle">{subtitle}</p>}
               </div>
               {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
             </div>
           </div>
 
-          <div className="mb-6 flex items-center gap-2 overflow-x-auto rounded-xl border bg-card/70 p-2 shadow-[var(--shadow-soft)] lg:hidden">
-            {visibleNavItems.map((item) => {
-              const active = item.to === '/requests'
-                ? location.pathname === '/requests'
-                : location.pathname.startsWith(item.to);
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-                    active
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  }`}
-                >
-                  <item.icon className="h-4 w-4" />
-                  {t(item.labelKey)}
-                </Link>
-              );
-            })}
-          </div>
+          {/* Меню раздела — общий вид (components/layout/SectionNav). */}
+          <SectionRibbon items={navItems} />
 
-          <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)] items-start">
+          <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)] items-start">
             <aside className="hidden lg:block">
-              <div className="rounded-2xl border bg-card/70 p-4 shadow-[var(--shadow-soft)]">
-                <nav className="flex flex-col gap-2">
-                  {visibleNavItems.map((item) => {
-                    const active = item.to === '/requests'
-                      ? location.pathname === '/requests'
-                      : location.pathname.startsWith(item.to);
-                    return (
-                      <Link
-                        key={item.to}
-                        to={item.to}
-                        className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                          active
-                            ? 'bg-primary text-primary-foreground'
-                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                        }`}
-                      >
-                        <item.icon className="h-4 w-4" />
-                        {t(item.labelKey)}
-                      </Link>
-                    );
-                  })}
-                </nav>
-              </div>
+              <SectionNav groups={[{ key: 'requests', items: navItems }]} />
             </aside>
 
             <div className="space-y-6 min-w-0 w-full">

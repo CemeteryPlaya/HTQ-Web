@@ -116,7 +116,7 @@ const MyProfile = () => {
 
     if (isLoading && !profile) {
         return (
-            <div className="min-h-screen bg-background flex flex-col">
+            <div className="min-h-screen bg-page flex flex-col">
                 <Header />
                 <main className="flex-1 container mx-auto px-4 py-16 flex items-center justify-center">
                     <div className="flex items-center gap-3 text-muted-foreground animate-pulse">
@@ -130,7 +130,7 @@ const MyProfile = () => {
 
     if (error && !profile) {
         return (
-            <div className="min-h-screen bg-background flex flex-col">
+            <div className="min-h-screen bg-page flex flex-col">
                 <Header />
                 <main className="flex-1 container mx-auto px-4 py-16 flex items-center justify-center">
                     <div className="text-center space-y-3">
@@ -145,7 +145,7 @@ const MyProfile = () => {
     }
 
     return (
-        <div className="min-h-screen bg-background flex flex-col">
+        <div className="min-h-screen bg-page flex flex-col">
             <Header />
 
             <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -176,7 +176,7 @@ const MyProfile = () => {
 
                     {/* Page Title Header */}
                     <div className="order-1 flex items-center justify-between lg:col-span-12 lg:row-start-1">
-                        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{t('profile.title', 'Мой профиль')}</h1>
+                        <h1 className="page-title">{t('profile.title', 'Мой профиль')}</h1>
                     </div>
 
                     {profile && (

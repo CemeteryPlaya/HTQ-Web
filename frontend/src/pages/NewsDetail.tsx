@@ -125,7 +125,7 @@ const NewsDetail = () => {
   );
 
   return (
-    <div className="min-h-screen bg-background relative overflow-hidden">
+    <div className="min-h-screen bg-page relative overflow-hidden">
       {/* Decorative Background */}
       <div className="pointer-events-none absolute left-1/2 top-0 -z-10 h-[800px] w-[100%] -translate-x-1/2 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/10 via-background to-background dark:from-primary/5" />
 

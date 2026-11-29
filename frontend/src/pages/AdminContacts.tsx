@@ -66,7 +66,7 @@ const AdminContacts = () => {
     const status = err?.response?.status ?? err?.status;
     const detail = err?.response?.data || err?.message;
     return (
-      <div className="min-h-screen bg-background flex flex-col">
+      <div className="min-h-screen bg-page flex flex-col">
         <Header />
         <main className="flex-1 container mx-auto px-4 py-8">
           <div className="text-center">
@@ -88,7 +88,7 @@ const AdminContacts = () => {
 
   if (!isLoading && !contacts) {
     return (
-      <div className="min-h-screen bg-background flex flex-col">
+      <div className="min-h-screen bg-page flex flex-col">
         <Header />
         <main className="flex-1 container mx-auto px-4 py-8">
           <div className="text-center p-12 bg-card rounded-lg border">
@@ -102,12 +102,12 @@ const AdminContacts = () => {
 
   if (contacts && contacts.length === 0) {
     return (
-      <div className="min-h-screen bg-background flex flex-col">
+      <div className="min-h-screen bg-page flex flex-col">
         <Header />
         <main className="flex-1 container mx-auto px-4 py-8">
           <div className="mb-6 flex flex-col gap-4">
             <BackToProfile />
-            <h1 className="text-3xl font-bold">{t('admin.contacts.title', 'Contact Requests')}</h1>
+            <h1 className="page-title">{t('admin.contacts.title', 'Contact Requests')}</h1>
           </div>
           <div className="bg-card rounded-lg border p-6">
             <p className="text-muted-foreground">{t('admin.contacts.noRequests', 'No contact requests found.')}</p>
@@ -118,12 +118,12 @@ const AdminContacts = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-page flex flex-col">
       <Header />
       <main className="flex-1 container mx-auto px-4 py-8">
         <div className="mb-6 flex flex-col gap-4">
           <BackToProfile />
-          <h1 className="text-3xl font-bold">{t('admin.contacts.title', 'Contact Requests')}</h1>
+          <h1 className="page-title">{t('admin.contacts.title', 'Contact Requests')}</h1>
         </div>
         <div className="bg-card rounded-lg border">
           <Table>

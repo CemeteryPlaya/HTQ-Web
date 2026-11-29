@@ -67,6 +67,7 @@ import { tenderMenuHref, tenderModules, tenderModuleVisible } from '@/features/t
 import { useServiceStatus } from '@/hooks/useServiceStatus';
 import { grafanaSsoUrl } from '@/lib/monitoring';
 import { cn } from '@/lib/utils';
+import { sectionNavItemClass } from '@/components/layout/sectionNavStyles';
 
 type Props = {
     /**
@@ -102,12 +103,9 @@ type ItemProps = ItemConfig & {
 };
 
 const SidebarItem: React.FC<ItemProps> = ({ to, icon: Icon, label, badge, external, matchPrefix, onClick }) => {
+    // Вид пункта — общий для меню разделов (components/layout/sectionNavStyles).
     const linkClasses = ({ isActive }: { isActive: boolean }) =>
-        cn(
-            'group relative flex min-h-[44px] items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150 sm:min-h-0',
-            'text-muted-foreground hover:bg-accent/80 hover:text-foreground',
-            isActive && 'bg-primary/10 text-primary font-semibold border-l-2 border-primary pl-2.5 shadow-2xs',
-        );
+        cn('relative max-sm:min-h-[44px]', sectionNavItemClass(isActive));
 
     const content = (
         <>
@@ -121,10 +119,7 @@ const SidebarItem: React.FC<ItemProps> = ({ to, icon: Icon, label, badge, extern
         return (
             <a
                 href={to}
-                className={cn(
-                    'group flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150',
-                    'text-muted-foreground hover:bg-accent/80 hover:text-foreground',
-                )}
+                className={cn('max-sm:min-h-[44px]', sectionNavItemClass(false))}
                 onClick={onClick}
             >
                 {content}
@@ -211,13 +206,13 @@ const SidebarSection: React.FC<SectionProps> = ({ id, title, children, count, fo
                 aria-expanded={expanded}
                 aria-controls={contentId}
                 className={cn(
-                    'flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5',
-                    'text-xs font-bold uppercase tracking-wider transition-colors sm:min-h-0',
-                    // Раскрытое состояние помечено фоном, цветом текста, счётчиком
-                    // и поворотом шеврона: по одному шеврону в 14px его не видно.
+                    'flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md px-3 py-1.5',
+                    'text-xs font-semibold transition-colors sm:min-h-0',
+                    // Раскрытое состояние помечено цветом текста, счётчиком и
+                    // поворотом шеврона: по одному шеврону в 14px его не видно.
                     expanded
-                        ? 'bg-accent/60 text-foreground'
-                        : 'text-muted-foreground/80 hover:bg-accent/40 hover:text-foreground',
+                        ? 'text-foreground'
+                        : 'text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground',
                 )}
             >
                 <span className="truncate">{title}</span>
@@ -521,7 +516,7 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
     const isSearching = Boolean(searchQuery.trim());
 
     return (
-        <aside className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border bg-card p-3 shadow-xs space-y-4 scrollbar-thin">
+        <aside className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto py-1 space-y-4 scrollbar-thin">
             {/* Quick Search */}
             <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, startOfWeek, endOfWeek } from 'date-fns';
 import { ru, enUS } from 'date-fns/locale';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Clock, CalendarDays, ListFilter, Video, Pencil, Trash2, Users, Check as CheckIcon, XCircle } from 'lucide-react';
+import { Calendar as CalendarIcon, ChevronDown, ChevronLeft, ChevronRight, Plus, Clock, CalendarDays, ListFilter, Video, Pencil, Trash2, Users, Check as CheckIcon, XCircle } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,13 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { fetchCalendarTimeline, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent, fetchProductionCalendar, updateProductionDay, fetchCalendarUserOptions, rsvpCalendarEvent, fetchCalendarEvents } from '@/api/calendar';
 import { fetchDepartments } from '@/api/hr';
@@ -366,35 +373,63 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
         <div className="flex flex-col gap-6">
             {/* Header Actions */}
             <div className={cn(
-                "flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-card/50 rounded-3xl border backdrop-blur-sm shadow-xl shadow-foreground/5 transition-all hover:shadow-primary/5",
-                compact ? "p-4" : "p-6"
+                // Одна строка и на телефоне (аудит 29.11.2026, rl-02): месяц,
+                // «Сегодня», вид и «+». Вид на телефоне — меню из значка.
+                // flex-wrap — запасной выход на самых узких экранах: правая
+                // группа уходит на вторую строку, а не за край.
+                "flex flex-wrap items-center justify-between gap-2 md:gap-4 bg-card/50 rounded-3xl border backdrop-blur-sm shadow-xl shadow-foreground/5 transition-all hover:shadow-primary/5",
+                // На телефоне панель без своей карточки — прямо на подложке:
+                // так ей хватает ширины на одну строку.
+                "max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:p-0 max-md:shadow-none max-md:backdrop-blur-none",
+                compact ? "md:p-4" : "md:p-6"
             )}>
-                {/* flex-wrap: стрелки + название месяца + «Сегодня» в одну
-                    строку на 360px не помещаются и выталкивали кнопку за экран. */}
-                <div className="flex flex-wrap items-center gap-2 md:gap-4">
+                <div className="flex min-w-0 items-center gap-1 md:gap-4">
                     <Button variant="outline" size="icon" onClick={handlePrevMonth} aria-label="Previous month" className="rounded-xl md:rounded-2xl shadow-none hover:bg-primary/5 w-8 h-8 md:w-10 md:h-10">
                         <ChevronLeft className="h-4 w-4" />
                     </Button>
                     <div className="flex flex-col items-center">
                         <h2 className={cn(
-                            "font-bold text-center capitalize tracking-tight",
-                            compact ? "text-lg min-w-[120px]" : "text-xl min-w-[140px] sm:text-2xl sm:min-w-[200px]"
+                            "hidden font-bold text-center capitalize tracking-tight whitespace-nowrap md:block",
+                            compact ? "text-lg md:min-w-[120px]" : "text-2xl md:min-w-[200px]"
                         )}>
                             {format(currentDate, 'LLLL yyyy', { locale: dateLocale })}
                         </h2>
+                        {/* Телефон: месяц коротко и он же — меню вида (сетка или
+                            список), чтобы панель уместилась в одну строку. */}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger
+                                className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-1.5 text-base font-bold capitalize tracking-tight whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+                                aria-label={t('hr.calendar.view.label', 'Вид')}
+                            >
+                                <span>{format(currentDate, 'LLL yyyy', { locale: dateLocale })}</span>
+                                <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start">
+                                <DropdownMenuRadioGroup value={view} onValueChange={(v) => setView(v as 'month' | 'timeline')}>
+                                    <DropdownMenuRadioItem value="month">
+                                        <CalendarDays className="mr-2 h-4 w-4" aria-hidden />
+                                        {t('hr.calendar.view.grid')}
+                                    </DropdownMenuRadioItem>
+                                    <DropdownMenuRadioItem value="timeline">
+                                        <ListFilter className="mr-2 h-4 w-4" aria-hidden />
+                                        {t('hr.calendar.view.list')}
+                                    </DropdownMenuRadioItem>
+                                </DropdownMenuRadioGroup>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
                     <Button variant="outline" size="icon" onClick={handleNextMonth} aria-label="Next month" className="rounded-xl md:rounded-2xl shadow-none hover:bg-primary/5 w-8 h-8 md:w-10 md:h-10">
                         <ChevronRight className="h-4 w-4" />
                     </Button>
                     {!compact && (
-                        <Button variant="ghost" onClick={handleToday} className="text-muted-foreground hover:text-primary transition-colors font-semibold">
+                        <Button variant="ghost" onClick={handleToday} className="px-2 text-[13px] text-muted-foreground hover:text-primary transition-colors font-semibold md:px-4 md:text-sm">
                             {t('hr.calendar.today')}
                         </Button>
                     )}
                 </div>
 
-                <div className="flex items-center gap-3">
-                    <Tabs value={view} onValueChange={(v) => setView(v as any)} className="bg-muted/50 p-1 rounded-2xl">
+                <div className="flex shrink-0 items-center gap-1.5 md:gap-3">
+                    <Tabs value={view} onValueChange={(v) => setView(v as any)} className="hidden bg-muted/50 p-1 rounded-2xl md:block">
                         <TabsList className="bg-transparent border-none">
                             <TabsTrigger value="month" className="rounded-xl data-[state=active]:bg-card data-[state=active]:shadow-sm px-2 md:px-4">
                                 <CalendarDays className="h-4 w-4 mr-0 md:mr-2" /> 
@@ -417,10 +452,10 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                         <DialogTrigger asChild>
                             <Button className={cn(
                                 "rounded-xl md:rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/20 font-bold",
-                                compact ? "h-9 px-3" : "h-11 px-6 text-base"
+                                compact ? "h-9 px-3" : "h-10 w-10 px-0 md:h-11 md:w-auto md:px-6 md:text-base"
                             )}>
                                 <Plus className="h-5 w-5 mr-0 md:mr-2" />
-                                <span className="hidden md:inline">{t('hr.common.add')}</span>
+                                <span className="sr-only md:not-sr-only md:inline">{t('hr.common.add')}</span>
                             </Button>
                         </DialogTrigger>
                         <DialogContent className="max-w-xl max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[2rem] border-none shadow-2xl p-0">

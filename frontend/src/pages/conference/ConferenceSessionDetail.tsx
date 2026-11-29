@@ -146,7 +146,7 @@ const ConferenceSessionDetailPage: React.FC = () => {
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+          <h1 className="page-title">
             {session.title || t('conference.history.untitled', 'Встреча без названия')}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -211,7 +211,7 @@ const ConferenceSessionDetailPage: React.FC = () => {
 };
 
 const PageShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="min-h-screen bg-background flex flex-col">
+  <div className="min-h-screen bg-page flex flex-col">
     <Header />
     <main className="flex-1 container mx-auto py-8 px-4 max-w-5xl animate-in fade-in duration-500">
       {children}

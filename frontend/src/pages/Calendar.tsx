@@ -8,16 +8,16 @@ const Calendar = () => {
     const { t } = useTranslation();
 
     return (
-        <div className="min-h-screen bg-background flex flex-col">
+        <div className="min-h-screen bg-page flex flex-col">
             <Header />
             <main className="flex-1 container mx-auto py-8 px-4 max-w-7xl animate-in fade-in duration-700">
                 <BackToProfile />
 
-                <div className="mb-8 pl-1">
-                    <h1 className="text-4xl font-black tracking-tight mb-2 bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+                <div className="mb-6">
+                    <h1 className="page-title">
                         {t('hr.calendar.title')}
                     </h1>
-                    <p className="text-muted-foreground font-medium text-lg italic opacity-80">
+                    <p className="page-subtitle">
                         {t('hr.calendar.subtitle')}
                     </p>
                 </div>

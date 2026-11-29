@@ -320,7 +320,7 @@ const AdminInfrastructure = () => {
 
     if (isLoading) {
         return (
-            <div className="min-h-screen bg-background flex flex-col">
+            <div className="min-h-screen bg-page flex flex-col">
                 <Header />
                 <main className="flex-1 flex items-center justify-center">
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -331,7 +331,7 @@ const AdminInfrastructure = () => {
 
     if (error || !visibleData) {
         return (
-            <div className="min-h-screen bg-background flex flex-col">
+            <div className="min-h-screen bg-page flex flex-col">
                 <Header />
                 <main className="flex-1 container mx-auto px-4 py-8 flex items-center justify-center">
                     <Alert variant="destructive" className="max-w-xl">
@@ -347,7 +347,7 @@ const AdminInfrastructure = () => {
     }
 
     return (
-        <div className="min-h-screen bg-background flex flex-col">
+        <div className="min-h-screen bg-page flex flex-col">
             <Header />
             <main className="flex-1 container mx-auto px-4 py-8">
                 <div className="mb-6 flex flex-col gap-4">
@@ -356,7 +356,7 @@ const AdminInfrastructure = () => {
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
                         <div>
                             <div className="flex flex-wrap items-center gap-2">
-                                <h1 className="text-3xl font-bold">{t('profile.sidebar.infrastructure')}</h1>
+                                <h1 className="page-title">{t('profile.sidebar.infrastructure')}</h1>
                                 {visibleData.environment && (
                                     <Badge variant={visibleData.environment === 'production' ? 'destructive' : 'outline'}>
                                         env: {visibleData.environment}

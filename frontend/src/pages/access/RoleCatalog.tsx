@@ -187,12 +187,12 @@ const RoleCatalog = () => {
   });
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="flex min-h-screen flex-col bg-page">
       <Header />
       <main className="container mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-8">
         <BackToProfile />
       <div>
-        <h1 className="text-2xl font-bold">
+        <h1 className="page-title">
           {t('access.catalog.title', 'Каталог ролей')}
         </h1>
         <p className="text-sm text-muted-foreground">

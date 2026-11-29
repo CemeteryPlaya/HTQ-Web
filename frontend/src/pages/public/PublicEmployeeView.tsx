@@ -131,7 +131,7 @@ const PublicEmployeeView = () => {
 
   if (state === 'loading') {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-background">
+      <div className="flex min-h-[100dvh] flex-col bg-page">
         <GuestHeader />
         <div className="flex flex-1 items-center justify-center">
           <div className="text-sm text-muted-foreground">{t('share.employee.loading')}</div>
@@ -142,7 +142,7 @@ const PublicEmployeeView = () => {
 
   if (state === 'gone' || state === 'error') {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-background">
+      <div className="flex min-h-[100dvh] flex-col bg-page">
         <GuestHeader />
         <div className="flex flex-1 items-center justify-center p-6">
           <div className="max-w-sm space-y-3 text-center">
@@ -159,7 +159,7 @@ const PublicEmployeeView = () => {
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-background">
+    <div className="flex min-h-[100dvh] flex-col bg-page">
       <GuestHeader label={data?.label} />
 
       <main className="flex-1 px-3 py-6 sm:px-6">

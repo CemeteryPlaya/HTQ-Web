@@ -655,6 +655,7 @@
       "subtitle": "Work schedule, holidays and deadlines",
       "today": "Today",
       "view": {
+        "label": "View",
         "grid": "Grid",
         "list": "List"
       },
@@ -2948,6 +2949,7 @@
       "projects": "Projects",
       "daily": "Daily log",
       "projectDaily": "Project staff reports",
+      "sections": "Task sections",
       "searchSections": "Search sections...",
       "noSections": "No sections found",
       "categories": {
@@ -7245,6 +7247,8 @@
     }
   },
   "nav": {
+    "profile": "Profile",
+    "bottom": "Sections",
     "messenger": "Chats",
     "email": "Mail",
     "files": "Files"

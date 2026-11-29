@@ -46,7 +46,7 @@ export function NoAccess({ requires }: NoAccessProps) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="flex min-h-screen flex-col bg-page">
       <Header />
       <main
         data-testid="no-access"

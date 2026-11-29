@@ -19,7 +19,7 @@ const Login = () => {
     };
 
     return (
-        <div className="min-h-screen bg-background flex flex-col">
+        <div className="min-h-screen bg-page flex flex-col">
             <Header />
             <main className="flex-1 container mx-auto px-4 py-8 flex items-center justify-center">
                 <div className="w-full max-w-md">

@@ -87,11 +87,11 @@ export default function NotificationSettings() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-page flex flex-col">
       <Header />
       <main className="flex-1 container mx-auto py-8 px-4 max-w-2xl">
         <BackToProfile className="mb-4" />
-        <h1 className="text-3xl font-bold tracking-tight mb-2">
+        <h1 className="page-title mb-2">
           {t('notifications.settings.title', 'Настройки уведомлений')}
         </h1>
         <p className="text-muted-foreground mb-6">

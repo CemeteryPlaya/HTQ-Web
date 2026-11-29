@@ -60,11 +60,11 @@ const HRLogs = () => {
   });
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-page flex flex-col">
       <Header />
       <main className="flex-1 container mx-auto px-4 py-8">
         <BackToProfile className="mb-4" />
-        <h1 className="text-3xl font-bold mb-2">{t('hr.pages.logs.title')}</h1>
+        <h1 className="page-title mb-2">{t('hr.pages.logs.title')}</h1>
         <p className="text-muted-foreground mb-6">{t('hr.pages.logs.subtitle')}</p>
 
         <div className="flex gap-4 mb-4 flex-wrap">

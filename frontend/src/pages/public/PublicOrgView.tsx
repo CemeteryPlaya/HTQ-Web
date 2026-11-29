@@ -228,7 +228,7 @@ const PublicOrgView = () => {
 
   if (state === 'loading') {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-background">
+      <div className="flex min-h-[100dvh] flex-col bg-page">
         <GuestHeader lang={guestLanguage()} />
         <div className="flex flex-1 items-center justify-center">
           <div className="text-sm text-muted-foreground">{TEXT[guestLanguage()].loading}</div>
@@ -239,7 +239,7 @@ const PublicOrgView = () => {
 
   if (state === 'gone' || state === 'error') {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-background">
+      <div className="flex min-h-[100dvh] flex-col bg-page">
         <GuestHeader lang={guestLanguage()} />
         <div className="flex flex-1 items-center justify-center p-6">
           <div className="max-w-sm space-y-3 text-center">
@@ -264,7 +264,7 @@ const PublicOrgView = () => {
       : data?.tree ?? { nodes: [], edges: [] };
 
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-background">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-page">
       <GuestHeader label={data?.label} lang={viewLang} />
 
       <div className="shrink-0 border-b bg-card/60">

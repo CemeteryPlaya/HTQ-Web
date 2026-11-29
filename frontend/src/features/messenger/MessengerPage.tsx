@@ -1839,7 +1839,7 @@ const MessengerPage: React.FC = () => {
     // =========================================================================
 
     return (
-        <div className="min-h-screen bg-background flex flex-col">
+        <div className="min-h-screen bg-page flex flex-col">
             <Header />
             <main className="flex-1 container mx-auto px-0 sm:px-4 py-2 sm:py-6 pb-24 sm:pb-6 max-w-6xl flex flex-col">
                 <div className="mb-3 px-4 sm:px-0">

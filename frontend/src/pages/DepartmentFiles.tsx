@@ -331,7 +331,7 @@ const DepartmentFiles: React.FC = () => {
             <p className="text-sm text-muted-foreground text-center max-w-xs">
               {t('files.noDepartment')}
             </p>
-            <BackToProfile className="mb-0 mt-2" />
+            <BackToProfile className="mb-0 mt-2" keepOnPhone />
           </CardContent>
         </Card>
       </div>
@@ -353,14 +353,14 @@ const DepartmentFiles: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 py-6 pb-24 md:pb-6">
         {/* ── Header ── */}
         <div className="mb-6 flex flex-col gap-4">
-          <BackToProfile className="mb-0" />
+          <BackToProfile className="mb-0" keepOnPhone />
 
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-gradient-to-br from-primary/20 to-primary/10 shadow-lg shadow-primary/5">
                 <HardDrive className="h-6 w-6 text-primary" />
               </div>
-              <h1 className="text-2xl font-bold bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
+              <h1 className="page-title">
                 {t('profile.sidebar.departmentFiles')}
               </h1>
             </div>

@@ -113,12 +113,12 @@ const CompanyRegistry = () => {
   });
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="flex min-h-screen flex-col bg-page">
       <Header />
       <main className="container mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-8">
         <BackToProfile />
         <div>
-          <h1 className="text-2xl font-bold">{t('companies.title', 'Компании группы')}</h1>
+          <h1 className="page-title">{t('companies.title', 'Компании группы')}</h1>
           <p className="text-sm text-muted-foreground">
             {t('companies.subtitle', 'Дерево владения: холдинг и дочерние общества. Каждая компания — своя схема данных.')}
           </p>

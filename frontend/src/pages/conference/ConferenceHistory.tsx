@@ -140,13 +140,13 @@ const ConferenceHistory: React.FC = () => {
   ), [t, total, recordedTotal]);
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-page flex flex-col">
       <Header />
       <main className="flex-1 container mx-auto py-8 px-4 max-w-5xl animate-in fade-in duration-500">
         <BackToProfile className="mb-4" />
 
         <div className="mb-6 min-w-0">
-          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
+          <h1 className="page-title flex items-center gap-3">
             <Video className="h-7 w-7 shrink-0 text-primary" />
             <span className="truncate">
               {t('conference.overview.pageTitle', 'Мои видеоконференции')}

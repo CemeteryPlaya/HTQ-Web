@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 export default {
   darkMode: ["class"],
@@ -22,6 +23,10 @@ export default {
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
+        // Подложка страницы и заливка второстепенных кнопок спокойного вида
+        // (src/index.css, data-ui="calm"); в прежнем виде совпадают с фоном и muted.
+        page: "hsl(var(--page))",
+        control: "hsl(var(--control))",
         foreground: "hsl(var(--foreground))",
         primary: {
           DEFAULT: "hsl(var(--primary))",
@@ -118,5 +123,14 @@ export default {
       },
     },
   },
-  plugins: [require("tailwindcss-animate"), require("@tailwindcss/typography")],
+  plugins: [
+    require("tailwindcss-animate"),
+    require("@tailwindcss/typography"),
+    // `calm:` — новый спокойный вид (аудит 29.11.2026). Признак на <html> ставит
+    // UiStyleScope; у БЗО, тендера, согласований и архива договоров его нет,
+    // и там kit выглядит по-прежнему (src/lib/ux/uiStyle.ts).
+    plugin(({ addVariant }) => {
+      addVariant("calm", 'html[data-ui="calm"] &');
+    }),
+  ],
 } satisfies Config;

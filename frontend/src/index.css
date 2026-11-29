@@ -678,3 +678,133 @@ img, svg, video, canvas {
     --mobile-offset-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * Спокойный вид (аудит вида 29.11.2026, решения владельца st-01…st-08,
+ * mb-01…mb-08). Действует там, где на <html> стоит data-ui="calm", —
+ * везде, кроме БЗО, тендера, согласований и архива договоров
+ * (src/lib/ux/uiStyle.ts). В kit тот же вид — классами с вариантом `calm:`.
+ * ─────────────────────────────────────────────────────────────────────────── */
+@layer base {
+  :root {
+    /* Подложка страницы: по умолчанию совпадает с фоном (прежний вид). */
+    --page: var(--background);
+    /* Заливка второстепенных кнопок. */
+    --control: var(--muted);
+    --card-shadow-calm: 0 1px 2px hsl(220 25% 20% / 0.04), 0 6px 20px -10px hsl(220 25% 20% / 0.1);
+  }
+
+  html[data-ui="calm"] {
+    --page: 220 16% 97%;
+    --control: 220 14% 93%;
+  }
+
+  html[data-ui="calm"].dark {
+    --page: 210 16% 10%;
+    --control: 210 15% 20%;
+    --card-shadow-calm: 0 1px 2px hsl(210 20% 4% / 0.3), 0 8px 24px -12px hsl(210 20% 4% / 0.5);
+  }
+
+  html[data-ui="calm"] body {
+    background-color: hsl(var(--page));
+  }
+
+  /* Карточки из разметки страниц (не Card из kit): рамка почти прозрачная, мягкая
+     тень. Нулевая специфичность — классы самой карточки (свой цвет рамки, своя
+     тень) главнее. */
+  :where(html[data-ui="calm"] main) :where(.bg-card.border, .bg-card\/80.border, .bg-card\/85.border, .bg-card\/70.border) {
+    border-color: hsl(var(--border) / 0.6);
+    box-shadow: var(--card-shadow-calm);
+  }
+
+  :where(html[data-ui="calm"] main .bg-card) :where(.bg-card.border) {
+    box-shadow: none;
+  }
+
+  /* Подписи полей и групп на рабочих экранах — обычным регистром, без разрядки
+     (st-03). Значки статусов (`rounded…`) и сайт для гостей не трогаем. */
+  html[data-ui="calm"][data-area="work"] main :is(p, div, h2, h3, h4, label, dt, th).uppercase,
+  html[data-ui="calm"][data-area="work"] main span.uppercase:not([class*="rounded"]) {
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  /* Таблицы: цифры одинаковой ширины (st-07). */
+  html[data-ui="calm"] main table td {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /* Заголовок рабочей страницы (st-03): один на всех разделах. */
+  .page-title {
+    @apply font-display text-[1.75rem] font-bold leading-[1.12] tracking-[-0.022em] text-foreground sm:text-[1.875rem] sm:leading-[1.15];
+  }
+
+  .page-subtitle {
+    @apply mt-1 text-[15px] leading-snug text-muted-foreground;
+  }
+}
+
+/* Таблица на телефоне — список карточек (mb-04, mb-05). Ячейкам подписи колонок
+   ставит Table из kit (`data-label`), сам режим включается признаком
+   `data-stack` на таблице (3–9 колонок, см. components/ui/table.tsx). */
+@media (max-width: 639px) {
+  html[data-ui="calm"] table[data-stack="on"],
+  html[data-ui="calm"] table[data-stack="on"] > tbody,
+  html[data-ui="calm"] table[data-stack="on"] > tbody > tr,
+  html[data-ui="calm"] table[data-stack="on"] > tbody > tr > td {
+    display: block;
+    width: auto;
+    min-width: 0;
+  }
+
+  html[data-ui="calm"] table[data-stack="on"] > thead {
+    display: none;
+  }
+
+  html[data-ui="calm"] table[data-stack="on"] > tbody > tr {
+    padding: 0.75rem 1rem;
+  }
+
+  html[data-ui="calm"] table[data-stack="on"] > tbody > tr > td {
+    height: auto;
+    padding: 0.1875rem 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  html[data-ui="calm"] table[data-stack="on"] > tbody > tr > td[data-primary] {
+    padding-bottom: 0.375rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  html[data-ui="calm"] table[data-stack="on"] > tbody > tr > td[data-label]:not([data-primary])::before {
+    content: attr(data-label);
+    display: inline-block;
+    min-width: 6rem;
+    margin-right: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: hsl(var(--muted-foreground));
+    vertical-align: baseline;
+  }
+
+  html[data-ui="calm"] table[data-stack="on"] > tbody > tr > td:empty {
+    display: none;
+  }
+
+  html[data-ui="calm"] table[data-stack="on"] > tbody > tr > td > * {
+    max-width: 100%;
+  }
+}
+
+/* Телефоны, даты и суммы в ячейках не рвутся переносом (st-07, `data-nowrap`
+   ставит Table из kit). */
+@media (min-width: 640px) {
+  html[data-ui="calm"] td[data-nowrap] {
+    white-space: nowrap;
+  }
+}

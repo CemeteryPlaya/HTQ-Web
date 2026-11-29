@@ -7,6 +7,7 @@ import Index from '@/pages/Index';
 import { AppErrorBoundary } from '@/app/components/AppErrorBoundary';
 import { PageLoader } from '@/app/components/PageLoader';
 import { ScrollToTop } from '@/app/components/ScrollToTop';
+import { UiStyleScope } from '@/components/UiStyleScope';
 import { lazyPages } from '@/app/routing/lazyPages';
 import { registerRoutePrefetch } from '@/app/routing/prefetch';
 import { protectedRoutes, publicRoutes } from '@/app/routing/routeDefinitions';
@@ -161,6 +162,7 @@ const App = () => {
       <AppErrorBoundary>
         <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <ScrollToTop />
+          <UiStyleScope />
           <BodyPointerEventsGuard />
           {showDeferredUi && (
             <Suspense fallback={null}>

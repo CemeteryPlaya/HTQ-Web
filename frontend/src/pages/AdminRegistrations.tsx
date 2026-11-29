@@ -47,14 +47,14 @@ const AdminRegistrations = () => {
   });
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-page flex flex-col">
       <Header />
       <main className="flex-1 container mx-auto px-4 py-8">
         <div className="mb-6 flex flex-col gap-4">
           <BackToProfile />
 
           <div className="flex items-center justify-between">
-            <h1 className="text-3xl font-bold">{t('admin.registrations.title')}</h1>
+            <h1 className="page-title">{t('admin.registrations.title')}</h1>
             {users && users.length > 0 && (
               <Badge variant="secondary">{users.length} {t('admin.registrations.pending')}</Badge>
             )}

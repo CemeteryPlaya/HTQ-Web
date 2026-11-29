@@ -233,12 +233,12 @@ const GroupSummary = () => {
   const columnCount = 1 + (hrOk ? 3 : 0) + (tasksOk ? 5 : 0);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="flex min-h-screen flex-col bg-page">
       <Header />
       <main className="container mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8">
         <BackToProfile />
         <div>
-          <h1 className="text-2xl font-bold">{t('holding.title', 'Сводка группы')}</h1>
+          <h1 className="page-title">{t('holding.title', 'Сводка группы')}</h1>
           <p className="text-sm text-muted-foreground">
             {t('holding.subtitle',
               'Численность, работы, бюджеты и оплаты по всем действующим компаниям группы — в той части, к которой у вас есть доступ.')}

@@ -17,7 +17,7 @@ interface Props {
 export const EmailLayout: React.FC<Props> = ({ sidebar, children, title }) => {
   const { t } = useTranslation();
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-page flex flex-col">
       <Header />
       <main className="flex-1">
         <div className="container mx-auto px-4 py-8">
@@ -25,7 +25,7 @@ export const EmailLayout: React.FC<Props> = ({ sidebar, children, title }) => {
               ссылки — доступ к почте вёл в one-way. */}
           <BackToProfile className="mb-4" />
           {title && (
-            <h1 className="mb-4 text-2xl font-semibold tracking-tight">{title}</h1>
+            <h1 className="page-title mb-4">{title}</h1>
           )}
           <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
             <aside className="lg:sticky lg:top-20 lg:self-start">

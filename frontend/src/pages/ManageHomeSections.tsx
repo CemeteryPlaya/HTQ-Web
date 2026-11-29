@@ -162,13 +162,13 @@ export default function ManageHomeSections() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-page">
       <Header />
       <main className="container-custom py-8">
         <BackToProfile />
         <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="font-display text-3xl font-bold">Главная страница</h1>
+            <h1 className="page-title">Главная страница</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Изменения появляются на сайте сразу после сохранения.
             </p>

@@ -98,7 +98,7 @@ const News = () => {
   const total = data?.pages[0]?.total ?? 0;
 
   return (
-    <div className={`min-h-screen bg-background relative overflow-hidden language-transition ${isChanging ? 'language-changing' : ''}`}>
+    <div className={`min-h-screen bg-page relative overflow-hidden language-transition ${isChanging ? 'language-changing' : ''}`}>
       {/* Decorative Background Elements */}
       <div className="pointer-events-none absolute left-0 top-0 -z-10 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/5 blur-[120px] dark:bg-primary/10" />
       <div className="pointer-events-none absolute right-0 top-1/4 -z-10 h-[500px] w-[500px] translate-x-1/3 rounded-full bg-secondary/5 blur-[100px] dark:bg-secondary/10" />

@@ -113,7 +113,7 @@ const PayrollPage = () => {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="flex min-h-screen flex-col bg-page">
       <Header />
       <main className="flex-1">
         <div className="container mx-auto space-y-6 px-4 py-8">
@@ -124,7 +124,7 @@ const PayrollPage = () => {
                 <Calculator className="h-4 w-4" aria-hidden />
                 {t('payroll.eyebrow', 'Бухгалтерия')}
               </div>
-              <h1 className="font-display text-3xl font-semibold text-foreground">
+              <h1 className="page-title">
                 {t('payroll.title', 'Начисления')}
               </h1>
               <p className="max-w-3xl text-muted-foreground">

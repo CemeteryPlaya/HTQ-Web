@@ -2366,7 +2366,7 @@ export const ConferencePage = () => {
   // ═══════════════════════════════════════════════════════════
   return (
     <TooltipProvider>
-      <div className="min-h-screen bg-background text-foreground flex flex-col relative overflow-hidden">
+      <div className="min-h-screen bg-page text-foreground flex flex-col relative overflow-hidden">
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[400px] bg-primary/10 blur-[140px] rounded-full pointer-events-none -translate-y-1/2" />
       <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-secondary/10 blur-[160px] rounded-full pointer-events-none translate-y-1/3" />
       
@@ -2380,7 +2380,7 @@ export const ConferencePage = () => {
             <div className="p-4 bg-gradient-to-br from-primary/20 to-primary/5 rounded-2xl ring-1 ring-primary/30 shadow-[0_0_30px_hsl(var(--primary)/0.2)]">
               <Video className="w-9 h-9 text-primary animate-pulse-glow" />
             </div>
-            <h1 className="text-3xl sm:text-4xl font-bold font-display tracking-tight text-foreground">
+            <h1 className="page-title">
               {t('conference.join.defaultTitle')}
             </h1>
           </div>

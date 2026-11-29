@@ -257,7 +257,7 @@ const AdminNews = () => {
 
   // Render ----------------------------------------------------------------
   return (
-    <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
+    <div className="min-h-screen flex flex-col bg-page relative overflow-hidden">
       {/* Decorative Background Elements */}
       <div className="pointer-events-none absolute left-0 top-0 -z-10 h-[600px] w-[600px] -translate-x-1/3 -translate-y-1/3 rounded-full bg-primary/5 blur-[120px] dark:bg-primary/10" />
       <div className="pointer-events-none absolute right-0 top-1/2 -z-10 h-[500px] w-[500px] translate-x-1/3 rounded-full bg-secondary/5 blur-[100px] dark:bg-secondary/10" />
@@ -268,7 +268,7 @@ const AdminNews = () => {
 
         {/* Title row */}
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between animate-fade-in-up" style={{ animationDelay: '50ms' }}>
-          <h1 className="font-display text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl md:text-5xl">
+          <h1 className="page-title">
             {t('admin.news.title')}
           </h1>
           <Button onClick={openCreate} className="rounded-full shadow-lg shadow-primary/20 hover:scale-105 transition-transform" size="lg">

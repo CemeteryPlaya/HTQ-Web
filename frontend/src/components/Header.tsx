@@ -187,7 +187,7 @@ export const Header = () => {
                   navigate('/myprofile');
                 }
               }}
-              className="md:hidden inline-flex items-center gap-1.5 min-h-[44px] min-w-[44px] px-3.5 py-2.5 rounded-full bg-muted/70 text-xs font-semibold text-foreground hover:bg-muted active:scale-95 transition-all border shadow-2xs"
+              className="md:hidden inline-flex items-center gap-1.5 min-h-[44px] min-w-[44px] px-3.5 py-2.5 rounded-full bg-muted/70 text-xs font-semibold text-foreground hover:bg-muted active:scale-95 transition-all border shadow-2xs calm:gap-1 calm:border-transparent calm:bg-transparent calm:px-1 calm:text-[15px] calm:font-medium calm:text-primary calm:shadow-none calm:hover:bg-transparent"
               aria-label={t('common.back', 'Назад')}
             >
               <ArrowLeft className="h-4 w-4 text-primary shrink-0" />

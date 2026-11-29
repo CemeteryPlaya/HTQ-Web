@@ -69,7 +69,7 @@ const AdminUsers = () => {
 
     if (isLoading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
     if (error) return (
-        <div className="min-h-screen bg-background flex flex-col">
+        <div className="min-h-screen bg-page flex flex-col">
             <Header />
             <main className="flex-1 container mx-auto px-4 py-8 flex items-center justify-center">
                 <div className="text-center">
@@ -83,14 +83,14 @@ const AdminUsers = () => {
     const formatLogin = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString() : '—';
 
     return (
-        <div className="min-h-screen bg-background flex flex-col">
+        <div className="min-h-screen bg-page flex flex-col">
             <Header />
             <main className="flex-1 container mx-auto px-4 py-8">
                 <div className="mb-6 flex flex-col gap-4">
                     <BackToProfile />
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <h1 className="text-3xl font-bold">{t('admin.users.title', 'Управление пользователями')}</h1>
+                            <h1 className="page-title">{t('admin.users.title', 'Управление пользователями')}</h1>
                             <p className="text-sm text-muted-foreground mt-1">
                                 {t('admin.users.subtitle', 'Создавайте новых пользователей и редактируйте существующих. Для прямого доступа к таблицам БД — ')}
                                 <a href="/django-admin/" className="text-primary hover:underline inline-flex items-center gap-1">Django admin <ExternalLink className="h-3 w-3"/></a>.

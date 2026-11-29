@@ -22,10 +22,25 @@ const buttonVariants = cva(
         lg: "h-11 min-h-[44px] rounded-md px-8",
         icon: "h-10 w-10 min-h-[44px] min-w-[44px] sm:min-h-10 sm:min-w-10",
       },
+      // Спокойный вид второстепенной кнопки (аудит 29.11.2026, st-06): серая
+      // заливка без обводки. Выключается, когда кнопку красит вызывающий
+      // (см. Button ниже), — иначе вариант `calm:` перебил бы его цвета.
+      calm: {
+        true: "",
+        false: "",
+      },
     },
+    compoundVariants: [
+      {
+        variant: "outline",
+        calm: true,
+        class: "calm:border-transparent calm:bg-control calm:hover:bg-control/70 calm:hover:text-foreground",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",
+      calm: true,
     },
   },
 );
@@ -36,10 +51,16 @@ export interface ButtonProps
   asChild?: boolean;
 }
 
+/** Свой фон или цвет рамки у кнопки — значит, её красит вызывающий. */
+const PAINTED =
+  /(?:^|\s)(?:[\w-]+:)*(?:bg-|border-(?:primary|destructive|red|rose|amber|yellow|emerald|green|blue|orange|white|black|zinc|neutral|slate|gray|sky|violet|purple|pink|teal|cyan|lime|indigo|fuchsia|stone))/;
+
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, calm, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
-    return <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />;
+    // Поле выбора (combobox) — это поле ввода, а не кнопка: вид как у Input.
+    const keepCalm = calm ?? (props.role !== "combobox" && !PAINTED.test(className ?? ""));
+    return <Comp className={cn(buttonVariants({ variant, size, calm: keepCalm, className }))} ref={ref} {...props} />;
   },
 );
 Button.displayName = "Button";

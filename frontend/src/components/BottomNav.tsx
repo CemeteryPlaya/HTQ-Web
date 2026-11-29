@@ -1,11 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useContractsFreeze } from '@/hooks/useContractsFreeze';
 import { bottomNavItems } from '@/app/navigation/navItems';
-import { UserCircle } from 'lucide-react';
+import { MoreHorizontal, UserCircle } from 'lucide-react';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+
+/** Сколько вкладок помещается в нижнюю панель вместе с «Ещё». */
+const MAX_TABS = 5;
 
 export const BottomNav = () => {
     const { t } = useTranslation();
@@ -14,6 +18,7 @@ export const BottomNav = () => {
         staleTime: 5 * 60 * 1000, // 5 minutes
     });
     const permissions = usePermissions();
+    const [moreOpen, setMoreOpen] = useState(false);
     // «Договоры» после переноса в БЗО — архив в меню «Закупок и оплат» (A6.2).
     const { frozen: contractsFrozen } = useContractsFreeze();
 
@@ -53,13 +58,26 @@ export const BottomNav = () => {
     // Профиль — не раздел навигации, а точка входа в личный кабинет, поэтому
     // он не в общем списке и всегда стоит первым.
     const navItems = [
-        { to: '/myprofile', icon: UserCircle, label: t('profile.title', 'Профиль') },
+        // Короткая подпись: «Мой профиль» на вкладку шириной в пятую часть экрана не помещается.
+        { to: '/myprofile', icon: UserCircle, label: t('nav.profile', 'Профиль') },
         ...items.map((item) => ({
             to: item.href,
             icon: item.icon,
             label: t(item.labelKey, item.labelFallback),
         })),
     ];
+
+    // Не больше пяти вкладок (аудит 29.11.2026, mb-02): на узком экране девять
+    // значков с подписями 10 px не читаются и в них легко промахнуться. Первые
+    // четыре — на виду, остальные — в листе «Ещё».
+    const tabs = navItems.length > MAX_TABS ? navItems.slice(0, MAX_TABS - 1) : navItems;
+    const more = navItems.length > MAX_TABS ? navItems.slice(MAX_TABS - 1) : [];
+    const isActive = (to: string) => location.pathname.startsWith(to);
+    const moreActive = more.some((item) => isActive(item.to));
+    const tabClass = (active: boolean) =>
+        `flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 transition-colors active:opacity-60 ${
+            active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+        }`;
 
     return (
         <>
@@ -73,25 +91,63 @@ export const BottomNav = () => {
                 className="md:hidden"
                 style={{ height: 'calc(4.25rem + env(safe-area-inset-bottom, 0px))' }}
             />
-            <div className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around bg-background/95 px-1 py-1.5 pb-safe backdrop-blur-lg border-t border-border/60 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] md:hidden">
-            {navItems.map((item) => {
-                const active = location.pathname.startsWith(item.to);
-                return (
-                    <Link
-                        key={item.to}
-                        to={item.to}
-                        className={`flex flex-col items-center justify-center gap-1 min-w-[48px] min-h-[44px] px-1 py-1 rounded-xl transition-all active:scale-95 ${
-                            active ? 'text-primary font-bold' : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                    >
-                        <div className={`p-1 rounded-xl transition-colors ${active ? 'bg-primary/15 text-primary' : ''}`}>
-                            <item.icon className={`h-5 w-5 ${active ? 'fill-primary/20 stroke-[2.5]' : ''}`} />
-                        </div>
-                        <span className="text-[10px] font-medium leading-none text-center">{item.label}</span>
-                    </Link>
-                );
-            })}
-            </div>
+            <nav
+                aria-label={t('nav.bottom', 'Разделы')}
+                className="fixed bottom-0 left-0 right-0 z-50 flex items-stretch justify-around border-t border-foreground/[0.08] bg-background/80 px-1 pt-1.5 pb-safe backdrop-blur-xl backdrop-saturate-150 md:hidden"
+            >
+                {tabs.map((item) => {
+                    const active = isActive(item.to);
+                    return (
+                        <Link
+                            key={item.to}
+                            to={item.to}
+                            aria-current={active ? 'page' : undefined}
+                            className={tabClass(active)}
+                        >
+                            <item.icon className={`h-6 w-6 ${active ? 'stroke-[2.25]' : 'stroke-[1.75]'}`} aria-hidden />
+                            <span className={`max-w-full truncate text-[11px] leading-tight ${active ? 'font-semibold' : 'font-medium'}`}>
+                                {item.label}
+                            </span>
+                        </Link>
+                    );
+                })}
+                {more.length > 0 && (
+                    <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+                        <SheetTrigger className={tabClass(moreActive)} aria-label={t('header.more', 'Ещё')}>
+                            <MoreHorizontal className={`h-6 w-6 ${moreActive ? 'stroke-[2.25]' : 'stroke-[1.75]'}`} aria-hidden />
+                            <span className={`max-w-full truncate text-[11px] leading-tight ${moreActive ? 'font-semibold' : 'font-medium'}`}>
+                                {t('header.more', 'Ещё')}
+                            </span>
+                        </SheetTrigger>
+                        <SheetContent
+                            side="bottom"
+                            className="max-h-[80dvh] overflow-y-auto rounded-t-[20px] border-0 px-3 pt-7 pb-[max(1rem,env(safe-area-inset-bottom))]"
+                        >
+                            <span aria-hidden className="absolute left-1/2 top-2 h-[5px] w-9 -translate-x-1/2 rounded-full bg-muted-foreground/30" />
+                            <SheetTitle className="px-3 pb-2 text-base">{t('header.more', 'Ещё')}</SheetTitle>
+                            <div className="flex flex-col">
+                                {more.map((item) => {
+                                    const active = isActive(item.to);
+                                    return (
+                                        <Link
+                                            key={item.to}
+                                            to={item.to}
+                                            onClick={() => setMoreOpen(false)}
+                                            aria-current={active ? 'page' : undefined}
+                                            className={`flex min-h-[48px] items-center gap-3 rounded-xl px-3 text-[15px] font-medium transition-colors active:bg-foreground/[0.06] ${
+                                                active ? 'bg-primary/10 text-primary' : 'text-foreground'
+                                            }`}
+                                        >
+                                            <item.icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                                            {item.label}
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                        </SheetContent>
+                    </Sheet>
+                )}
+            </nav>
         </>
     );
 };
