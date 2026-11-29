@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
+  AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight,
   ClipboardList, Search, UserCheck, Check
 } from 'lucide-react';
 
@@ -259,41 +259,36 @@ const HRDailyReports: React.FC = () => {
     >
       {/* Переключатель даты */}
       <div className="rounded-3xl border bg-card p-4 shadow-2xs flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
-            <CalendarDays className="h-5 w-5" />
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              size="icon"
-              variant="outline"
-              className="h-8 w-8 rounded-xl"
-              onClick={() => setDate((prev) => shiftDay(prev, -1))}
-            >
-              <ChevronLeft className="h-4 w-4" />
+        <div className="flex items-center gap-2">
+          <Button
+            size="icon"
+            variant="outline"
+            className="h-8 w-8 rounded-xl"
+            onClick={() => setDate((prev) => shiftDay(prev, -1))}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+
+          <DateInput
+            className="h-8 text-xs w-36 rounded-xl bg-muted/30 font-medium"
+            value={date}
+            onChange={(value) => setDate(value || today())}
+          />
+
+          <Button
+            size="icon"
+            variant="outline"
+            className="h-8 w-8 rounded-xl"
+            onClick={() => setDate((prev) => shiftDay(prev, 1))}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+
+          {date !== today() && (
+            <Button size="sm" variant="ghost" className="h-8 text-xs rounded-xl" onClick={() => setDate(today())}>
+              {t('messenger.dateToday')}
             </Button>
-
-            <DateInput
-              className="h-8 text-xs w-36 rounded-xl bg-muted/30 font-medium"
-              value={date}
-              onChange={(value) => setDate(value || today())}
-            />
-
-            <Button
-              size="icon"
-              variant="outline"
-              className="h-8 w-8 rounded-xl"
-              onClick={() => setDate((prev) => shiftDay(prev, 1))}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-
-            {date !== today() && (
-              <Button size="sm" variant="ghost" className="h-8 text-xs rounded-xl" onClick={() => setDate(today())}>
-                {t('messenger.dateToday')}
-              </Button>
-            )}
-          </div>
+          )}
         </div>
 
         <div className="text-xs font-semibold text-muted-foreground bg-muted/30 px-3 py-1.5 rounded-xl border">

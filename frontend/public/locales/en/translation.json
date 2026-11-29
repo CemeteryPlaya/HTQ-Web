@@ -2797,9 +2797,6 @@
       "holidaysOff": ", days off on public holidays",
       "shortDay": "shortened day"
     },
-    "roadmap": {
-      "treeTitle": "The tree of sites and tasks"
-    },
     "staffing": {
       "totalPayroll": "Total payroll:",
       "summary": "Budgeted: {{budgeted}} · filled: {{filled}} · vacant: {{vacant}}",
@@ -2858,12 +2855,10 @@
       "task_claim_forbidden": "You can only take on tasks of your own department",
       "task_status_initial": "A new task starts in \"Backlog\" or \"To do\""
     },
-    "title": "Tasks",
     "navigation": "Navigation",
     "projects": {
       "pageTitle": "Roadmap",
       "pageSubtitle": "Projects and directions",
-      "intro": "Group tasks by projects and directions. Expand a project to see its tasks.",
       "newProject": "New project",
       "name": "Name",
       "description": "Description",
@@ -3677,7 +3672,7 @@
       "nextRun": "Next run: {{when}}",
       "log": {
         "title": "Run log",
-        "about": "What the board automation did: runs, unmet conditions, failures and setting changes. Kept for 90 days, setting changes — forever.",
+        "about": "Runs, unmet conditions, failures and setting changes. Kept for 90 days, setting changes — forever.",
         "adminOnly": "Only the board administrator can see the run log.",
         "problems": "Problems only",
         "rule": "Automation",
@@ -3707,7 +3702,7 @@
       },
       "suggestions": {
         "title": "Recommendations",
-        "about": "Suggestions come from your own manual actions on this board over 30 days: what you repeated 10 times or more can become a card button. Everyone has their own.",
+        "about": "What you did by hand 10 times or more over 30 days can become a card button. Only you see these suggestions.",
         "empty": "No suggestions yet: they appear once you repeat the same action on this board 10 times within 30 days.",
         "stats": "Repeated: {{count}}, last — {{date}}",
         "add": "Add button",
@@ -3746,19 +3741,19 @@
         },
         "take": {
           "name": "Take it",
-          "about": "Card button in “To do”: move to “In progress”, add whoever pressed it as an assignee, start today."
+          "about": "In “To do”: move to “In progress”, whoever pressed it becomes an assignee, start today."
         },
         "submit": {
           "name": "Hand in",
-          "about": "Card button in “In progress”: mark the card done."
+          "about": "In “In progress”: mark the card done."
         },
         "split": {
           "name": "Subtask",
-          "about": "Card button: a subtask “Part: …” with the same assignees."
+          "about": "A subtask “Part: …” with the same assignees."
         },
         "sort_priority": {
           "name": "Important first",
-          "about": "Board button: sort “To do” by priority, critical on top."
+          "about": "Sort “To do” by priority, critical on top."
         },
         "due_tomorrow": {
           "name": "Remind a day before due",
@@ -3837,7 +3832,6 @@
     "pages": {
       "list": {
         "title": "Tasks",
-        "subtitle": "Task management",
         "search": "Search by key, summary...",
         "allStatuses": "All statuses",
         "allPriorities": "All priorities",
@@ -3997,7 +3991,6 @@
       },
       "reports": {
         "title": "Reports",
-        "subtitle": "Task analytics",
         "loading": "Loading data...",
         "loadError": "Failed to load data",
         "loadingTasks": "Loading tasks...",
@@ -4074,7 +4067,7 @@
       },
       "equipment": {
         "title": "Equipment",
-        "subtitle": "Machinery and equipment register",
+        "total": "Total: {{count}}",
         "name": "Name",
         "inventoryNo": "Inv. no.",
         "inventoryNoFull": "Inventory / plate number",
@@ -4114,6 +4107,7 @@
       "sites": {
         "title": "Sites",
         "subtitle": "Locations where work takes place",
+        "total": "Total: {{count}}",
         "siteField": "Site",
         "search": "Search site",
         "allStatuses": "All statuses",
@@ -4477,7 +4471,7 @@
       "saveError": "Could not save the volume",
       "hint": "The list is replaced wholesale: removing a row drops that work type from the plan.",
       "empty": "No planned volume — this task cannot be reported on by units.",
-      "emptyEditable": "No planned volume yet. Set it below to report actual units instead of just a completion percentage."
+      "emptyEditable": "Set a planned volume to report in units, not just as a percentage."
     },
     "units": {
       "piece": "pcs",

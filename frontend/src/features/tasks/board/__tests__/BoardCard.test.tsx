@@ -76,12 +76,13 @@ describe('BoardCard', () => {
 
   it('обычный приоритет на карточке не пишется', () => {
     renderCard({ priority: 'medium' });
-    expect(screen.queryByText(/Приоритет/)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/^Приоритет/)).not.toBeInTheDocument();
   });
 
-  it('высокий приоритет виден на карточке', () => {
+  it('высокий приоритет виден на карточке одним словом, «Приоритет» — в подсказке', () => {
     renderCard({ priority: 'high' });
-    expect(screen.getByText(/Приоритет/)).toBeInTheDocument();
+    const badge = screen.getByTitle('Приоритет: Высокий');
+    expect(badge).toHaveTextContent(/^Высокий$/);
   });
 
   it('клик по карточке открывает её', async () => {

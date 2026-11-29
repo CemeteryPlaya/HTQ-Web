@@ -182,7 +182,6 @@ const HRRoadmapDetail: React.FC = () => {
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
             <Layers className="h-5 w-5" style={{ color: roadmap.color }} />
-            <CardTitle className="text-lg">{roadmap.name}</CardTitle>
             <Badge className={roadmapStatusBadgeClass(roadmap.status)}>
               {roadmapStatusLabel(roadmap.status, t)}
             </Badge>

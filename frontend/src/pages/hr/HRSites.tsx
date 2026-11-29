@@ -161,7 +161,7 @@ const HRSites: React.FC = () => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <MapPin className="h-5 w-5" />
-            {t('tasks.pages.sites.title', 'Объекты')} ({sites.length})
+            {t('tasks.pages.sites.total', 'Всего: {{count}}', { count: sites.length })}
           </CardTitle>
         </CardHeader>
         <CardContent>

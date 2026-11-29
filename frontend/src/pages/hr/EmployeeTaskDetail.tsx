@@ -132,7 +132,7 @@ const EmployeeTaskDetail: React.FC<Props> = ({ profile }) => {
     }
 
     return (
-        <TasksLayout title={task.key} subtitle={task.summary}>
+        <TasksLayout title={task.key}>
             {/* Back link и переход на доску (этап S6, F-02) */}
             <div className="mb-2 flex flex-wrap items-center gap-2">
                 <Button variant="ghost" size="sm" onClick={() => navigate('/tasks')}>
@@ -148,7 +148,6 @@ const EmployeeTaskDetail: React.FC<Props> = ({ profile }) => {
                         <CardContent className="p-6">
                             <div className="flex items-center gap-3 mb-4">
                                 {TYPE_ICONS[task.task_type]}
-                                <span className="font-mono text-lg font-bold text-primary">{task.key}</span>
                                 <Badge className={statusBadgeClass(task.status)}>
                                     {statusLabel(task.status, t)}
                                 </Badge>

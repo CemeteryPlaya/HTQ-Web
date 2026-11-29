@@ -52,6 +52,10 @@ const taskNavItems: TaskNavItem[] = [
   { to: '/tasks/reports', icon: BarChart3, labelKey: 'tasks.nav.reports', elevatedOnly: true, category: 'analytics' },
 ];
 
+/** С какого числа пунктов меню слева нужны поиск и заголовки групп: в двух-трёх
+ * пунктах искать незачем, а заголовок единственной группы ничего не делит. */
+export const SIDEBAR_FULL_FROM = 6;
+
 const categoryTitleKeys: Record<string, string> = {
   ops: 'tasks.nav.categories.ops',
   planning: 'tasks.nav.categories.planning',
@@ -89,14 +93,16 @@ export const TasksLayout: React.FC<Props> = ({ title, subtitle, children, wide =
     return taskNavItems.filter((item) => elevated || !item.elevatedOnly);
   }, [elevated]);
 
+  const fullSidebar = visibleNavItems.length >= SIDEBAR_FULL_FROM;
+
   const filteredNavItems = useMemo(() => {
-    if (!searchQuery.trim()) return visibleNavItems;
+    if (!fullSidebar || !searchQuery.trim()) return visibleNavItems;
     const q = searchQuery.toLowerCase();
     return visibleNavItems.filter((item) => {
       const label = t(item.labelKey).toLowerCase();
       return label.includes(q);
     });
-  }, [visibleNavItems, searchQuery, t]);
+  }, [visibleNavItems, fullSidebar, searchQuery, t]);
 
   const groupedNav = useMemo(() => {
     const groups: Record<string, TaskNavItem[]> = {
@@ -138,33 +144,36 @@ export const TasksLayout: React.FC<Props> = ({ title, subtitle, children, wide =
 
   const sidebar = (
     <div className="rounded-3xl border bg-card/85 backdrop-blur-md p-4 shadow-sm space-y-4">
-      {/* Search input inside nav */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-        <Input
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={t('tasks.nav.searchSections')}
-          className="pl-8 pr-8 h-8 text-xs rounded-xl bg-muted/30 border-muted-foreground/20 focus:bg-background"
-        />
-        {searchQuery && (
-          <button
-            onClick={() => setSearchQuery('')}
-            className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
+      {fullSidebar && (
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('tasks.nav.searchSections')}
+            className="pl-8 pr-8 h-8 text-xs rounded-xl bg-muted/30 border-muted-foreground/20 focus:bg-background"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       <nav className="space-y-4">
         {Object.entries(groupedNav).map(([catKey, items]) => {
           if (items.length === 0) return null;
           return (
             <div key={catKey} className="space-y-1.5">
-              <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">
-                {t(categoryTitleKeys[catKey])}
-              </div>
+              {fullSidebar && (
+                <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">
+                  {t(categoryTitleKeys[catKey])}
+                </div>
+              )}
               <div className="space-y-1">
                 {items.map((item) => {
                   const active = isActive(item.to, location.pathname);
@@ -238,10 +247,7 @@ export const TasksLayout: React.FC<Props> = ({ title, subtitle, children, wide =
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="text-xs font-bold uppercase tracking-[0.25em] text-primary/80">
-                  {t('tasks.title', 'Модуль Работ')}
-                </div>
-                <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl mt-1">
+                <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
                   {title}
                 </h1>
                 {subtitle && (

@@ -89,8 +89,9 @@ export function CardBadges({ card }: { card: BoardCard }) {
         <span
           className="rounded px-1.5 py-0.5 font-medium"
           style={{ backgroundColor: `${priorityHex(card.priority)}2b`, color: priorityHex(card.priority) }}
+          title={`${t('tasks.board.badge.priority', 'Приоритет')}: ${priorityLabel(card.priority, t)}`}
         >
-          {t('tasks.board.badge.priority', 'Приоритет')}: {priorityLabel(card.priority, t)}
+          {priorityLabel(card.priority, t)}
         </span>
       )}
       {fields.map((badge) => (

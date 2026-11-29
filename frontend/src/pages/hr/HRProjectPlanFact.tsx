@@ -19,7 +19,7 @@ import {
   Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip,
   XAxis, YAxis,
 } from 'recharts';
-import { AlertCircle, ArrowLeft, CalendarClock, Gauge, TrendingDown } from 'lucide-react';
+import { Activity, AlertCircle, ArrowLeft, CalendarClock, Gauge, TrendingDown } from 'lucide-react';
 
 import { TasksLayout } from '@/components/tasks/TasksLayout';
 import { Badge } from '@/components/ui/badge';
@@ -135,7 +135,7 @@ const HRProjectPlanFact: React.FC = () => {
           hint={`${t('tasks.planFact.plan', 'План')}: ${formatPercent(root.plan_pct)}`}
         />
         <SummaryCard
-          icon={<Badge className={tone.badgeClass} variant="secondary">SPI</Badge>}
+          icon={<Activity className="h-3.5 w-3.5" />}
           label={t('tasks.planFact.spi', 'SPI')}
           value={formatSpi(root.spi)}
           tone={tone.textClass}

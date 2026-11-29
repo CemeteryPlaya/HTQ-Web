@@ -16,7 +16,9 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import type { Task } from '@/types/tasks';
 
 vi.mock('@/components/tasks/TasksLayout', () => ({
-  TasksLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  TasksLayout: ({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) => (
+    <div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}{children}</div>
+  ),
 }));
 vi.mock('@/components/tasks/CreateTaskModal', () => ({ CreateTaskModal: () => null }));
 vi.mock('@/components/tasks/TaskAssignments', () => ({ TaskAssignments: () => null }));
@@ -71,6 +73,17 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+describe('HRTaskDetail — шапка', () => {
+  it('ключ — заголовок страницы, название — только в карточке, где его правят', async () => {
+    fetchTask.mockResolvedValue(task());
+    renderPage();
+    expect(await screen.findByRole('heading', { level: 1, name: 'T-5' })).toBeInTheDocument();
+    expect(screen.getAllByText('T-5')).toHaveLength(1);
+    expect(screen.getAllByText('Задача')).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 2, name: 'Задача' })).toBeInTheDocument();
+  });
+});
+
 describe('HRTaskDetail — перенос', () => {
   it('показывает «Отправить в отдел» при can.transfer', async () => {
     fetchTask.mockResolvedValue(task({ can: { transfer: true } }));
@@ -81,7 +94,7 @@ describe('HRTaskDetail — перенос', () => {
   it('без can.transfer кнопки нет', async () => {
     fetchTask.mockResolvedValue(task({ can: { transfer: false } }));
     renderPage();
-    expect(await screen.findByText('T-5')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'T-5' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Отправить в отдел/ })).not.toBeInTheDocument();
   });
 

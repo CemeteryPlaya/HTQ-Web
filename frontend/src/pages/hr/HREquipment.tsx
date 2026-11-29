@@ -131,13 +131,12 @@ const HREquipment: React.FC = () => {
   return (
     <TasksLayout
       title={t('tasks.pages.equipment.title', 'Техника')}
-      subtitle={t('tasks.pages.equipment.subtitle', 'Справочник техники и оборудования')}
     >
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 gap-4">
           <CardTitle className="flex items-center gap-2">
             <Truck className="h-5 w-5" />
-            {t('tasks.pages.equipment.title', 'Техника')} ({equipment.length})
+            {t('tasks.pages.equipment.total', 'Всего: {{count}}', { count: equipment.length })}
           </CardTitle>
           <div className="flex items-center gap-4">
             <Select value={ownershipFilter} onValueChange={setOwnershipFilter}>

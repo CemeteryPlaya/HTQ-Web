@@ -10,7 +10,7 @@ import {
   Collapsible, CollapsibleContent, CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import {
-  Plus, ChevronDown, ChevronRight, Calendar, Target, MapPin, AlertCircle, Layers
+  Plus, ChevronDown, ChevronRight, Calendar, Target, MapPin, AlertCircle
 } from 'lucide-react';
 import { SiteWorkTree } from '@/components/tasks/SiteWorkTree';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -158,29 +158,17 @@ const HRRoadmap: React.FC = () => {
       title={t('tasks.projects.pageTitle', 'Дорожная карта')}
       subtitle={t('tasks.projects.pageSubtitle', 'Иерархическое дерево проектов, объектов и этапов')}
     >
-      {/* Header Toolbar */}
-      <div className="rounded-3xl border bg-card p-4 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
-            <Layers className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-foreground">{t('hr.roadmap.treeTitle')}</h2>
-            <p className="text-xs text-muted-foreground">
-              {t('tasks.projects.intro', 'Раскройте проект для детализации по объектам, блокам и пакетам задач.')}
-            </p>
-          </div>
-        </div>
-
-        {!isRegularEmployee && (
+      {/* Без прав управления полосы нет вовсе: кроме кнопки, в ней ничего не было. */}
+      {!isRegularEmployee && (
+        <div className="flex justify-end">
           <Button asChild className="h-9 gap-2 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 font-semibold shadow-2xs shrink-0">
             <Link to="/manage/projects">
               <Plus className="h-4 w-4" />
               {t('tasks.projects.manageLink', 'Управление проектами')}
             </Link>
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Projects list */}
       <div className="rounded-3xl border bg-card p-4 shadow-2xs space-y-3">

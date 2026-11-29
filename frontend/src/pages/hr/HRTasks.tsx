@@ -139,7 +139,7 @@ const HRTasks: React.FC = () => {
   });
 
   return (
-    <TasksLayout title={t('tasks.pages.list.title', 'Задачи')} subtitle={t('tasks.pages.list.subtitle', 'Управление задачами')}>
+    <TasksLayout title={t('tasks.pages.list.title', 'Задачи')}>
       {/* Modern Toolbar */}
       <div className="rounded-3xl border bg-card p-4 shadow-2xs space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

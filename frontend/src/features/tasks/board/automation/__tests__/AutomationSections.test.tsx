@@ -92,6 +92,25 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+describe('меню разделов', () => {
+  it('число — только у непустого раздела', async () => {
+    serve({ items: [automation({ id: 1 }), automation({ id: 2 })] });
+    renderAt('rules');
+    const nav = await screen.findByRole('navigation', { name: 'Разделы автоматизации' });
+    await waitFor(() => expect(within(nav).getByRole('link', { name: /Правила/ })).toHaveTextContent(/2$/));
+    expect(within(nav).getByRole('link', { name: /По сроку/ })).not.toHaveTextContent(/\d/);
+  });
+
+  it('сетка разделов не сжимается в прокручиваемой колонке (иначе на телефоне меню сплющено)', async () => {
+    serve({});
+    renderAt('rules');
+    const grid = await screen.findByTestId('automation-sections-grid');
+    expect(grid).toHaveClass('shrink-0');
+    expect(grid).not.toHaveClass('min-h-0');
+    expect(within(grid).getByRole('navigation')).toHaveClass('shrink-0');
+  });
+});
+
 describe('разделы S5b', () => {
   it('команда по сроку: «за 1 рабочий день до срока» уходит видом due', async () => {
     serve({});

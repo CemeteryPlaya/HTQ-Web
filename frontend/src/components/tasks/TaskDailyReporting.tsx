@@ -278,7 +278,7 @@ export const TaskDailyReporting: React.FC<{
           <p className="text-sm text-muted-foreground">
             {mayReport
               ? t('tasks.volumes.emptyEditable',
-                'Плановый объём не задан. Задайте его ниже — тогда можно будет отчитываться в штуках, а не только процентом выполнения.')
+                'Задайте плановый объём — тогда отчёт можно подавать в штуках, а не только процентом.')
               : t('tasks.volumes.empty',
                 'Плановый объём не задан — отчитываться в штуках по этой задаче нельзя.')}
           </p>

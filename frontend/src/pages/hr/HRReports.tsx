@@ -299,7 +299,6 @@ const HRReports: React.FC = () => {
   const { t } = useTranslation();
   const [tab, setTab] = useState('overview');
   const title = t('tasks.pages.reports.title', 'Отчёты');
-  const subtitle = t('tasks.pages.reports.subtitle', 'Аналитика по задачам');
 
   const { data: stats, isLoading, error } = useQuery({
     queryKey: ['hr-task-stats'],
@@ -308,7 +307,7 @@ const HRReports: React.FC = () => {
 
   if (isLoading) {
     return (
-      <TasksLayout title={title} subtitle={subtitle}>
+      <TasksLayout title={title}>
         <div className="text-center py-12 text-muted-foreground">
           {t('tasks.pages.reports.loading', 'Загрузка данных...')}
         </div>
@@ -318,7 +317,7 @@ const HRReports: React.FC = () => {
 
   if (error || !stats) {
     return (
-      <TasksLayout title={title} subtitle={subtitle}>
+      <TasksLayout title={title}>
         <div className="flex items-center gap-2 text-red-500 py-12 justify-center">
           <AlertCircle className="h-5 w-5" />
           {t('tasks.pages.reports.loadError', 'Ошибка загрузки данных')}
@@ -386,7 +385,7 @@ const HRReports: React.FC = () => {
   const doneCount = countStatuses(stats.by_status, TERMINAL_STATUSES);
 
   return (
-    <TasksLayout title={title} subtitle={subtitle}>
+    <TasksLayout title={title}>
       {/* Summary cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard

@@ -211,7 +211,7 @@ const HRTaskDetail: React.FC = () => {
   }
 
   return (
-    <TasksLayout title={task.key} subtitle={task.summary}>
+    <TasksLayout title={task.key}>
       {/* Back link и переход на доску (этап S6, F-02) */}
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" onClick={() => navigate('/tasks')}>
@@ -244,7 +244,6 @@ const HRTaskDetail: React.FC = () => {
                     {task.project_name}
                   </Badge>
                 )}
-                <span className="font-mono text-lg font-bold text-primary">{task.key}</span>
                 <Badge className={statusBadgeClass(task.status)}>
                   {statusLabel(task.status, t)}
                 </Badge>

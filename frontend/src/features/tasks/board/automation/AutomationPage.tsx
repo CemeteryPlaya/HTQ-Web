@@ -143,22 +143,26 @@ function AutomationScreen({ boardKey }: { boardKey: SharedBoardKey }) {
               </Button>
             )}
           </div>
-          <div className="mt-4 grid min-h-0 gap-4 md:grid-cols-[200px_minmax(0,1fr)]">
-            <nav aria-label={t(`${K}.sectionsLabel`)} className="flex gap-1 overflow-x-auto md:flex-col">
-              {SECTIONS.map((item) => (
-                <NavLink key={item.section} to={automationUrl(boardKey, item.section)}
-                  className={({ isActive }) => cn(
-                    'flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-sm',
-                    isActive || item.section === current.section ? 'bg-primary/10 font-medium text-primary'
-                      : 'text-muted-foreground hover:bg-muted',
-                  )}>
-                  <item.icon className="h-4 w-4" />
-                  {t(`${K}.sections.${item.kind ?? item.section}`)}
-                  {item.kind && (
-                    <span className="ml-auto text-xs">{automations.filter((a) => a.kind === item.kind).length}</span>
-                  )}
-                </NavLink>
-              ))}
+          {/* shrink-0: колонка выше прокручивается сама, а сжатая сетка на телефоне
+              сплющивала полосу разделов до нуля. */}
+          <div data-testid="automation-sections-grid" className="mt-4 grid shrink-0 gap-4 md:grid-cols-[200px_minmax(0,1fr)]">
+            <nav aria-label={t(`${K}.sectionsLabel`)} className="flex shrink-0 gap-1 overflow-x-auto md:flex-col">
+              {SECTIONS.map((item) => {
+                const count = item.kind ? automations.filter((a) => a.kind === item.kind).length : 0;
+                return (
+                  <NavLink key={item.section} to={automationUrl(boardKey, item.section)}
+                    className={({ isActive }) => cn(
+                      'flex min-h-[44px] shrink-0 items-center gap-2 rounded-md px-3 py-2 text-sm md:min-h-0',
+                      isActive || item.section === current.section ? 'bg-primary/10 font-medium text-primary'
+                        : 'text-muted-foreground hover:bg-muted',
+                    )}>
+                    <item.icon className="h-4 w-4" />
+                    {t(`${K}.sections.${item.kind ?? item.section}`)}
+                    {/* Ноль не пишем: пустой раздел скажет о себе сам. */}
+                    {count > 0 && <span className="ml-auto text-xs">{count}</span>}
+                  </NavLink>
+                );
+              })}
             </nav>
             <div className="min-w-0 pb-6">{content}</div>
           </div>
