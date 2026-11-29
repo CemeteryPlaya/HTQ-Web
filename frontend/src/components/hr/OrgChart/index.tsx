@@ -365,7 +365,7 @@ export function OrgChart({
           <Button size="sm" variant="outline" onClick={exportSvg}>SVG</Button>
 
           {/* Legend */}
-          <div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
+          <div className="ml-auto flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
             <span className="flex items-center gap-1">
               <span className="inline-block w-6 h-0.5 bg-slate-500" /> {t('hr.orgChart.relationLower.direct')}
             </span>

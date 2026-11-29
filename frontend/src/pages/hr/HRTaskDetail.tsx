@@ -221,7 +221,7 @@ const HRTaskDetail: React.FC = () => {
       </div>
 
       {/* Split layout */}
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
 
         {/* ===== LEFT: Content ===== */}
         <div className="space-y-6">

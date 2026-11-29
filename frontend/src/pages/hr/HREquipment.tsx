@@ -138,7 +138,7 @@ const HREquipment: React.FC = () => {
             <Truck className="h-5 w-5" />
             {t('tasks.pages.equipment.total', 'Всего: {{count}}', { count: equipment.length })}
           </CardTitle>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <Select value={ownershipFilter} onValueChange={setOwnershipFilter}>
               <SelectTrigger className="h-9 w-[190px]">
                 <SelectValue />

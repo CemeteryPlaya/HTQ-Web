@@ -133,7 +133,7 @@ export function EmployeeCardView({ card, mode, hideHeader }: Props) {
   const tenure = formatTenure(t, card.hire_date, card.termination_date);
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       {!hideHeader && (
         <div className="rounded-3xl border bg-card p-6 shadow-2xs hover:shadow-xs transition-all">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -197,7 +197,7 @@ export function EmployeeCardView({ card, mode, hideHeader }: Props) {
       )}
 
       {/* Grid: Contacts & PMO */}
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {/* Contacts & Position */}
         <section className="rounded-3xl border bg-card p-6 shadow-2xs hover:shadow-xs transition-all">
           <h3 className="mb-4 text-xs font-bold uppercase tracking-wider text-muted-foreground/80 flex items-center gap-2">
@@ -300,7 +300,7 @@ export function EmployeeCardView({ card, mode, hideHeader }: Props) {
       </div>
 
       {/* Manager & Subordinates */}
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {/* Manager */}
         <section className="rounded-3xl border bg-card p-6 shadow-2xs hover:shadow-xs transition-all">
           <h3 className="mb-4 text-xs font-bold uppercase tracking-wider text-muted-foreground/80 flex items-center gap-2">

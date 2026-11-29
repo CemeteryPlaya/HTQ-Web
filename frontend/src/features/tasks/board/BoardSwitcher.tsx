@@ -48,7 +48,7 @@ export function BoardSwitcher({ current, title }: { current: BoardKey; title: st
       <PopoverContent align="start" className="w-80 p-0">
         <Command>
           <CommandInput placeholder={t('tasks.board.switcher.search', 'Найти доску')} />
-          <CommandList className="max-h-[60vh]">
+          <CommandList className="max-h-[min(60vh,calc(var(--radix-popover-content-available-height)-3rem))]">
             <CommandEmpty>{t('tasks.board.switcher.notFound', 'Доска не найдена')}</CommandEmpty>
             <CommandGroup heading={t('tasks.board.switcher.departments', 'Доски отделов')}>
               {departments.map((department) => (

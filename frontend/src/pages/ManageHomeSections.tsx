@@ -187,7 +187,7 @@ export default function ManageHomeSections() {
           </div>
         )}
 
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {ordered.map((section, index) => (
             <section
               key={section.id}
@@ -213,7 +213,9 @@ export default function ManageHomeSections() {
                   </Button>
                 </div>
 
-                <div className="min-w-0 flex-1">
+                {/* На телефоне название берёт всю строку (минус стрелки), кнопки
+                    уходят ниже — иначе «Показан» ложился поверх названия. */}
+                <div className="min-w-0 flex-1 basis-[calc(100%-3.75rem)] sm:basis-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">
                       {/* У системных — человеческое имя из словаря (их ключи
