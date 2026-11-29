@@ -15,7 +15,16 @@ import { ProcessTimeline } from '@/components/signoff/ProcessTimeline';
 import { SubjectProcesses } from '@/components/signoff/SubjectProcesses';
 import { labelMap } from '@/components/signoff/labels';
 
-export function ApprovalTab({ subjectType, subjectId }: { subjectType: string; subjectId: string }) {
+/**
+ * `submitted` — документ уже не черновик. Тогда пустой список значит не
+ * «ещё не отправляли», а «вы не инициатор и не согласующий»: движок
+ * показывает процесс только им (`signoff/views.py::_visible_processes`).
+ */
+export function ApprovalTab({ subjectType, subjectId, submitted = false }: {
+  subjectType: string;
+  subjectId: string;
+  submitted?: boolean;
+}) {
   const { t } = useTranslation();
   const { data: processes = [] } = useQuery({
     queryKey: ['signoff', 'processes', { subjectType, subjectId }],
@@ -37,7 +46,13 @@ export function ApprovalTab({ subjectType, subjectId }: { subjectType: string; s
 
   return (
     <div className="space-y-4">
-      <SubjectProcesses subjectType={subjectType} subjectId={subjectId} />
+      <SubjectProcesses
+        subjectType={subjectType}
+        subjectId={subjectId}
+        emptyText={submitted
+          ? t('bpp.document.approvalHidden', 'Ход согласования видят инициатор и согласующие — вы в нём не участвуете.')
+          : undefined}
+      />
       {latest && (
         <div>
           <h3 className="mb-3 text-base font-semibold">

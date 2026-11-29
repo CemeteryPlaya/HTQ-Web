@@ -292,7 +292,11 @@ export function BppDocumentShell<T>({
           </TabsList>
           {withApproval && (
             <TabsContent value="approval">
-              <ApprovalTab subjectType={subjectType} subjectId={documentId} />
+              <ApprovalTab
+                subjectType={subjectType}
+                subjectId={documentId}
+                submitted={Boolean(status && status.code !== 'draft')}
+              />
             </TabsContent>
           )}
           {withFiles && (

@@ -30,9 +30,12 @@ import { useTranslation } from 'react-i18next';
 interface Props {
   subjectType: string;
   subjectId: SubjectId;
+  /** Текст пустого списка, если объект уже отправлялся: процессы видят
+   * инициатор и согласующие, а не каждый, кто видит объект. */
+  emptyText?: string;
 }
 
-export function SubjectProcesses({ subjectType, subjectId }: Props) {
+export function SubjectProcesses({ subjectType, subjectId, emptyText }: Props) {
   const { t } = useTranslation();
   const {
     data: processes = [],
@@ -69,7 +72,7 @@ export function SubjectProcesses({ subjectType, subjectId }: Props) {
           </p>
         ) : processes.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {t('signoff.history.neverSubmitted')}
+            {emptyText ?? t('signoff.history.neverSubmitted')}
           </p>
         ) : (
           <ul className="divide-y">

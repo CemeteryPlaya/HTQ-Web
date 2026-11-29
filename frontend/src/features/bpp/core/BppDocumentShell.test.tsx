@@ -34,8 +34,10 @@ vi.mock('./HistoryTab', () => ({
   ),
 }));
 vi.mock('@/components/signoff/SubjectProcesses', () => ({
-  SubjectProcesses: ({ subjectType, subjectId }: { subjectType: string; subjectId: string }) => (
-    <div>Процессы {subjectType} {subjectId}</div>
+  SubjectProcesses: ({ subjectType, subjectId, emptyText }: {
+    subjectType: string; subjectId: string; emptyText?: string;
+  }) => (
+    <div>Процессы {subjectType} {subjectId} {emptyText ?? 'пусто: ещё не отправляли'}</div>
   ),
 }));
 vi.mock('@/components/signoff/ProcessTimeline', () => ({
@@ -261,7 +263,7 @@ describe('BppDocumentShell — вкладки', () => {
     const user = userEvent.setup();
     renderShell({ historyType: undefined, history: <div>Журнал изменений</div> });
 
-    expect(screen.getByText(`Процессы bpp.purchase_request ${DOC_ID}`)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`^Процессы bpp.purchase_request ${DOC_ID}`))).toBeInTheDocument();
     // Ход — последнего круга согласования (наибольший id).
     expect(await screen.findByText('Ход процесса №7')).toBeInTheDocument();
 
@@ -281,6 +283,14 @@ describe('BppDocumentShell — вкладки', () => {
     expect(screen.getByText(`Файлы bpp.advance_report ${DOC_ID} только чтение`)).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'История изменений' }));
     expect(screen.getByText(`История по умолчанию bpp.purchaserequest ${DOC_ID}`)).toBeInTheDocument();
+  });
+
+  it('пустой список процессов у отправленного документа — «вам не виден», у черновика — «ещё не отправляли»', () => {
+    const { unmount } = renderShell();
+    expect(screen.getByText(/вы в нём не участвуете/)).toBeInTheDocument();
+    unmount();
+    renderShell({ status: { kind: 'request', code: 'draft' } });
+    expect(screen.getByText(/пусто: ещё не отправляли/)).toBeInTheDocument();
   });
 
   it('history={null} — вкладки истории нет', () => {
