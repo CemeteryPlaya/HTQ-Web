@@ -229,7 +229,7 @@ const HRArchive = () => {
 
   if (isLoading) {
     return (
-      <HRLayout title={t('hr.pages.archive.title')} subtitle={t('hr.pages.archive.subtitle')}>
+      <HRLayout title={t('hr.pages.archive.title')}>
         <div className="rounded-2xl border bg-card/70 p-8 text-center">{t('hr.common.loading')}</div>
       </HRLayout>
     );
@@ -237,7 +237,7 @@ const HRArchive = () => {
 
   if (error) {
     return (
-      <HRLayout title={t('hr.pages.archive.title')} subtitle={t('hr.pages.archive.subtitle')}>
+      <HRLayout title={t('hr.pages.archive.title')}>
         <div className="rounded-2xl border bg-card/70 p-8 text-center text-red-500">
           {t('hr.pages.archive.error')}
         </div>
@@ -246,7 +246,7 @@ const HRArchive = () => {
   }
 
   return (
-    <HRLayout title={t('hr.pages.archive.title')} subtitle={t('hr.pages.archive.subtitle')}>
+    <HRLayout title={t('hr.pages.archive.title')}>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="rounded-xl border bg-card p-4">
           <div className="text-sm text-muted-foreground">{t('hr.pages.archive.counters.applications')}: {applications.length}</div>

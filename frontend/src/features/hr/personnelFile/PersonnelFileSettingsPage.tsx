@@ -73,11 +73,9 @@ const PersonnelFileSettingsPage = () => {
   });
 
   const title = t('hr.personnelFile.settingsTitle', 'Состав личного дела');
-  const subtitle = t('hr.personnelFile.settingsSubtitle',
-    'Пункты, которые ТОО включает в личное дело по своему локальному акту');
 
   return (
-    <HRLayout title={title} subtitle={subtitle}>
+    <HRLayout title={title}>
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{t('hr.personnelFile.optionalTitle', 'По решению ТОО')}</CardTitle>
@@ -137,9 +135,6 @@ const PersonnelFileSettingsPage = () => {
               <span className="font-medium">{t('hr.personnelFile.nomenclatureIndex', 'Индекс дела по номенклатуре')}</span>
               <Input value={index} onChange={(e) => setIndex(e.target.value)} disabled={!canEdit}
                 maxLength={32} className="font-mono" placeholder="05-12" />
-              <span className="text-xs text-muted-foreground">
-                {t('hr.personnelFile.nomenclatureIndexHint', 'Индекс дел «Личные дела» в номенклатуре дел ТОО.')}
-              </span>
             </label>
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">{t('hr.personnelFile.keeperUnit', 'Подразделение')}</span>

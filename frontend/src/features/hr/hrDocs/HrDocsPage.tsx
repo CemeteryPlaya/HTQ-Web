@@ -141,10 +141,7 @@ const HrDocsPage = () => {
   };
 
   return (
-    <HRLayout
-      title={t('hr.docs.title', 'Кадровые документы')}
-      subtitle={t('hr.docs.subtitle', 'Приказы, премии и поощрения, взыскания, отпуска и командировки. Согласуемые документы правятся, пока они черновик или на доработке.')}
-    >
+    <HRLayout title={t('hr.docs.title', 'Кадровые документы')}>
       <nav className="flex flex-wrap gap-1 rounded-2xl border bg-card p-1.5" aria-label={t('hr.docs.tabsLabel', 'Виды документов')}>
         {tabs.map((tab) => (
           <Link key={tab.key} to={`/hr/${tab.key}`}

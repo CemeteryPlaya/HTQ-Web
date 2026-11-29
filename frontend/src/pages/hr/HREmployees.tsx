@@ -87,12 +87,6 @@ const HREmployees = () => {
   const canDeleteEmployee = permissions.can('hr.employees', 'delete');
   const canListUserOptions = permissions.can('hr.accounts', 'view');
   const levelLoading = permissions.isLoading;
-  // Подпись уровня у счётчика: раньше — кадровый уровень (junior…lead),
-  // теперь — уровень модуля `hr` и, если область сужена, её вид.
-  const hrScope = permissions.scope('hr');
-  const accessLabel = hasHrAccess
-    ? [permissions.level('hr'), hrScope && hrScope.kind !== 'company' ? hrScope.kind : null].filter(Boolean).join(' · ')
-    : null;
 
   // Массовый импорт — действие страницы, а не формы: он заводит СРАЗУ много
   // карточек и формой сотрудника не пользуется.
@@ -198,7 +192,7 @@ const HREmployees = () => {
 
   if (levelLoading || isLoading) {
     return (
-      <HRLayout title={t('hr.pages.employees.title')} subtitle={t('hr.pages.employees.subtitle')}>
+      <HRLayout title={t('hr.pages.employees.title')}>
         <div className="rounded-2xl border bg-card/70 p-8 text-center">{t('hr.common.loading')}</div>
       </HRLayout>
     );
@@ -206,7 +200,7 @@ const HREmployees = () => {
 
   if (!hasHrAccess) {
     return (
-      <HRLayout title={t('hr.pages.employees.title')} subtitle={t('hr.pages.employees.subtitle')}>
+      <HRLayout title={t('hr.pages.employees.title')}>
         <div className="rounded-2xl border bg-card/70 p-8 text-center text-muted-foreground">
           {t('hr.common.accessDenied', 'Недостаточно прав для HR-раздела')}
         </div>
@@ -216,7 +210,7 @@ const HREmployees = () => {
 
   if (error) {
     return (
-      <HRLayout title={t('hr.pages.employees.title')} subtitle={t('hr.pages.employees.subtitle')}>
+      <HRLayout title={t('hr.pages.employees.title')}>
         <div className="rounded-2xl border bg-card/70 p-8 text-center text-red-500">
           <h2 className="text-xl font-semibold mb-2">{t('hr.pages.employees.error')}</h2>
           <p>{(error instanceof Error ? error.message : '') || t('hr.common.unknownError')}</p>
@@ -227,7 +221,7 @@ const HREmployees = () => {
 
   return (
     <>
-      <HRLayout title={t('hr.pages.employees.title')} subtitle={t('hr.pages.employees.subtitle')}>
+      <HRLayout title={t('hr.pages.employees.title')}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-1 flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[200px] max-w-md">
@@ -253,7 +247,6 @@ const HREmployees = () => {
             <div className="text-xs text-muted-foreground whitespace-nowrap">
               {t('hr.common.total')}: {visibleEmployees.length}
               {employees && visibleEmployees.length !== employees.length ? ` / ${employees.length}` : ''}
-              {accessLabel && <span className="ml-2 uppercase tracking-wide">({accessLabel})</span>}
             </div>
           </div>
           {canCreateEmployee && canListUserOptions && (

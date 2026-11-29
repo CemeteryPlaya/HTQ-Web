@@ -218,14 +218,14 @@ const HRTimeTracking = () => {
 
   if (isLoading) {
     return (
-      <HRLayout title={t('hr.pages.timeTracking.title')} subtitle={t('hr.pages.timeTracking.subtitle')}>
+      <HRLayout title={t('hr.pages.timeTracking.title')}>
         <div className="rounded-2xl border bg-card/70 p-8 text-center">{t('hr.common.loading')}</div>
       </HRLayout>
     );
   }
   if (error) {
     return (
-      <HRLayout title={t('hr.pages.timeTracking.title')} subtitle={t('hr.pages.timeTracking.subtitle')}>
+      <HRLayout title={t('hr.pages.timeTracking.title')}>
         <div className="rounded-2xl border bg-card/70 p-8 text-center text-red-500">
           {t('hr.pages.timeTracking.error')}
         </div>
@@ -237,7 +237,7 @@ const HRTimeTracking = () => {
     form.employee !== 'none' && Boolean(form.date) && Boolean(form.start_time) && Boolean(form.end_time);
 
   return (
-    <HRLayout title={t('hr.pages.timeTracking.title')} subtitle={t('hr.pages.timeTracking.subtitle')}>
+    <HRLayout title={t('hr.pages.timeTracking.title')}>
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="text-sm text-muted-foreground">{t('hr.common.total')}: {entries?.length || 0}</div>
         <Dialog

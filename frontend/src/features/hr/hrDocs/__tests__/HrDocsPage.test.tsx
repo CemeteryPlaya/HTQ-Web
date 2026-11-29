@@ -164,12 +164,22 @@ describe('HrDocsPage', () => {
   });
 
   it('черновик не регистрируют — подсказка; зарегистрированный закрыт для правки', async () => {
-    api.one.mockResolvedValue(bonus());
+    // Номер и бухгалтерия до утверждения — одной строкой, без двух разделов.
+    api.one.mockResolvedValue(bonus({ payroll_available: true }));
     const { unmount } = renderAt('/hr/bonuses/7');
     let dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Номер присваивается после утверждения документа.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Номер и передача в бухгалтерию — после утверждения.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('region', { name: 'Регистрация' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('region', { name: 'Бухгалтерия' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Зарегистрировать' })).not.toBeInTheDocument();
     unmount();
+
+    // Без «Начислений» — только подсказка регистрации.
+    api.one.mockResolvedValue(bonus());
+    const second = renderAt('/hr/bonuses/7');
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Номер присваивается после утверждения документа.')).toBeInTheDocument();
+    second.unmount();
 
     api.one.mockResolvedValue(bonus({ approval_state: 'approved', editable: false, registration: REG }));
     api.list.mockResolvedValue(list([bonus({ registration: REG })], { can_register_manual: true }));

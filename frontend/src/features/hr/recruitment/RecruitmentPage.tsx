@@ -266,7 +266,7 @@ export default function RecruitmentPage() {
   return (
     <HRLayout
       title={t('hr.recruitment.title', 'Рекрутинг')}
-      subtitle={t('hr.recruitment.subtitle', 'Заявки на подбор приходят задачами «Подбор сотрудника» от руководителей. Собеседования и выход принятых система ставит задачами сама.')}
+      subtitle={t('hr.recruitment.subtitle', 'Заявки на подбор приходят задачами «Подбор сотрудника» от руководителей.')}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <nav className="flex gap-1 rounded-2xl border bg-card p-1.5" aria-label={t('hr.recruitment.tabs', 'Разделы рекрутинга')}>

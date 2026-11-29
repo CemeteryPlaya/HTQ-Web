@@ -618,7 +618,6 @@
     "terms": "Terms of Service"
   },
   "hr": {
-    "title": "HR Management",
     "navigation": "Navigation",
     "nav": {
       "employees": "Employees",
@@ -644,7 +643,6 @@
       "productionCalendar": "Work calendar",
       "staffing": "Staffing",
       "calendar": "Calendar",
-      "searchPlaceholder": "Search HR...",
       "groups": {
         "people": "People",
         "org": "Organisation",
@@ -750,7 +748,6 @@
       },
       "employees": {
         "title": "Employees",
-        "subtitle": "Active team members, roles, and contact details.",
         "error": "Error loading employees",
         "add": "Add Employee",
         "new": "New Employee",
@@ -970,7 +967,6 @@
       },
       "structure": {
         "title": "Company Structure",
-        "subtitle": "Departments and positions in a unified tree.",
         "positionsCount": "pos.",
         "noPositions": "No positions yet.",
         "addPosition": "Add position",
@@ -1181,7 +1177,6 @@
       },
       "archive": {
         "title": "Archive",
-        "subtitle": "Hired/rejected applications and related documents.",
         "error": "Error loading archive",
         "emptyApplications": "No archived applications yet",
         "emptyDocuments": "No archived documents yet",
@@ -1535,7 +1530,7 @@
       "stageFilter": "Stage",
       "searchCandidates": "Search by name, phone or email",
       "noCandidates": "No candidates in this selection.",
-      "subtitle": "Hiring requests come from managers as «Hiring request» tasks. Interviews and onboarding are set as tasks automatically.",
+      "subtitle": "Hiring requests come from managers as «Hiring request» tasks.",
       "tabs": "Recruitment sections",
       "tab": {
         "vacancies": "Vacancies",
@@ -2119,7 +2114,6 @@
     },
     "docs": {
       "title": "HR documents",
-      "subtitle": "Orders, bonuses and awards, reprimands, leave and business trips. Documents that go through approval can be edited while they are drafts or returned for rework.",
       "tabsLabel": "Document types",
       "tabs": {
         "orders": "Orders",
@@ -2274,6 +2268,7 @@
       "registerManual": "Set number or date manually",
       "registerManualHint": "For carrying over a paper journal: empty — the next number and today's date.",
       "registerAfterApproval": "The number is assigned once the document is approved.",
+      "afterApproval": "Registration and handover to accounting — after approval.",
       "regDate": "Registration date",
       "regSeq": "Number in the journal",
       "registeredHint": "The document is registered ({{label}}) — editing is closed. To change it, annul the registration.",
@@ -2521,7 +2516,6 @@
         "restricted": "Hidden"
       },
       "settingsTitle": "Personnel file composition",
-      "settingsSubtitle": "Items the company includes in personnel files by its internal policy",
       "optionalTitle": "Company's choice",
       "optionalHint": "Documents required by law and documents for specific employee categories (financially liable, part-timers, foreigners, etc.) need no setup — they are included automatically.",
       "settingsLoadError": "Could not load the file composition settings",
@@ -2529,7 +2523,6 @@
       "requisitesTitle": "Details for the cover and the inventory",
       "requisitesHint": "Printed on the file cover and in the internal inventory (Records Management Rules No. 236, paras 186–187).",
       "nomenclatureIndex": "File index in the records schedule",
-      "nomenclatureIndexHint": "Index of the “Personnel files” heading in the company's records schedule.",
       "keeperUnit": "Department",
       "keeperUnitHint": "Who keeps the personnel files. Empty — “HR department”.",
       "requisitesSaved": "Details saved",
@@ -2675,7 +2668,6 @@
         "lacks": "{{n}} missing",
         "emptyMissing": "All current employees have every required document.",
         "title": "Personnel files",
-        "subtitle": "Employee files: number, document completeness, status. Click a row to open the file.",
         "search": "Search by name, file number, personnel number, position",
         "filterActive": "Current employees",
         "filterMissing": "Missing documents",
@@ -2773,8 +2765,7 @@
     },
     "orgChartPage": {
       "editModeHint": "Editing is available in the “Positions” and “Employees” modes",
-      "title": "Company structure",
-      "subtitle": "An interactive tree of positions and employees with flexible link management",
+      "title": "Org Chart",
       "editModeOn": "Edit mode is on:",
       "editModeHelp": "drag an arrow between nodes to create a link, or click a node to set its manager and reports.",
       "rightsConfirmed": "Rights confirmed",
@@ -2803,7 +2794,8 @@
       "patternNamePlaceholder": "Name (e.g. 2/2)",
       "addPattern": "+ 2/2 pattern",
       "cycleDays": "{{count}}-day cycle",
-      "holidaysOff": ", days off on public holidays"
+      "holidaysOff": ", days off on public holidays",
+      "shortDay": "shortened day"
     },
     "roadmap": {
       "treeTitle": "The tree of sites and tasks"

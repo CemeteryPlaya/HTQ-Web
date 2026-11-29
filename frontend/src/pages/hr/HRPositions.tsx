@@ -974,24 +974,6 @@ const HRPositions = () => {
         </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {(thresholds ?? []).map((threshold) => {
-            const color = colorForLevel(threshold.level_number, thresholds);
-            return (
-              <span
-                key={threshold.id}
-                className="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium"
-                style={{ borderColor: color, backgroundColor: `${color}1a`, color }}
-              >
-                L{threshold.level_number}{threshold.label ? `: ${threshold.label}` : ''}
-                <span className="tabular-nums opacity-70">
-                  {(groups.get(threshold.level_number) ?? []).length}
-                </span>
-              </span>
-            );
-          })}
-        </div>
-
         <DragDropContext onDragEnd={onDragEnd}>
           <div className="grid gap-4 xl:grid-cols-2">
             {orderedLevels.map((level) => {

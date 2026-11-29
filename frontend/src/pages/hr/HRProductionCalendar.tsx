@@ -28,23 +28,27 @@ const HRProductionCalendar = () => {
   });
 
   const overrides = (days ?? []).filter((d: CalendarDay) => d.type === 'holiday' || d.type === 'short');
+  // Пустой раздел шаблонов не показываем — появится, когда шаблоны заведут.
+  const weekTemplates = templates ?? [];
 
   return (
-    <HRLayout title={t('hr.productionCalendar.title')} subtitle={`${year}`}>
-      <section className="mb-6">
-        <h3 className="font-semibold mb-2">{t('hr.productionCalendar.weekTemplates')}</h3>
-        <div className="space-y-2">
-          {(templates ?? []).map((tpl: WeekTemplate) => (
-            <div key={tpl.id} className="flex items-center gap-2 rounded border p-2 text-sm">
-              <span className="font-medium">{tpl.name}</span>
-              {tpl.is_default && <Badge variant="default">{t('hr.productionCalendar.isDefault')}</Badge>}
-              {canManage && !tpl.is_default && (
-                <Button size="sm" variant="outline" onClick={() => makeDefault.mutate(tpl.id)}>{t('hr.productionCalendar.makeDefault')}</Button>
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
+    <HRLayout title={t('hr.productionCalendar.title')}>
+      {weekTemplates.length > 0 && (
+        <section className="mb-6">
+          <h3 className="font-semibold mb-2">{t('hr.productionCalendar.weekTemplates')}</h3>
+          <div className="space-y-2">
+            {weekTemplates.map((tpl: WeekTemplate) => (
+              <div key={tpl.id} className="flex items-center gap-2 rounded border p-2 text-sm">
+                <span className="font-medium">{tpl.name}</span>
+                {tpl.is_default && <Badge variant="default">{t('hr.productionCalendar.isDefault')}</Badge>}
+                {canManage && !tpl.is_default && (
+                  <Button size="sm" variant="outline" onClick={() => makeDefault.mutate(tpl.id)}>{t('hr.productionCalendar.makeDefault')}</Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <ShiftPatternsSection canManage={canManage} />
       <section>
         <div className="mb-2 flex items-center gap-3">
@@ -59,7 +63,14 @@ const HRProductionCalendar = () => {
         </div>
         <div className="space-y-1 text-sm">
           {overrides.map((d) => (
-            <div key={d.day} className="flex gap-3"><span className="font-mono">{d.day}</span><span>{d.type}</span><span>{d.note ?? ''}</span></div>
+            // Праздник понятен из названия; помечаем только сокращённый день.
+            <div key={d.day} className="flex gap-3">
+              <span className="font-mono">{d.day}</span>
+              {d.type === 'short' && (
+                <span className="text-muted-foreground">{t('hr.productionCalendar.shortDay', 'сокращённый день')}</span>
+              )}
+              <span>{d.note ?? ''}</span>
+            </div>
           ))}
           {overrides.length === 0 && <div className="text-muted-foreground">{t('hr.productionCalendar.noOverrides')}</div>}
         </div>

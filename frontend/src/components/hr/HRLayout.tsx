@@ -1,11 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Header } from '@/components/Header';
 import { BackToProfile } from '@/components/BackToProfile';
 import { usePermissions } from '@/hooks/usePermissions';
 import { hrNavVisible } from '@/app/navigation/hrNavAccess';
-import { Input } from '@/components/ui/input';
 import { HRQuickActionsBar } from './HRQuickActionsBar';
 import { cn } from '@/lib/utils';
 import { translatedMap } from '@/lib/i18n/translatedMap';
@@ -24,8 +23,6 @@ import {
   IdCard,
   CalendarDays,
   Wallet,
-  Search,
-  X,
   ChevronRight,
   FileCheck2,
   FolderOpen,
@@ -110,21 +107,11 @@ export const HRLayout: React.FC<Props> = ({ title, subtitle, children }) => {
   const { t } = useTranslation();
   const location = useLocation();
   const permissions = usePermissions();
-  const [searchQuery, setSearchQuery] = useState('');
 
   const visibleNavItems = useMemo(
     () => navItems.filter((item) => hrNavVisible(permissions, item.to)),
     [permissions],
   );
-
-  const filteredNavItems = useMemo(() => {
-    if (!searchQuery.trim()) return visibleNavItems;
-    const q = searchQuery.toLowerCase();
-    return visibleNavItems.filter((item) => {
-      const label = t(item.labelKey).toLowerCase();
-      return label.includes(q);
-    });
-  }, [visibleNavItems, searchQuery, t]);
 
   const groupedNav = useMemo(() => {
     const groups: Record<string, HRNavItem[]> = {
@@ -133,13 +120,13 @@ export const HRLayout: React.FC<Props> = ({ title, subtitle, children }) => {
       tracking: [],
       admin: [],
     };
-    filteredNavItems.forEach((item) => {
+    visibleNavItems.forEach((item) => {
       if (groups[item.category]) {
         groups[item.category].push(item);
       }
     });
     return groups;
-  }, [filteredNavItems]);
+  }, [visibleNavItems]);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -152,9 +139,6 @@ export const HRLayout: React.FC<Props> = ({ title, subtitle, children }) => {
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-[0.25em] text-primary/80">
-                  {t('hr.title', 'HR Модуль')}
-                </div>
                 <h1 className="text-3xl font-extrabold tracking-tight text-foreground">{title}</h1>
                 {subtitle && <p className="text-sm text-muted-foreground mt-0.5">{subtitle}</p>}
               </div>
@@ -187,33 +171,6 @@ export const HRLayout: React.FC<Props> = ({ title, subtitle, children }) => {
             {/* Desktop Sidebar Navigation */}
             <aside className="hidden lg:block">
               <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border bg-card p-3.5 shadow-2xs space-y-4 scrollbar-thin">
-                {/* Search Box */}
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-                  <Input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={t('hr.nav.searchPlaceholder')}
-                    className="h-8.5 pl-8 pr-7 text-xs bg-muted/40 border-muted focus-visible:bg-background rounded-lg transition-colors"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-2 top-2 text-muted-foreground hover:text-foreground p-0.5 rounded-sm"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {filteredNavItems.length === 0 && (
-                  <div className="py-6 text-center text-xs text-muted-foreground">
-                    {t('common.nothingFound')}
-                  </div>
-                )}
-
                 {/* Categorized Menu */}
                 {Object.entries(groupedNav).map(([catKey, items]) => {
                   if (items.length === 0) return null;

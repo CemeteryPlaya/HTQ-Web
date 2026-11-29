@@ -123,10 +123,7 @@ const HROrgChart = () => {
   };
 
   return (
-    <HRLayout
-      title={t('hr.orgChartPage.title')}
-      subtitle={t('hr.orgChartPage.subtitle')}
-    >
+    <HRLayout title={t('hr.orgChartPage.title')}>
       {/* Edit mode active indicator banner */}
       {editable && (
         <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-sky-300/80 bg-sky-50/80 px-4 py-2 text-xs text-sky-900 shadow-xs dark:border-sky-800/80 dark:bg-sky-950/40 dark:text-sky-200 animate-in fade-in">

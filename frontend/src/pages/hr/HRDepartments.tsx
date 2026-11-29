@@ -179,14 +179,14 @@ const HRDepartments = () => {
   /* ---- Early returns ---- */
   if (isLoading) {
     return (
-      <HRLayout title={t('hr.pages.structure.title')} subtitle={t('hr.pages.structure.subtitle')}>
+      <HRLayout title={t('hr.pages.structure.title')}>
         <div className="rounded-2xl border bg-card/70 p-8 text-center">{t('hr.common.loading')}</div>
       </HRLayout>
     );
   }
   if (error) {
     return (
-      <HRLayout title={t('hr.pages.structure.title')} subtitle={t('hr.pages.structure.subtitle')}>
+      <HRLayout title={t('hr.pages.structure.title')}>
         <div className="rounded-2xl border bg-card/70 p-8 text-center text-red-500">
           {t('hr.pages.departments.error')}
         </div>
@@ -195,7 +195,7 @@ const HRDepartments = () => {
   }
 
   return (
-    <HRLayout title={t('hr.pages.structure.title')} subtitle={t('hr.pages.structure.subtitle')}>
+    <HRLayout title={t('hr.pages.structure.title')}>
       {/* ---- Header Action Control Bar ---- */}
       <div className="rounded-3xl border bg-card p-4 shadow-2xs">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

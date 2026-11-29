@@ -148,11 +148,7 @@ const PersonnelFilesPage = () => {
   };
 
   return (
-    <HRLayout
-      title={t('hr.personnelFile.registry.title', 'Личные дела')}
-      subtitle={t('hr.personnelFile.registry.subtitle',
-        'Дела сотрудников: номер, полнота документов, статус. Нажмите на строку, чтобы открыть дело.')}
-    >
+    <HRLayout title={t('hr.personnelFile.registry.title', 'Личные дела')}>
       <div>
         <ToggleGroup
           type="single"

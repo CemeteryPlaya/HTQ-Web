@@ -165,6 +165,16 @@ function ScheduleLines({
 type ListFlags = Pick<HrDocList, 'can_create' | 'can_edit' | 'can_delete' | 'can_register'
   | 'can_register_manual' | 'sees_salary' | 'edits_salary'>;
 
+/** Регистрация ждёт утверждения: номера нет, кадровик вправе его поставить,
+ *  но документ согласуемый и ещё не утверждён. */
+const registrationWaits = (config: DocConfig, doc: HrDoc, list: ListFlags) =>
+  !doc.registration && list.can_register && config.approvable && doc.approval_state !== 'approved';
+
+/** Передача в бухгалтерию ждёт утверждения — та же ветка, что в `PayrollBlock`. */
+const payrollWaits = (config: DocConfig, doc: HrDoc, list: ListFlags) =>
+  Boolean(config.payroll && doc.payroll_available) && !doc.payroll && list.can_edit
+  && doc.approval_state !== 'approved';
+
 /** Регистрационный номер «12-к» (учёт по запросу ФД): ставит кадровик у
  *  утверждённого документа (поощрение — в любой момент); номер вручную,
  *  задним числом и аннулирование — руководитель кадровой службы. */
@@ -454,19 +464,24 @@ export function HrDocDialog({
   const visible = config.fields.filter((field) => !(field.showIf && !field.showIf(form))
     && !(field.salary && !(list.sees_salary || list.edits_salary)));
 
+  const lockHint = doc?.registration
+    ? t('hr.docs.registeredHint', 'Документ зарегистрирован ({{label}}) — правка закрыта. Чтобы изменить его, аннулируйте регистрацию.',
+      { label: doc.registration.label })
+    : doc && !doc.editable
+      ? t('hr.docs.lockedHint', 'Документ на согласовании или уже решён — правка закрыта. Вернуть на доработку можно в карточке согласования.')
+      : null;
+  // До утверждения и номер, и передача в бухгалтерию ещё впереди — одна строка
+  // вместо двух разделов, говорящих одно и то же.
+  const bothWait = Boolean(doc && registrationWaits(config, doc, list) && payrollWaits(config, doc, list));
+
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl" {...(lockHint ? {} : { 'aria-describedby': undefined })}>
         <DialogHeader>
           <DialogTitle>{doc ? doc.title : t(config.newKey, config.newFallback)}</DialogTitle>
-          <DialogDescription>
-            {doc?.registration
-              ? t('hr.docs.registeredHint', 'Документ зарегистрирован ({{label}}) — правка закрыта. Чтобы изменить его, аннулируйте регистрацию.',
-                { label: doc.registration.label })
-              : doc && !doc.editable
-                ? t('hr.docs.lockedHint', 'Документ на согласовании или уже решён — правка закрыта. Вернуть на доработку можно в карточке согласования.')
-                : t(config.tabKey, config.tabFallback)}
-          </DialogDescription>
+          {/* Подпись — только когда правка закрыта: вид документа и так
+              назван заголовком и вкладкой за диалогом. */}
+          {lockHint && <DialogDescription>{lockHint}</DialogDescription>}
         </DialogHeader>
 
         <div className="grid max-h-[62vh] gap-3 overflow-y-auto pr-1">
@@ -503,12 +518,20 @@ export function HrDocDialog({
               onChanged={(updated) => { refresh(updated); onSaved(updated); }} />
           )}
 
-          {doc && (
+          {bothWait && (
+            <section className="border-t pt-3">
+              <p className="text-sm text-muted-foreground">
+                {t('hr.docs.afterApproval', 'Номер и передача в бухгалтерию — после утверждения.')}
+              </p>
+            </section>
+          )}
+
+          {doc && !bothWait && (
             <RegistrationBlock config={config} doc={doc} list={list}
               onChanged={(updated) => { refresh(updated); onSaved(updated); }} />
           )}
 
-          {doc && (
+          {doc && !bothWait && (
             <PayrollBlock config={config} doc={doc} list={list}
               requiresRegistration={payrollRequiresRegistration}
               onChanged={(updated) => { refresh(updated); onSaved(updated); }} />

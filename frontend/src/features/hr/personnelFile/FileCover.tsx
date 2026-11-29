@@ -258,9 +258,6 @@ export function FileCover({ data, onPatch, busy }: Props) {
                 {missing > 0
                   ? t('hr.personnelFile.cover.missing', 'Не хватает {{n}}', { n: missing })
                   : t('hr.personnelFile.registry.complete', 'Комплект')}
-                <span className="ml-2 font-normal text-muted-foreground">
-                  {t('hr.personnelFile.cover.doneOf', '{{done}} из {{total}}', total)}
-                </span>
               </span>
             </div>
             <ol className="flex gap-1.5">
