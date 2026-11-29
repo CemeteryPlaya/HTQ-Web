@@ -73,6 +73,25 @@ from .services import budget_calc, freeze
 logger = logging.getLogger(__name__)
 
 
+def _without_empty_choices(fact_fields):
+    """Убрать из схемы фактов поля-выборы без вариантов.
+
+    Справочник стран или программ в схеме компании бывает пуст (компания
+    заведена, справочник ещё нет). signoff отвергает choice-поле без
+    ``options`` целиком (``conditions.validate_fields``): у типа пропадали
+    ВСЕ условия, а журнал получал трассировку на каждый показ маршрутов.
+    Условие по пустому справочнику всё равно не настроить — поле просто не
+    отдаётся, пока справочник пуст.
+    """
+    def wrapped() -> list[dict]:
+        return [field for field in fact_fields()
+                if field.get("type") != "choice" or field.get("options")]
+
+    wrapped.__name__ = fact_fields.__name__
+    wrapped.__doc__ = fact_fields.__doc__
+    return wrapped
+
+
 # ── Договор: единственный тип с доменным последствием ───────────────────
 
 def _agreement_to(subject_id: int, status: str) -> None:
@@ -270,6 +289,7 @@ def _advance_payment_facts(subject_id: int) -> dict:
     }
 
 
+@_without_empty_choices
 def _advance_payment_fact_fields() -> list[dict]:
     countries = _country_options()
     return [
@@ -339,6 +359,7 @@ def _contract_payment_facts(subject_id: int) -> dict:
     }
 
 
+@_without_empty_choices
 def _contract_payment_fact_fields() -> list[dict]:
     return _advance_payment_fact_fields()
 
@@ -396,6 +417,7 @@ def _accountable_funds_request_facts(subject_id: int) -> dict:
     }
 
 
+@_without_empty_choices
 def _accountable_funds_request_fact_fields() -> list[dict]:
     return [
         {"key": "admin_country_id", "label": "Страна администратора",
@@ -443,6 +465,7 @@ def _advance_report_facts(subject_id: int) -> dict:
     }
 
 
+@_without_empty_choices
 def _advance_report_fact_fields() -> list[dict]:
     return _accountable_funds_request_fact_fields()
 
@@ -503,6 +526,7 @@ def _completion_act_facts(subject_id: int) -> dict:
     }
 
 
+@_without_empty_choices
 def _completion_act_fact_fields() -> list[dict]:
     return _advance_payment_fact_fields()
 
@@ -563,6 +587,7 @@ def _goods_invoice_facts(subject_id: int) -> dict:
     }
 
 
+@_without_empty_choices
 def _goods_invoice_fact_fields() -> list[dict]:
     return _advance_payment_fact_fields()
 
@@ -587,6 +612,7 @@ def _invoice_facts(subject_id: int) -> dict:
     }
 
 
+@_without_empty_choices
 def _invoice_fact_fields() -> list[dict]:
     countries = _country_options()  # один запрос на оба поля
     return [
@@ -706,6 +732,7 @@ def _budget_facts(subject_id: int) -> dict:
     }
 
 
+@_without_empty_choices
 def _budget_fact_fields() -> list[dict]:
     return [
         {"key": "admin_country_id", "label": "Страна администратора бюджета",
@@ -726,6 +753,7 @@ def _counterparty_facts(subject_id: int) -> dict:
     }
 
 
+@_without_empty_choices
 def _counterparty_fact_fields() -> list[dict]:
     return [
         {"key": "counterparty_country_id", "label": "Страна контрагента",
@@ -759,6 +787,7 @@ def _agreement_facts(subject_id: int) -> dict:
     }
 
 
+@_without_empty_choices
 def _agreement_fact_fields() -> list[dict]:
     countries = _country_options()  # один запрос на оба поля
     return [

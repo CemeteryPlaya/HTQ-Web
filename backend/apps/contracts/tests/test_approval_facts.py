@@ -83,6 +83,22 @@ def test_budget_country_options_follow_the_reference_book():
     assert "Узбекистан" in [option["label"] for option in after]
 
 
+def test_empty_reference_books_drop_their_fields_not_the_whole_schema():
+    """Пустой справочник стран и программ (новая компания) — не повод
+    signoff отвергать схему типа: выбор без вариантов не отдаётся, прочие
+    поля — суммы, валюта — остаются для условий маршрута."""
+    from apps.contracts.models import Country
+
+    assert not Country.objects.exists() and not Program.objects.exists()
+
+    fields = fields_by_key(Agreement.SIGNOFF_SUBJECT_TYPE)
+
+    assert "admin_country_id" not in fields
+    assert "counterparty_country_id" not in fields
+    assert "program_id" not in fields
+    assert fields["amount"]["type"] == "number"
+
+
 # ═══════════════════════════════════════════════════════════════════════
 # Договор — две разные страны
 # ═══════════════════════════════════════════════════════════════════════
