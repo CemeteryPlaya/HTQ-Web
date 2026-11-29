@@ -120,7 +120,7 @@ export function StageDialog({ candidate, open, onOpenChange, requesterId, initia
 
           {status === 'interview' && (
             <>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="grid gap-1.5">
                   <Label htmlFor="stage-at">{t('hr.recruitment.stageDialog.interviewAt', 'Дата и время')}</Label>
                   <Input id="stage-at" type="datetime-local" value={interviewAt}

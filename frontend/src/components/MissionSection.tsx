@@ -32,7 +32,7 @@ export const MissionSection = () => {
   return (
     <section className="section-padding bg-background overflow-hidden">
       <div className="container-custom">
-        <div className="grid lg:grid-cols-2 gap-8 sm:gap-12 lg:gap-20 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 sm:gap-12 lg:gap-20 items-center">
           {/* Image Side */}
           {/* `min-w-0` — см. колонку с каруселью ниже: grid-элемент с min-width
               auto не сжимается уже содержимого и утаскивает сетку за экран. */}

@@ -269,7 +269,7 @@ const HRDocuments = () => {
                 />
               </label>
 
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <label className="grid gap-2 text-sm">
                   {t('hr.pages.documents.fields.title')}
                   <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />

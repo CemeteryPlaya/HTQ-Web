@@ -27,7 +27,7 @@ export const EmailLayout: React.FC<Props> = ({ sidebar, children, title }) => {
           {title && (
             <h1 className="page-title mb-4">{title}</h1>
           )}
-          <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_1fr]">
             <aside className="lg:sticky lg:top-20 lg:self-start">
               <div className="rounded-2xl border bg-card/70 p-4 shadow-[var(--shadow-soft)]">
                 <div className="mb-3 text-xs uppercase tracking-[0.25em] text-muted-foreground">

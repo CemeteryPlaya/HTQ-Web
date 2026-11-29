@@ -247,7 +247,7 @@ const HRArchive = () => {
 
   return (
     <HRLayout title={t('hr.pages.archive.title')}>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="rounded-xl border bg-card p-4">
           <div className="text-sm text-muted-foreground">{t('hr.pages.archive.counters.applications')}: {applications.length}</div>
         </div>
@@ -292,7 +292,7 @@ const HRArchive = () => {
       <div className="bg-card rounded-2xl border overflow-x-auto">
         <div className="px-4 pt-4 text-sm font-medium min-w-max">{t('hr.pages.archive.sections.documents')}</div>
         <div className="px-4 pb-4 pt-3">
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
             <Input
               placeholder={t('hr.pages.archive.documents.employee')}
               value={docFilters.employee}
@@ -406,7 +406,7 @@ const HRArchive = () => {
             <DialogDescription>{t('hr.pages.archive.editDialog.cardOnlyHint')}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="grid gap-2 text-sm">
                 {t('hr.pages.documents.fields.title')}
                 <Input value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} />

@@ -68,7 +68,7 @@ function Settle({ item }: { item: PayrollItemDetail }) {
   return (
     <div className="grid gap-2 rounded-xl border p-3">
       <p className="text-sm font-medium">{t('payroll.report', 'Авансовый отчёт')}</p>
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end">
         <label className="grid gap-1 text-xs text-muted-foreground">
           {t('payroll.actualAmount', 'Фактически израсходовано, ₸')}
           <Input value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
@@ -134,7 +134,7 @@ export function PayrollItemDialog({ itemId, onClose }: Props) {
         {detail.isLoading && <Skeleton className="h-40" />}
         {item && (
           <div className="grid gap-4">
-            <dl className="grid gap-3 sm:grid-cols-2">
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label={t('payroll.employee', 'Сотрудник')}>
                 {item.employee_name}
                 {item.personnel_number && (

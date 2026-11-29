@@ -67,7 +67,7 @@ function JournalSettingsCard({ journal, year }: { journal: JournalSetting; year:
           {t('hr.journal.settingsHint', 'Индекс меняет только новые номера: уже выданные остаются как были.')}
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_12rem]">
+      <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_12rem]">
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium">{t('hr.journal.index', 'Индекс')}</span>
           <Input value={index} onChange={(e) => setIndex(e.target.value)} maxLength={8}

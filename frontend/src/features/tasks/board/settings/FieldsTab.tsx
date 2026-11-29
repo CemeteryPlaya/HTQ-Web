@@ -108,7 +108,7 @@ function FieldForm({ initial, pending, onSubmit, onCancel }: {
 
   return (
     <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_11rem]">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_11rem]">
         <Input autoFocus value={draft.name} maxLength={100}
           aria-label={t('tasks.fields.name', 'Название поля')}
           placeholder={t('tasks.fields.namePlaceholder', 'Например, «Причина ожидания»')}

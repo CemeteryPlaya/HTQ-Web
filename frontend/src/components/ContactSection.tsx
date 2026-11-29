@@ -19,7 +19,7 @@ export const ContactSection = () => {
       </div>
 
       <div className="container-custom relative z-10">
-        <div className="grid lg:grid-cols-2 gap-8 sm:gap-12 lg:gap-20 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 sm:gap-12 lg:gap-20 items-center">
           {/* Left Content */}
           {/* `min-w-0`: без него grid-элемент растягивается до max-content строк
               с контактами (иконка 48px + нередуцируемый текст), и весь столбец

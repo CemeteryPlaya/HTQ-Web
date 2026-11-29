@@ -136,7 +136,7 @@ export const ProjectModal = ({ project, isOpen, onClose, onNext, onPrev }: Proje
                 </div>
 
                 {/* Content */}
-                <div className="p-6 md:p-8 grid md:grid-cols-3 gap-8">
+                <div className="p-6 md:p-8 grid grid-cols-1 md:grid-cols-3 gap-8">
                     {/* Main Info */}
                     <div className="md:col-span-2 space-y-8">
                         <div>

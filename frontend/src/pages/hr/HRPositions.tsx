@@ -975,7 +975,7 @@ const HRPositions = () => {
         </div>
 
         <DragDropContext onDragEnd={onDragEnd}>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {orderedLevels.map((level) => {
               const color = colorForLevel(level, thresholds);
               const threshold = thresholds?.find((item) => item.level_number === level);

@@ -247,7 +247,7 @@ const GroupSummary = () => {
 
         {isLoading ? (
           <div data-testid="holding-summary-skeleton" className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {[0, 1].map((i) => (
                 <Card key={i}>
                   <CardHeader className="pb-3"><Skeleton className="h-4 w-24" /></CardHeader>
@@ -270,7 +270,7 @@ const GroupSummary = () => {
 
             {(hrOk || tasksOk) && (
               <>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {hrOk && (
                     <Tile icon={Users} title={t('holding.tiles.headcount', 'Численность')}
                       value={formatNumber(headcountTotals?.employees_active ?? null)}

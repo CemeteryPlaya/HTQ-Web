@@ -276,7 +276,7 @@ const HRRoadmapDetail: React.FC = () => {
           {requirements.length === 0 ? (
             <p className="text-sm text-muted-foreground py-2">{noPlan}</p>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {([
                 [t('tasks.pages.roadmaps.kindHuman', 'Люди'), humanNeeds] as const,
                 [t('tasks.pages.roadmaps.kindEquipment', 'Техника'), equipmentNeeds] as const,

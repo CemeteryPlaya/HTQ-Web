@@ -32,7 +32,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="grid gap-3 border-b pb-5 last:border-b-0 md:grid-cols-[220px_minmax(0,1fr)]">
+    <section className="grid grid-cols-1 gap-3 border-b pb-5 last:border-b-0 md:grid-cols-[220px_minmax(0,1fr)]">
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       <div className="space-y-3">{children}</div>
     </section>

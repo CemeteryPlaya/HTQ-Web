@@ -70,7 +70,7 @@ export default function MyStatsPage() {
   if (mine.isLoading) {
     return (
       <RequestsLayout title={t('requests.nav.myStats')} subtitle={t('requests.myStats.subtitle')}>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24" />)}
         </div>
       </RequestsLayout>
@@ -92,7 +92,7 @@ export default function MyStatsPage() {
   return (
     <RequestsLayout title={t('requests.nav.myStats')} subtitle={t('requests.myStats.subtitle')}>
       <div className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Tile
             label={t('requests.myStats.sentByMe')}
             value={String(data.submitted)}
@@ -114,7 +114,7 @@ export default function MyStatsPage() {
           <Card>
             <CardHeader><CardTitle>{t('requests.myStats.byStatus')}</CardTitle></CardHeader>
             <CardContent>
-              <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-5">
                 {statuses.map((s) => (
                   <div key={s} className="rounded-lg border p-3">
                     <div className="text-2xl font-semibold text-foreground">

@@ -46,7 +46,7 @@ export function RecipeGallery({ kind, existing, expanded, onUse }: {
         <span className="text-xs text-muted-foreground">{recipes.length}</span>
       </Button>
       {open && (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {recipes.map((recipe) => (
             <button key={recipe.id} type="button" onClick={() => onUse(recipe.id)}
               className="flex items-start gap-3 rounded-lg border bg-card p-3 text-left transition-colors hover:border-primary hover:bg-primary/5">

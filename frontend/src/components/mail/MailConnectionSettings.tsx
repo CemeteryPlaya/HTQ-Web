@@ -237,7 +237,7 @@ export const MailConnectionSettings: React.FC = () => {
             </div>
 
             <div className="rounded-lg border bg-card p-4 space-y-4">
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                         <Label>{t('admin.mailboxes.provisioner', 'Режим подключения')}</Label>
                         <select
@@ -279,11 +279,11 @@ export const MailConnectionSettings: React.FC = () => {
                 </div>
 
                 <h4 className="font-medium pt-2">IMAP</h4>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {textField('imap_host', t('admin.mailboxes.imapHost', 'Хост'), 'mail-tunnel')}
                     {numberField('imap_port', t('admin.mailboxes.port', 'Порт'))}
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {checkbox('imap_ssl', t('admin.mailboxes.useSsl', 'Использовать SSL/TLS'),
                         t('admin.mailboxes.tunnelTlsHint', 'Через SSH-туннель обычно не нужно — шифрует сам SSH'))}
                     {checkbox('imap_starttls', 'STARTTLS')}
@@ -293,18 +293,18 @@ export const MailConnectionSettings: React.FC = () => {
                     t('admin.mailboxes.tlsHostnamePlaceholder', 'только для TLS внутри туннеля'))}
 
                 <h4 className="font-medium pt-2">SMTP</h4>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {textField('smtp_host', t('admin.mailboxes.smtpHost', 'Хост'),
                         t('admin.mailboxes.smtpHostPlaceholder', 'пусто = тот же, что IMAP'))}
                     {numberField('smtp_port', t('admin.mailboxes.port', 'Порт'))}
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {checkbox('smtp_ssl', t('admin.mailboxes.useSsl', 'Использовать SSL/TLS'))}
                     {checkbox('smtp_starttls', 'STARTTLS')}
                 </div>
 
                 <h4 className="font-medium pt-2">Mailcow API</h4>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {textField('mailcow_api_url', 'API URL', 'https://mail.example.com/api/v1')}
                     <div className="space-y-1.5">
                         <Label className="flex items-center gap-2">
@@ -345,7 +345,7 @@ export const MailConnectionSettings: React.FC = () => {
                 <p className="text-sm text-muted-foreground">
                     {t('admin.mailboxes.testHelp', 'Проверяет цепочку по порядку: настройки → порт → IMAP → вход → папки → SMTP, и останавливается на первом провале. Адрес и пароль ящика необязательны — без них проверяются настройки и доступность портов.')}
                 </p>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                         <Label>{t('admin.mailboxes.testMailbox', 'Ящик (необязательно)')}</Label>
                         <Input value={probeMailbox} onChange={(e) => setProbeMailbox(e.target.value)}

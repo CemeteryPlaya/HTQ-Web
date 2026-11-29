@@ -808,3 +808,16 @@ img, svg, video, canvas {
     white-space: nowrap;
   }
 }
+
+/* Всплывающие уведомления на телефоне. sonner 1.7 ставит контейнеру и
+   отступы слева и справа, и ширину 100 % — вместе это на отступ шире экрана
+   (карточка обрезалась справа). Ширину задают отступы. */
+@media (max-width: 600px) {
+  [data-sonner-toaster][data-sonner-toaster] {
+    width: auto;
+  }
+
+  [data-sonner-toaster][data-sonner-toaster] [data-sonner-toast] {
+    width: 100%;
+  }
+}

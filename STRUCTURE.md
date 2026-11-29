@@ -469,6 +469,7 @@ frontend/src/
 - Глобальный поиск (`api/search.ts`) — fan-out: параллельно дёргает list-эндпойнты доменов и мёржит (упавший источник, напр. 403/503-disabled, молча игнорится).
 - Доменная фича крупнее одной страницы — `features/<name>/` (как `messenger`, `requests`).
 - UI-примитив — `components/ui/` (shadcn). Доменный — `components/<domain>/`.
+- Каркас страниц — `components/layout/` (`SectionNav`: меню раздела, общее для «Задач», «Кадров», «Запросов» и профиля). Вид платформы по адресу (спокойный / прежний для БЗО, тендера, согласований, договоров) — `lib/ux/uiStyle.ts`, см. CLAUDE.md.
 - Локали — не в `src/`, а в `frontend/public/locales/{en,ru}/translation.json` (валидатор `check-i18n.mjs`, `update_i18n.py`).
 
 **Известный хвост:** несколько мест во фронтенде (`pages/AdminUsers.tsx`, `components/profile/ProfileSidebar.tsx`, `components/admin/UserEditDialog.tsx`, `App.tsx`) всё ещё ссылаются на `/sqladmin` — этой панели больше нет (см. §3.1, §6, [API.md](./API.md)). Не бэкенд-докой чинится — фронтенд-код вне скоупа этого файла, но имей в виду при отладке "битой" ссылки на админку.

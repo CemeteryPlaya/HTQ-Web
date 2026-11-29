@@ -857,7 +857,7 @@ const HRProjects: React.FC = () => {
                         </span>
                       </div>
                     )}
-                    <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                    <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                       <div>
                         <dt className="text-muted-foreground">{t('tasks.projects.status.title', 'Статус')}</dt>
                         <dd>
@@ -931,7 +931,7 @@ const HRProjects: React.FC = () => {
               />
             )}
             {!editing && form.project && (
-              <dl className="grid gap-2 rounded-md border bg-muted/40 p-3 text-sm sm:grid-cols-3">
+              <dl className="grid grid-cols-1 gap-2 rounded-md border bg-muted/40 p-3 text-sm sm:grid-cols-3">
                 <div>
                   <dt className="text-xs text-muted-foreground">{t('tasks.projects.status.title', 'Статус')}</dt>
                   <dd>{projectStatusLabel(BOARD_STATUS[form.project.status], t)}</dd>
@@ -1003,7 +1003,7 @@ const HRProjects: React.FC = () => {
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {editing && (
                 <div className="grid gap-2">
                   <Label>{t('tasks.projects.status.title', 'Статус')}</Label>
@@ -1036,7 +1036,7 @@ const HRProjects: React.FC = () => {
             </div>
 
             {editing && (
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="grid gap-2">
                   <Label htmlFor="project-start">{t('tasks.projects.start', 'Начало')}</Label>
                   <DateInput

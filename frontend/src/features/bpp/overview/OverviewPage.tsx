@@ -358,7 +358,7 @@ function Section({ id, title, description, cards }: {
         <h3 id={`bpp-overview-${id}`} className="text-lg font-semibold">{title}</h3>
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{present}</div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{present}</div>
     </section>
   );
 }
@@ -385,7 +385,7 @@ export function OverviewPage() {
     return (
       <section className="space-y-6">
         {header}
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {[0, 1, 2].map((key) => <Skeleton key={key} className="h-28 w-full" />)}
         </div>
         <Skeleton className="h-64 w-full" />
@@ -563,7 +563,7 @@ export function OverviewPage() {
     <section className="space-y-8">
       {header}
       {stats.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {stats.map((stat) => <StatCard key={stat.key} stat={stat} />)}
         </div>
       )}

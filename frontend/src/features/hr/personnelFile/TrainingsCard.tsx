@@ -131,7 +131,7 @@ function TrainingDialog({
             {t('hr.trainings.dialogHint', 'Сведения попадут в раздел 5 личной карточки Т-2.')}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">{field('course', t('hr.trainings.course', 'Курс, программа *'))}</div>
           {field('organization', t('hr.trainings.organization', 'Учебная организация'))}
           {field('document', t('hr.trainings.document', 'Документ (сертификат, свидетельство)'))}
@@ -139,7 +139,7 @@ function TrainingDialog({
           {field('date_to', t('hr.trainings.dateTo', 'по'), 'date')}
         </div>
 
-        <section className="grid gap-3 border-t pt-3 sm:grid-cols-2" aria-label={t('hr.trainings.agreement', 'Договор обучения')}>
+        <section className="grid grid-cols-1 gap-3 border-t pt-3 sm:grid-cols-2" aria-label={t('hr.trainings.agreement', 'Договор обучения')}>
           <h4 className="text-sm font-semibold sm:col-span-2">{t('hr.trainings.agreement', 'Договор обучения')}</h4>
           {field('agreement_number', t('hr.trainings.agreementNumber', 'Номер договора'))}
           {field('agreement_date', t('hr.trainings.agreementDate', 'Дата договора'), 'date')}
@@ -155,7 +155,7 @@ function TrainingDialog({
         </section>
 
         {seesMoney && (
-          <section className="grid gap-3 border-t pt-3 sm:grid-cols-2" aria-label={t('hr.trainings.money', 'Стоимость и оплата')}>
+          <section className="grid grid-cols-1 gap-3 border-t pt-3 sm:grid-cols-2" aria-label={t('hr.trainings.money', 'Стоимость и оплата')}>
             <h4 className="text-sm font-semibold sm:col-span-2">{t('hr.trainings.money', 'Стоимость и оплата')}</h4>
             <fieldset disabled={!editsMoney} className="contents">
               {field('cost', t('hr.trainings.cost', 'Стоимость, ₸'), 'money')}

@@ -277,7 +277,7 @@ const AdminNews = () => {
         </div>
 
         {/* Stat cards */}
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 animate-fade-in-up" style={{ animationDelay: '100ms' }}>
+        <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 animate-fade-in-up" style={{ animationDelay: '100ms' }}>
           {(['published', 'scheduled', 'draft', 'archived'] as NewsStatus[]).map((s) => (
             <button
               key={s}
@@ -586,7 +586,7 @@ const AdminNews = () => {
               </div>
 
               {/* Category + Tags */}
-              <div className="grid gap-6 rounded-2xl border border-border/50 bg-card/30 p-5 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-6 rounded-2xl border border-border/50 bg-card/30 p-5 md:grid-cols-2">
                 <div className="grid gap-2.5 text-sm font-medium">
                   <label>{t('admin.news.category')}</label>
                   <Select
@@ -618,7 +618,7 @@ const AdminNews = () => {
               </div>
 
               {/* Status + scheduling */}
-              <div className="grid gap-6 rounded-2xl border border-border/50 bg-card/50 p-5 shadow-sm md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-6 rounded-2xl border border-border/50 bg-card/50 p-5 shadow-sm md:grid-cols-2">
                 <div className="grid gap-2.5 text-sm font-medium">
                   <label>{t('admin.news.publicationStatus')}</label>
                   <Select

@@ -61,7 +61,7 @@ function CandidateForm({ draft, onChange, creating }: {
   const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch });
   return (
     <div className="grid gap-3">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="grid gap-1.5">
           <Label htmlFor="cand-last">{t('hr.recruitment.candidate.lastName', 'Фамилия')}</Label>
           <Input id="cand-last" value={draft.last_name} maxLength={100}
@@ -78,7 +78,7 @@ function CandidateForm({ draft, onChange, creating }: {
             onChange={(e) => set({ middle_name: e.target.value })} />
         </div>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="grid gap-1.5">
           <Label htmlFor="cand-phone">{t('hr.recruitment.candidate.phone', 'Телефон')}</Label>
           <Input id="cand-phone" type="tel" value={draft.phone} maxLength={20}
@@ -259,7 +259,7 @@ export function CandidateDialog({ open, onOpenChange, vacancyId, candidateId, re
                 </div>
               </>
             ) : (
-              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                 <div><dt className="text-xs text-muted-foreground">{t('hr.recruitment.candidate.phone', 'Телефон')}</dt>
                   <dd>{candidate.phone ? <a className="text-primary hover:underline" href={`tel:${candidate.phone}`}>{candidate.phone}</a> : '—'}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">{t('hr.recruitment.candidate.email', 'Почта')}</dt>

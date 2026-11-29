@@ -257,7 +257,7 @@ export function NewsEditor({ value, onChange, placeholder, height = 480 }: NewsE
         <summary className="cursor-pointer select-none font-semibold text-foreground/80 hover:text-primary">
           {t('news.editor.hintsTitle')}
         </summary>
-        <div className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
           {hints.map((h) => (
             <div key={h.descKey}>
               <b>{h.term}</b> — {t(h.descKey)}

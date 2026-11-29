@@ -199,7 +199,7 @@ export function FormBuilder({ schema, onChange }: Props) {
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-[1fr_360px]">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_360px]">
       <div className="space-y-3">
         <div className="rounded-lg border bg-card">
           <div className="border-b px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">{t('requests.builder.fields')}</div>

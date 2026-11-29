@@ -127,7 +127,7 @@ const HRProjectPlanFact: React.FC = () => {
       </div>
 
       {/* Четыре числа, ради которых страницу открывают */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard
           icon={<Gauge className="h-3.5 w-3.5" />}
           label={t('tasks.planFact.fact', 'Факт')}

@@ -157,7 +157,7 @@ export const ConnectImapAccount: React.FC<{
                         </p>
                     </div>
 
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <Label>{t('mail.imap.imapHost', 'IMAP-сервер')}</Label>
                             <Input value={form.imap_host} onChange={(e) => set('imap_host', e.target.value)}
@@ -181,7 +181,7 @@ export const ConnectImapAccount: React.FC<{
 
                     {showAdvanced && (
                         <div className="space-y-3 rounded-md border p-3">
-                            <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <div className="space-y-1.5">
                                     <Label>{t('mail.imap.smtpHost', 'SMTP-сервер')}</Label>
                                     <Input value={form.smtp_host} onChange={(e) => set('smtp_host', e.target.value)}
@@ -194,7 +194,7 @@ export const ConnectImapAccount: React.FC<{
                                 </div>
                             </div>
 
-                            <div className="grid gap-2 sm:grid-cols-2 text-sm">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-sm">
                                 <label className="flex items-center gap-2">
                                     <input type="checkbox" checked={form.imap_ssl}
                                            onChange={(e) => set('imap_ssl', e.target.checked)} />
@@ -217,7 +217,7 @@ export const ConnectImapAccount: React.FC<{
                                 </label>
                             </div>
 
-                            <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <div className="space-y-1.5">
                                     <Label>{t('mail.imap.username', 'Логин')}</Label>
                                     <Input value={form.username} onChange={(e) => set('username', e.target.value)}

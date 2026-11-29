@@ -255,7 +255,10 @@ const HRDepartments = () => {
                   }
                 }}
                 className={cn(
-                  'flex cursor-pointer items-center gap-3 px-6 py-4 transition-colors',
+                  // На телефоне кнопки действий уходят второй строкой: в одну
+                  // строку с ними название отдела сжималось до одной буквы, а
+                  // «+ Должность» ложилась на счётчик должностей.
+                  'flex cursor-pointer flex-wrap items-center gap-3 px-4 py-4 transition-colors sm:flex-nowrap sm:px-6',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
                   isOpen ? 'bg-muted/40' : 'hover:bg-muted/20',
                 )}
@@ -299,7 +302,7 @@ const HRDepartments = () => {
 
                 {/* Строка целиком — переключатель, поэтому клик по кнопкам
                     действий не должен заодно сворачивать карточку. */}
-                <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                <div className="flex shrink-0 items-center gap-1.5 max-sm:basis-full max-sm:justify-end" onClick={(e) => e.stopPropagation()}>
                   <Button size="sm" variant="outline" className="gap-1.5 text-xs rounded-xl h-8" onClick={() => startCreatePos(dept.id)} title={t('hr.pages.structure.addPosition')}>
                     <Plus className="h-3.5 w-3.5" />
                     <span>{t('hr.card.position')}</span>

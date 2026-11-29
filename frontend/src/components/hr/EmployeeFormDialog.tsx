@@ -849,7 +849,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
                 {t('hr.pages.employees.prefill.open', 'Подтянуть данные')}
               </Button>
             </div>
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {editing ? (
                 <label className="grid gap-2 text-sm">
                   {t('hr.pages.employees.fields.user')}
@@ -980,7 +980,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
             {/* ФИО и почта — собственные поля карточки. Раньше их брали из
                 выбранной учётки в момент отправки, и завести сотрудника без
                 учётки было нельзя в принципе. */}
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <label className="grid gap-2 text-sm">
                 {t('hr.pages.employees.fields.lastName')}
                 <Input
@@ -1046,7 +1046,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
             {/* Отдел идёт ПЕРЕД должностью: должность принадлежит отделу,
                 и выбранный отдел подставляется в форму создания должности —
                 обратный порядок заставлял бы возвращаться назад. */}
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="grid gap-2 text-sm">
                 {t('hr.pages.employees.fields.department')}
                 <Popover open={departmentPopoverOpen} onOpenChange={setDepartmentPopoverOpen}>
@@ -1190,7 +1190,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
               </label>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="grid gap-2 text-sm">
                 {t('hr.pages.employees.fields.phone')}
                 <PhoneInput value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
@@ -1206,7 +1206,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
               </label>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <label className="grid gap-2 text-sm">
                 {t('hr.pages.employees.fields.dateDismissed')}
                 {fieldErrors.date_dismissed && (
@@ -1268,7 +1268,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
                       <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
                     </span>
                   </CollapsibleTrigger>
-                  <CollapsibleContent className="grid gap-3 border-t p-4 md:grid-cols-2">
+                  <CollapsibleContent className="grid grid-cols-1 gap-3 border-t p-4 md:grid-cols-2">
                     {SECTION_FIELDS[section].map((f) => {
                       const errorKey = `${section}.${f.name}`;
                       return (

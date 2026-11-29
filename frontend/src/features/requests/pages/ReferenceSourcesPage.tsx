@@ -60,7 +60,7 @@ export default function ReferenceSourcesPage() {
 
   return (
     <RequestsLayout title={t('requests.nav.reference')} subtitle={t('requests.reference.subtitle')}>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] items-start">
         {/* left: sources list + create */}
         <div className="space-y-4">
           <Card>

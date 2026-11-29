@@ -244,7 +244,7 @@ const HRHistory = () => {
                 </Select>
               </label>
 
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <label className="grid gap-2 text-sm">
                   {t('hr.pages.history.fields.eventType')}
                   <Select value={form.event_type} onValueChange={(v) => setForm({ ...form, event_type: v })}>
@@ -266,7 +266,7 @@ const HRHistory = () => {
 
               {showTransferFields && (
                 <>
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <label className="grid gap-2 text-sm">
                       {t('hr.pages.history.fields.fromDepartment')}
                       <Select value={form.from_department || 'none'} onValueChange={(v) => setForm({ ...form, from_department: v === 'none' ? '' : v })}>
@@ -292,7 +292,7 @@ const HRHistory = () => {
                       </Select>
                     </label>
                   </div>
-                  <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <label className="grid gap-2 text-sm">
                       {t('hr.pages.history.fields.fromPosition')}
                       <Select value={form.from_position || 'none'} onValueChange={(v) => setForm({ ...form, from_position: v === 'none' ? '' : v })}>

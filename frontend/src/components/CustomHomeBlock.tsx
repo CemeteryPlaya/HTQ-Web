@@ -41,7 +41,7 @@ export function CustomHomeBlock({ section }: { section: HomeSectionPublic }) {
       <section className="bg-primary py-20">
         <div className="container-custom">
           <SectionHeader section={section} light />
-          <div className="grid gap-8 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
             {section.items.map((item) => (
               <div key={item.id} className="text-center">
                 <div className="font-display text-5xl font-bold text-secondary">
@@ -93,7 +93,7 @@ export function CustomHomeBlock({ section }: { section: HomeSectionPublic }) {
     const media = section.items.find((i) => i.image);
     return (
       <section className="py-20">
-        <div className="container-custom grid items-center gap-12 md:grid-cols-2">
+        <div className="container-custom grid grid-cols-1 items-center gap-12 md:grid-cols-2">
           {media && (
             <img
               src={media.image}
@@ -136,7 +136,7 @@ export function CustomHomeBlock({ section }: { section: HomeSectionPublic }) {
       <section className="py-20">
         <div className="container-custom">
           <SectionHeader section={section} />
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {section.items.map((item) => (
               <div key={item.id} className="rounded-2xl border bg-card p-6 shadow-sm">
                 {item.image ? (

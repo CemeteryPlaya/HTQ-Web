@@ -226,7 +226,7 @@ const RoleCatalog = () => {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
         <section className="rounded-lg border">
           <header className="border-b px-4 py-3 text-sm font-medium">
             {t('access.catalog.rolesHeader', 'Роли')}

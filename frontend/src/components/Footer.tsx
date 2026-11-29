@@ -78,7 +78,7 @@ export const Footer = () => {
     <footer className="bg-foreground text-background">
       {/* Main Footer */}
       <div className="container-custom py-16">
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-12">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
           {/* Brand */}
           <div className="lg:col-span-1">
             <Link to="/" className="flex min-h-[44px] min-w-[44px] items-center gap-3 mb-6">

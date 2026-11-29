@@ -130,7 +130,7 @@ const PersonnelFileSettingsPage = () => {
                 'Печатаются на обложке дела и во внутренней описи (п. 186–187 Правил документирования № 236).')}
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
+          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">{t('hr.personnelFile.nomenclatureIndex', 'Индекс дела по номенклатуре')}</span>
               <Input value={index} onChange={(e) => setIndex(e.target.value)} disabled={!canEdit}

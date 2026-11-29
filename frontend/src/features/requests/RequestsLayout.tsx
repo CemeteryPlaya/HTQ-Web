@@ -68,7 +68,7 @@ export const RequestsLayout: React.FC<Props> = ({ title, subtitle, actions, chil
           {/* Меню раздела — общий вид (components/layout/SectionNav). */}
           <SectionRibbon items={navItems} />
 
-          <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)] items-start">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)] items-start">
             <aside className="hidden lg:block">
               <SectionNav groups={[{ key: 'requests', items: navItems }]} />
             </aside>

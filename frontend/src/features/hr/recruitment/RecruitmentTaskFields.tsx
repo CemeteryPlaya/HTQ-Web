@@ -65,7 +65,7 @@ export function RecruitmentTaskFields({ value, onChange, hint }: Props) {
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{hint}
         </p>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
           <Label htmlFor="rec-department">{t('hr.recruitment.request.department', 'Отдел, куда нужен сотрудник')}</Label>
           <Select value={value.department_id}

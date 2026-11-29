@@ -180,7 +180,7 @@ export default function VacancyPage() {
           )}
         </div>
 
-        <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div><dt className="text-xs text-muted-foreground">{t('hr.recruitment.vacancy.position', 'Должность')}</dt>
             <dd>{vacancy.position_title}</dd></div>
           <div><dt className="text-xs text-muted-foreground">{t('hr.recruitment.vacancy.progress', 'Принято')}</dt>
@@ -209,7 +209,7 @@ export default function VacancyPage() {
         )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {CANDIDATE_STAGES.map((status) => (
           <section key={status} className="rounded-2xl border bg-muted/30 p-2">
             <h3 className="mb-2 flex items-center justify-between px-1 text-sm font-semibold">

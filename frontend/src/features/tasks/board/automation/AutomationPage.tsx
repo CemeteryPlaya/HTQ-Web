@@ -145,7 +145,7 @@ function AutomationScreen({ boardKey }: { boardKey: SharedBoardKey }) {
           </div>
           {/* shrink-0: колонка выше прокручивается сама, а сжатая сетка на телефоне
               сплющивала полосу разделов до нуля. */}
-          <div data-testid="automation-sections-grid" className="mt-4 grid shrink-0 gap-4 md:grid-cols-[200px_minmax(0,1fr)]">
+          <div data-testid="automation-sections-grid" className="mt-4 grid grid-cols-1 shrink-0 gap-4 md:grid-cols-[200px_minmax(0,1fr)]">
             <nav aria-label={t(`${K}.sectionsLabel`)} className="flex shrink-0 gap-1 overflow-x-auto md:flex-col">
               {SECTIONS.map((item) => {
                 const count = item.kind ? automations.filter((a) => a.kind === item.kind).length : 0;

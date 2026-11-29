@@ -57,7 +57,7 @@ export const ProjectsSection = ({ limit = 10 }: ProjectsSectionProps) => {
     <section id="projects" className="section-padding bg-accent overflow-hidden">
       <div className="container-custom">
         {/* Header */}
-        <div className="grid lg:grid-cols-2 gap-8 lg:gap-16 mb-12">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 mb-12">
           <div>
             <span className="text-secondary font-semibold text-xs sm:text-sm uppercase tracking-wider">{home.text('tag', 'projects.tag')}</span>
             <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-bold text-foreground mt-2">
@@ -72,7 +72,7 @@ export const ProjectsSection = ({ limit = 10 }: ProjectsSectionProps) => {
         </div>
 
         {/* Projects Grid */}
-        <div className="grid lg:grid-cols-2 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           {/* Selected Project Card with Swipe Support */}
           <div
             onTouchStart={onTouchStart}

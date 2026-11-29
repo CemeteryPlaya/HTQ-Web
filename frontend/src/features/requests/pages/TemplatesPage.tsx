@@ -61,7 +61,7 @@ export default function TemplatesPage() {
               e.preventDefault();
               if (name.trim()) create.mutate();
             }}
-            className="grid gap-4 sm:grid-cols-[1fr_220px_auto] sm:items-end"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_220px_auto] sm:items-end"
           >
             <div className="space-y-1.5">
               <Label htmlFor="tpl-name">{t('hr.pmo.name')}</Label>

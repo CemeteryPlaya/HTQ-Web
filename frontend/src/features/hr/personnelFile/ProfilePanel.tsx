@@ -297,7 +297,7 @@ export function ProfilePanel({ data, employeeId, onPatch, busy, onOpenMilitary }
       </div>
 
       <CollapsibleContent>
-        <div className="mt-3 grid gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+        <div className="mt-3 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
           <section aria-labelledby="pf-profile-personal">
             <h4 id="pf-profile-personal" className="mb-3 text-sm font-semibold">
               {t('hr.personnelFile.profile.personalTitle', 'Личные данные (из карточки сотрудника)')}
@@ -321,7 +321,7 @@ export function ProfilePanel({ data, employeeId, onPatch, busy, onOpenMilitary }
                 {' '}
                 {t('hr.personnelFile.profile.positionHint', 'МОЛ, медосмотр и справки диспансеров можно отметить у должности — тогда они подбираются всем, кто на ней работает.')}
               </p>
-              <ul className="mt-1.5 grid gap-1 sm:grid-cols-2">{work.map(row)}</ul>
+              <ul className="mt-1.5 grid grid-cols-1 gap-1 sm:grid-cols-2">{work.map(row)}</ul>
             </section>
           </div>
         </div>

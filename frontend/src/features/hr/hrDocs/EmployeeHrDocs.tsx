@@ -39,7 +39,7 @@ export function EmployeeHrDocs({ employeeId }: { employeeId: number }) {
   const groups = DOC_CONFIGS.filter((config) => config.perEmployee && documents[config.key] !== undefined);
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {groups.map((config) => {
         const rows = documents[config.key] ?? [];
         return (

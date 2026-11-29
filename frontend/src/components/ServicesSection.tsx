@@ -99,7 +99,7 @@ export const ServicesSection = () => {
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
-          className="grid lg:grid-cols-2 gap-8 items-center touch-pan-y"
+          className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center touch-pan-y"
         >
           <div
             key={`image-${activeService}`}

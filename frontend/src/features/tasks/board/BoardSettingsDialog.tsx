@@ -109,7 +109,7 @@ function ColumnsPanel({ open, onOpenChange, columns, saving, onSave }: Omit<Boar
           const column = draft[status];
           const fallbackTitle = t(TASK_STATUS[status].labelKey, status);
           return (
-            <div key={status} className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <div key={status} className="grid grid-cols-1 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
                   <span className="w-28 shrink-0 text-xs text-muted-foreground">{fallbackTitle}</span>

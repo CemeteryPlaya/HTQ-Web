@@ -182,9 +182,11 @@ function CardBody({ task, columns, onMove }: { task: Task } & Pick<CardModalProp
   const labelIds = task.labels.map((label) => label.id);
 
   return (
-    <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(0,1fr)_360px]">
+    <div className="grid grid-cols-1 min-h-0 flex-1 md:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-h-0 space-y-5 overflow-y-auto p-5">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        {/* Справа место под крестик окна: на телефоне окно — нижний лист,
+            и крестик ложился на «Открыть страницей». */}
+        <div className="flex flex-wrap items-center gap-2 pr-10 text-sm md:pr-0">
           <MovePopover status={task.status} columns={columns} disabled={!soft}
             onMove={(status) => onMove(task, status)}
             trigger={(
@@ -358,7 +360,9 @@ function CardBody({ task, columns, onMove }: { task: Task } & Pick<CardModalProp
             canEdit={soft} canDelete={full} />
         ))}
       </div>
-      <div className="min-h-0 overflow-y-auto border-t bg-muted/40 p-5 md:border-l md:border-t-0">
+      {/* Сверху — место под крестик окна: он стоит над этой колонкой и
+          ложился на «Показать подробности». */}
+      <div className="min-h-0 overflow-y-auto border-t bg-muted/40 p-5 md:border-l md:border-t-0 md:pt-14">
         <ActivityFeed taskId={task.id} canComment={Boolean(task.can?.comment ?? true)} />
       </div>
     </div>

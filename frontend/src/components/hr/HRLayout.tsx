@@ -154,7 +154,7 @@ export const HRLayout: React.FC<Props> = ({ title, subtitle, children }) => {
           {/* Меню раздела — общий вид (components/layout/SectionNav). */}
           <SectionRibbon items={visibleNavItems.map(navItem)} />
 
-          <div className="grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
             <aside className="hidden lg:block">
               <SectionNav
                 className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin"

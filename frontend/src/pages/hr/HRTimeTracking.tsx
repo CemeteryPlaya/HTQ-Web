@@ -289,7 +289,7 @@ const HRTimeTracking = () => {
                 />
               </label>
 
-              <div className="grid gap-4 md:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                 <label className="grid gap-2 text-sm">
                   {t('hr.pages.timeTracking.fields.date')}
                   <DateInput value={form.date} onChange={(value) => setForm({ ...form, date: value })} />
@@ -313,7 +313,7 @@ const HRTimeTracking = () => {
                 </label>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <label className="grid gap-2 text-sm">
                   {t('hr.pages.timeTracking.fields.project')}
                   <Input value={form.project} onChange={(e) => setForm({ ...form, project: e.target.value })} />
@@ -342,7 +342,7 @@ const HRTimeTracking = () => {
 
       {/* Месячный итог — reports/monthly */}
       <div className="rounded-2xl border bg-card p-4">
-        <div className="grid gap-3 md:grid-cols-3 items-end">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 items-end">
           <label className="grid gap-2 text-sm">
             {t('hr.pages.timeTracking.report.employee')}
             <Select value={reportEmployee} onValueChange={setReportEmployee}>

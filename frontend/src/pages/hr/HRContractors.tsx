@@ -411,7 +411,7 @@ const HRContractors: React.FC = () => {
       title={t('tasks.pages.contractors.title', 'Партнёры')}
       subtitle={t('tasks.pages.contractors.subtitle', 'Реестр партнёрских организаций, сотрудников и договоров')}
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] items-start">
         {/* ── Левая колонка: Список Партнёров ── */}
         <div className="rounded-3xl border bg-card p-4 shadow-2xs space-y-4 lg:sticky lg:top-24">
           <div className="flex items-center justify-between gap-2">
@@ -546,7 +546,7 @@ const HRContractors: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 text-xs">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 text-xs">
                   {selected.bin_iin && (
                     <div className="space-y-0.5">
                       <div className="text-muted-foreground font-medium">{t('contracts.counterparty.bin')}</div>

@@ -68,7 +68,7 @@ export function VacancyEditDialog({ vacancy, open, onOpenChange }: {
             <Input id="vac-title" value={form.title} maxLength={255}
               onChange={(e) => setForm({ ...form, title: e.target.value })} />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="vac-headcount">{t('hr.recruitment.vacancy.headcount', 'Сколько человек')}</Label>
               <Input id="vac-headcount" type="number" min={1} max={100} value={form.headcount}

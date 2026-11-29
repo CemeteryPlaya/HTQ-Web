@@ -53,7 +53,7 @@ function OverviewTab() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {(Object.entries(byStatus) as Array<[string, { count: number; sum_amount: number }]>).map(([status, v]) => (
           <Card key={status}>
             <CardContent className="py-4">
@@ -68,7 +68,7 @@ function OverviewTab() {
           </Card>
         ))}
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <CardHeader><CardTitle className="text-sm">{t('requests.stats.byStatus')}</CardTitle></CardHeader>
           <CardContent>
@@ -127,7 +127,7 @@ function ProjectTab() {
         </SelectContent>
       </Select>
       {stats.data && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
             [t('requests.stats.sumApproved'), stats.data.sum_approved?.toLocaleString(i18n.language)],
             [t('requests.stats.budget'), stats.data.project?.budget_limit?.toLocaleString(i18n.language) ?? '—'],

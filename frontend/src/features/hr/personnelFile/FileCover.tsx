@@ -212,7 +212,7 @@ export function FileCover({ data, onPatch, busy }: Props) {
           </div>
         </div>
 
-        <dl className="grid gap-x-8 gap-y-3 border-t pt-4 text-sm sm:grid-cols-3">
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-3 border-t pt-4 text-sm sm:grid-cols-3">
           <div>
             <dt className="text-xs text-muted-foreground">{t('hr.personnelFile.cover.dates', 'Крайние даты')}</dt>
             <dd className="font-medium">

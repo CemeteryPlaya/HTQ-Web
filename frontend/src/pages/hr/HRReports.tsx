@@ -178,7 +178,7 @@ const GanttReportSection: React.FC = () => {
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)] items-start">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)] items-start">
       {/* Панель выбора задач */}
       <Card className="lg:sticky lg:top-4">
         <CardHeader className="pb-3">
@@ -452,7 +452,7 @@ const HRReports: React.FC = () => {
 
         {/* ===== OVERVIEW TAB ===== */}
         <TabsContent value="overview" className="mt-4">
-          <div className="grid md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* By Status - Pie */}
             <Card>
               <CardHeader><CardTitle className="text-sm">
@@ -651,7 +651,7 @@ const HRReports: React.FC = () => {
 
         {/* ===== SITES TAB ===== */}
         <TabsContent value="sites" className="mt-4">
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle>

@@ -104,7 +104,7 @@ function ContractCard({
         <StateBadge contract={contract} />
       </header>
 
-      <dl className="grid gap-x-6 gap-y-2 px-4 py-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 px-4 py-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <dt className="text-xs text-muted-foreground">{t('hr.contracts.startDate', 'Дата начала работы')}</dt>
           <dd>{fromIsoDate(contract.start_date)}</dd>

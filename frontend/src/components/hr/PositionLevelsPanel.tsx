@@ -64,7 +64,7 @@ function LevelRow({
 
   return (
     <div className="border-b px-4 py-3 last:border-b-0">
-      <div className="grid gap-3 lg:grid-cols-[72px_1fr_136px_120px_112px] lg:items-center">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[72px_1fr_136px_120px_112px] lg:items-center">
         <span className="text-sm font-semibold tabular-nums">L{level.level_number}</span>
         <Input
           value={draft.label}
@@ -253,7 +253,7 @@ const PositionLevelsPanel = () => {
       </section>
 
       <section className="rounded-lg border bg-card p-4">
-        <div className="grid gap-3 lg:grid-cols-[72px_1fr_136px_112px] lg:items-center">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[72px_1fr_136px_112px] lg:items-center">
           <Input
             type="number"
             min={1}

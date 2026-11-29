@@ -182,7 +182,7 @@ export function FieldsBlock({ task, canEdit }: { task: Task; canEdit: boolean })
               ? t('tasks.fields.blockOf', 'Поля доски «{{name}}»', { name: board.title })
               : t('tasks.fields.block', 'Поля доски')}
           </h4>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {board.fields.map((field) => (
               <FieldValue key={field.id} field={field} disabled={!canEdit}
                 onSave={(value) => setValue.mutate({ fieldId: field.id, value })} />

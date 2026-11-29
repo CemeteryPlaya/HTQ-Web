@@ -141,7 +141,7 @@ function ScheduleLines({
         </ul>
       )}
       {editable && (
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_9rem_9rem_auto] sm:items-end">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_9rem_9rem_auto] sm:items-end">
           <select className={SELECT} value={line.employee_id}
             aria-label={t('hr.docs.fields.employee', 'Сотрудник')}
             onChange={(e) => setLine({ ...line, employee_id: e.target.value })}>
@@ -485,7 +485,7 @@ export function HrDocDialog({
         </DialogHeader>
 
         <div className="grid max-h-[62vh] gap-3 overflow-y-auto pr-1">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {visible.map((field) => (
               <div key={field.name} className={cn('grid gap-1.5', (field.wide || field.kind === 'textarea') && 'sm:col-span-2')}>
                 <Label htmlFor={`hrdoc-${field.name}`}>

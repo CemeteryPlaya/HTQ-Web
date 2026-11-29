@@ -143,7 +143,7 @@ export function PlanPage() {
           value={state.filters.project_id ?? FILTER_ALL}
           onValueChange={(value) => state.setFilter('project_id', value)}
         >
-          <SelectTrigger className="w-64" aria-label={t('bpp.plan.project', 'Проект')}><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full sm:w-64" aria-label={t('bpp.plan.project', 'Проект')}><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value={FILTER_ALL}>{t('bpp.plan.allProjects', 'Все проекты')}</SelectItem>
             {(projects.data ?? []).map((p) => (
@@ -158,7 +158,7 @@ export function PlanPage() {
           />
           {t('bpp.plan.overdue', 'Просроченные')}
         </label>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={doExport} disabled={exporting}>
             <Download className="mr-1.5 h-4 w-4" />
             {t('bpp.registry.export', 'Экспорт')}

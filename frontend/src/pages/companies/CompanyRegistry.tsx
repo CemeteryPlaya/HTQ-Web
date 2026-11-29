@@ -132,7 +132,7 @@ const CompanyRegistry = () => {
           </p>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-[minmax(16rem,1fr)_2fr]">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(16rem,1fr)_2fr]">
           <section className="rounded-xl border bg-card p-3">
             <ul data-testid="company-tree" className="space-y-0.5">
               {(treeQuery.data ?? []).map((node) => (

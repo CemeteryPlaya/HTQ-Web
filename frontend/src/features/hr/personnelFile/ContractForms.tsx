@@ -141,7 +141,7 @@ export function ContractDialog({
             {t('hr.contracts.formHint', 'Скан договора загружается в разделе «Документы». Здесь — реквизиты и условия: по ним считаются сроки ЕСУТД и подбираются документы дела.')}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid max-h-[65vh] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
+        <div className="grid grid-cols-1 max-h-[65vh] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
           <Field id="ct-number" label={t('hr.contracts.number', 'Номер договора')}>
             <Input id="ct-number" value={form.number} maxLength={64}
               onChange={(e) => setForm({ ...form, number: e.target.value })} />
@@ -330,7 +330,7 @@ export function AmendmentDialog({
             {t('hr.contracts.amendmentHint', 'Изменения и продление вносятся в ЕСУТД не позднее 15 календарных дней со дня подписания, восстановление — 10 рабочих дней.')}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field id="am-number" label={t('hr.contracts.amendmentNumber', 'Номер')}>
             <Input id="am-number" value={form.number} maxLength={64}
               onChange={(e) => setForm({ ...form, number: e.target.value })} />

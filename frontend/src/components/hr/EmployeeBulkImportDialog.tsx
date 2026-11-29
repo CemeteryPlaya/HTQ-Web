@@ -174,7 +174,7 @@ const EmployeeBulkImportDialog = ({ open, onOpenChange, departments, positions }
               ))}
             </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <label className="grid gap-2 text-sm">
                 {t('hr.pages.employees.fields.department')}
                 <Select

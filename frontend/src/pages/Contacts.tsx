@@ -75,7 +75,7 @@ const Contacts = () => {
           <h2 className="font-display text-3xl font-bold text-foreground mb-12 text-center">
             {t('contacts_page.our_offices')}
           </h2>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {offices.map((office) => (
               <OfficeCard key={office.id} office={office} />
             ))}
@@ -93,7 +93,7 @@ const Contacts = () => {
             <p className="text-muted-foreground text-center mb-12 max-w-2xl mx-auto">
               {t(affiliatedCompany.descriptionKey)}
             </p>
-            <div className="grid lg:grid-cols-2 gap-8 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
               {/* Информация о компании */}
               <div className="bg-card rounded-2xl shadow-elevated p-8">
                 <h3 className="font-display text-2xl font-bold text-foreground mb-4">

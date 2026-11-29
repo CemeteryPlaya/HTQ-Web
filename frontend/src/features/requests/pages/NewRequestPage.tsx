@@ -118,7 +118,7 @@ export default function NewRequestPage() {
         </div>
 
         {templates.isLoading ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-20" />)}
           </div>
         ) : filtered.length === 0 ? (
@@ -135,7 +135,7 @@ export default function NewRequestPage() {
         ) : (
           <div className="space-y-3">
             <div className="text-sm uppercase tracking-[0.2em] text-muted-foreground">{t('requests.new.allRequests')}</div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {filtered.map((t) => (
                 <CatalogCard
                   key={t.id}

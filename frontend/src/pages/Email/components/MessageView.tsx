@@ -96,7 +96,7 @@ export const MessageView: React.FC<Props> = ({ message, loading, onBack }) => {
           <div className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
             {t('email.view.attachments', 'Вложения')}
           </div>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {message.attachments.map((a) => (
               <li
                 key={a.id}

@@ -464,7 +464,7 @@ function EditDialog({
         {!isSection && (
           <div className="grid gap-3 border-t pt-3">
             <p className="text-xs text-muted-foreground">Общее для обоих языков</p>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label>Значение</Label>
                 <Input

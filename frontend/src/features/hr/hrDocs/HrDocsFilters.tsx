@@ -41,7 +41,7 @@ export function HrDocsFilters({ config, filters, onChange, payrollAvailable = fa
     // Полей у типов разное число (у премий — шесть): колонки подбираются сами
     // (auto-fit), а «Сбросить» — отдельной строкой, чтобы не сжимать поля.
     <div className="rounded-2xl border bg-card p-3" role="group" aria-label={t('hr.docs.filtersLabel', 'Отбор документов')}>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] lg:items-end">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] lg:items-end">
         <label className={FIELD}>
           {t('hr.docs.filterFrom', 'Дата с')}
           <DateInput value={filters.date_from ?? ''} onChange={(v) => set({ date_from: v || undefined })}

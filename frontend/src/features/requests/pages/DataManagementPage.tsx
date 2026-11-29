@@ -71,7 +71,7 @@ export default function DataManagementPage() {
         </>
       )}
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)] items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)] items-start">
         <Card>
           <CardContent className="p-0">
             <div className="border-b px-4 py-2 text-xs font-semibold uppercase text-muted-foreground">{t('requests.data.tables')}</div>

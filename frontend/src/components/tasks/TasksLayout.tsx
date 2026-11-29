@@ -266,7 +266,7 @@ export const TasksLayout: React.FC<Props> = ({ title, subtitle, children, wide =
           {mobileNav}
 
           {/* Main Layout Grid */}
-          <div className="grid gap-8 lg:grid-cols-[280px_minmax(0,1fr)] items-start">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[280px_minmax(0,1fr)] items-start">
             {/* Desktop Sticky Sidebar */}
             <aside className="hidden lg:block sticky top-24 z-20">
               {sidebar}

@@ -135,7 +135,7 @@ const PayrollPage = () => {
 
           {/* Месяцы: сколько ждёт начисления и сколько начислено. */}
           {data && data.months.length > 0 && (
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
               aria-label={t('payroll.monthsLabel', 'Месяцы начисления')}>
               {data.months.slice(0, 4).map((m) => {
                 const key = m.month.slice(0, 7);
@@ -182,7 +182,7 @@ const PayrollPage = () => {
             )}
           </div>
 
-          <div className="grid gap-2 rounded-2xl border bg-card p-3 sm:grid-cols-[11rem_minmax(12rem,18rem)_minmax(0,1fr)_auto] sm:items-end"
+          <div className="grid grid-cols-1 gap-2 rounded-2xl border bg-card p-3 sm:grid-cols-[11rem_minmax(12rem,18rem)_minmax(0,1fr)_auto] sm:items-end"
             role="group" aria-label={t('payroll.filtersLabel', 'Отбор позиций')}>
             <label className="grid gap-1 text-xs text-muted-foreground">
               {t('payroll.month', 'Месяц начисления')}

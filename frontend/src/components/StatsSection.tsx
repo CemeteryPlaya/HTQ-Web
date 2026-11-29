@@ -114,7 +114,7 @@ export const StatsSection = () => {
         </div>
 
         {/* Stats Grid */}
-        <div className="grid md:grid-cols-3 gap-8 lg:gap-12">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-12">
           {stats.map((stat) => (
             <StatCard key={stat.label} value={stat.value} suffix={stat.suffix} label={stat.label} />
           ))}

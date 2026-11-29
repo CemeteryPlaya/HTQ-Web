@@ -408,7 +408,7 @@ const AdminInfrastructure = () => {
                     </Alert>
                 )}
 
-                <div className="grid gap-4 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     {visibleData.resources.map((resource) => {
                         const Icon = iconByResource[resource.id] ?? ServerCog;
                         const hs = health[resource.id] ?? { status: 'unknown' as const };
@@ -455,7 +455,7 @@ const AdminInfrastructure = () => {
                                 {/* Адрес и база уже есть строками подключения ниже (с копированием);
                                     отдельной плашкой — только у ресурса без строк (ClamAV). */}
                                 {resource.credentials.length === 0 && (resource.endpoint || resource.database) && (
-                                    <div className="mb-4 grid gap-2 text-sm sm:grid-cols-2">
+                                    <div className="mb-4 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                                         {resource.endpoint && (
                                             <div className="rounded-md border bg-background px-3 py-2">
                                                 <span className="block text-xs text-muted-foreground">Endpoint</span>

@@ -109,7 +109,7 @@ export function RecruitmentCardBlock({ data }: { data: RecruitmentData }) {
         </span>
       )}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Fact label={t('hr.recruitment.card.position', 'Должность')}>{data.position_title}</Fact>
         <Fact label={t('hr.recruitment.card.department', 'Отдел')}>{data.department_name}</Fact>
         <Fact label={t('hr.recruitment.card.desiredStart', 'Выход к')}>{formatDate(data.desired_start)}</Fact>
@@ -176,7 +176,7 @@ export function InterviewCardBlock({ data }: { data: InterviewData }) {
         <div className="text-base font-semibold">{data.candidate}</div>
         <div className="text-sm text-muted-foreground">{data.vacancy_title}</div>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Fact label={t('hr.recruitment.card.when', 'Когда')}>{formatDateTime(data.interview_at)}</Fact>
         <Fact label={t('hr.recruitment.card.interviewer', 'Проводит')}>{data.interviewer_name ?? '—'}</Fact>
         {data.interview_place && (
