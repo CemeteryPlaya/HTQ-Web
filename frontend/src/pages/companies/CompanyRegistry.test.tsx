@@ -73,7 +73,9 @@ describe('CompanyRegistry', () => {
     // that fires, so only an actively-polling query can see the loaded data.
     expect(await within(treeEl).findByText('Hi-Tech Group')).toBeInTheDocument();
     expect(within(treeEl).getByText('Hi-Tech Qazaqstan')).toBeInTheDocument();
-    expect(screen.getByText(/company_create/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Новую компанию заводит оператор командой manage.py company_create.'),
+    ).toBeInTheDocument();
   });
 
   it('не показывает архив не платформенному администратору', async () => {

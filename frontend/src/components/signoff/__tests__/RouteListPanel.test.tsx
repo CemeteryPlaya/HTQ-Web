@@ -72,6 +72,31 @@ describe('RouteListPanel — разделы вместо кода типа', () 
     }
   });
 
+  it('платформенная страница — без чипа «без активного маршрута» и с коротким предупреждением', async () => {
+    listSubjects.mockResolvedValue({ data: ALL_TYPES });
+    listRoutes.mockResolvedValue({ data: [] });
+    renderWithProviders(<RouteListPanel platformView />);
+
+    await screen.findByText('Премия');
+    expect(screen.queryByText('без активного маршрута')).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Маршрутов нет/).length).toBe(ALL_TYPES.length);
+    expect(screen.getByText(/После включения маршрута несогласованный объект нельзя использовать/))
+      .toBeInTheDocument();
+    expect(screen.queryByText(/предметной аппки/)).not.toBeInTheDocument();
+  });
+
+  it('встроенный список (раздел модуля) — прежние чип и предупреждение', async () => {
+    listSubjects.mockResolvedValue({ data: ALL_TYPES });
+    listRoutes.mockResolvedValue({ data: [] });
+    renderWithProviders(
+      <RouteListPanel subjectFilter={(type) => type.startsWith('bpp.')} />,
+    );
+
+    await screen.findByText('Счёт на оплату');
+    expect(screen.getAllByText('без активного маршрута')).toHaveLength(2);
+    expect(screen.getByText(/предметной аппки/)).toBeInTheDocument();
+  });
+
   it('единственный раздел (страница модуля) — без заголовка', async () => {
     listSubjects.mockResolvedValue({ data: ALL_TYPES });
     listRoutes.mockResolvedValue({ data: [] });

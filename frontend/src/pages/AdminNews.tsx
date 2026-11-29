@@ -268,17 +268,9 @@ const AdminNews = () => {
 
         {/* Title row */}
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between animate-fade-in-up" style={{ animationDelay: '50ms' }}>
-          <div>
-            <div className="mb-2 inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-primary">
-              C M S
-            </div>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl md:text-5xl">
-              {t('admin.news.title')}
-            </h1>
-            <p className="mt-3 text-sm font-medium text-muted-foreground/80 sm:text-base">
-              {t('admin.news.subtitle')}
-            </p>
-          </div>
+          <h1 className="font-display text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl md:text-5xl">
+            {t('admin.news.title')}
+          </h1>
           <Button onClick={openCreate} className="rounded-full shadow-lg shadow-primary/20 hover:scale-105 transition-transform" size="lg">
             <Plus className="mr-2 h-5 w-5" /> {t('admin.news.newArticle')}
           </Button>
@@ -345,8 +337,15 @@ const AdminNews = () => {
               <div className="mb-4 rounded-full bg-muted/50 p-4">
                 <Calendar className="h-8 w-8 text-muted-foreground" />
               </div>
-              <div className="text-xl font-bold">{t('common.nothingFound')}</div>
-              <p className="mt-2 text-muted-foreground">{t('admin.news.noMatches')}</p>
+              {/* Без поиска и фильтра пустой список значит «новостей нет», а не «не найдено». */}
+              {search.trim() || statusFilter !== 'all' ? (
+                <>
+                  <div className="text-xl font-bold">{t('common.nothingFound')}</div>
+                  <p className="mt-2 text-muted-foreground">{t('admin.news.noMatches')}</p>
+                </>
+              ) : (
+                <div className="text-xl font-bold">{t('admin.news.noNewsYet', 'Новостей пока нет')}</div>
+              )}
               <Button className="mt-6 rounded-full" onClick={openCreate}>
                 <Plus className="mr-2 h-4 w-4" /> {t('admin.news.createFirst')}
               </Button>

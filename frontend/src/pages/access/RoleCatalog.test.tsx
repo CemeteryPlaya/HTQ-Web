@@ -112,6 +112,16 @@ describe('RoleCatalog', () => {
     expect(container.querySelector('footer')).not.toBeInTheDocument();
   });
 
+  it('служебная роль помечена замком с подсказкой, без слова в чипе', async () => {
+    renderWithProviders(<RoleCatalog />);
+
+    await screen.findByText('Администратор кадров');
+    const marks = screen.getAllByRole('img', { name: 'Служебная роль' });
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toHaveAttribute('title', 'Служебная роль');
+    expect(screen.queryByText('служебная')).not.toBeInTheDocument();
+  });
+
   it('копирование идёт через форму, где код и название можно поправить', async () => {
     // Прежде копия создавалась сразу и навсегда оставалась «(копия)» с кодом
     // «-copy»: вторая копия того же исходника уже не заводилась — код уникален
@@ -175,7 +185,7 @@ describe('RoleCatalog', () => {
     renderWithProviders(<RoleCatalog />);
 
     expect(
-      await screen.findByText(/общий для всех компаний группы/i),
+      await screen.findByText(/общий для всех компаний: правка роли меняет доступ везде сразу/i),
     ).toBeInTheDocument();
   });
 

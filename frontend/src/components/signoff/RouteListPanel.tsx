@@ -53,6 +53,10 @@ interface Props {
   subjectFilter?: (subjectType: string) => boolean;
   /** Адрес карточки маршрута. */
   routeHref?: (routeId: number) => string;
+  /** Платформенная страница `/signoff/routes`: без чипа «без активного
+   *  маршрута» (строка «Маршрутов нет — …» под ним говорит то же) и с
+   *  коротким предупреждением. Раздел БЗО остаётся в прежнем виде. */
+  platformView?: boolean;
 }
 
 const signoffHref = (routeId: number) => `/signoff/routes/${routeId}`;
@@ -76,7 +80,7 @@ const sectionKeyOf = (subjectType: string): string =>
   SECTIONS.find((section) => section.prefix && subjectType.startsWith(section.prefix))?.key
   ?? 'other';
 
-export function RouteListPanel({ subjectFilter, routeHref = signoffHref }: Props) {
+export function RouteListPanel({ subjectFilter, routeHref = signoffHref, platformView = false }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -180,7 +184,7 @@ export function RouteListPanel({ subjectFilter, routeHref = signoffHref }: Props
                   >
                     {t('signoff.routes.approvalOn')}
                   </Badge>
-                ) : (
+                ) : !platformView && (
                   <Badge variant="outline" className="text-muted-foreground">
                     {t('signoff.routes.noActiveRoute')}
                   </Badge>
@@ -241,7 +245,9 @@ export function RouteListPanel({ subjectFilter, routeHref = signoffHref }: Props
       <Alert className="mb-6">
         <AlertTriangle className="h-4 w-4" />
         <AlertDescription>
-          {t('signoff.routes.enabledWarning')}
+          {platformView
+            ? t('signoff.routes.enabledWarningPlatform')
+            : t('signoff.routes.enabledWarning')}
         </AlertDescription>
       </Alert>
 

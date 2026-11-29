@@ -167,12 +167,7 @@ const AdminMailboxes: React.FC = () => {
     return (
         <Shell>
             <div className="flex items-start justify-between gap-4 mb-6 flex-wrap">
-                <div>
-                    <h1 className="text-3xl font-bold">{t('admin.mailboxes.title', 'Корпоративные ящики')}</h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        {t('admin.mailboxes.subtitle', 'Управление ящиками на корпоративном домене. Удаление — двух-этапное: сначала «Архив», затем «Удалить окончательно».')}
-                    </p>
-                </div>
+                <h1 className="text-3xl font-bold">{t('admin.mailboxes.title', 'Корпоративные ящики')}</h1>
                 <Button onClick={() => setCreateOpen(true)} className="gap-2">
                     <Plus className="h-4 w-4" /> {t('admin.mailboxes.create', 'Создать ящик')}
                 </Button>
@@ -227,7 +222,14 @@ const AdminMailboxes: React.FC = () => {
                                                         <Button size="sm" variant="ghost" onClick={() => setResetTarget(mb)}>
                                                             <KeyRound className="h-3.5 w-3.5" />
                                                         </Button>
-                                                        <Button size="sm" variant="ghost" onClick={() => archiveMutation.mutate(mb.id)} disabled={archiveMutation.isPending}>
+                                                        <Button
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            onClick={() => archiveMutation.mutate(mb.id)}
+                                                            disabled={archiveMutation.isPending}
+                                                            title={t('admin.mailboxes.archiveTitle', 'В архив — первый шаг удаления')}
+                                                            aria-label={t('admin.mailboxes.archiveTitle', 'В архив — первый шаг удаления')}
+                                                        >
                                                             <Archive className="h-3.5 w-3.5" />
                                                         </Button>
                                                     </>
@@ -237,7 +239,14 @@ const AdminMailboxes: React.FC = () => {
                                                         <Button size="sm" variant="ghost" onClick={() => restoreMutation.mutate(mb.id)} disabled={restoreMutation.isPending}>
                                                             <Undo2 className="h-3.5 w-3.5" />
                                                         </Button>
-                                                        <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget(mb)}>
+                                                        <Button
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            className="text-destructive hover:text-destructive"
+                                                            onClick={() => setDeleteTarget(mb)}
+                                                            title={t('admin.mailboxes.deleteTitle', 'Удалить окончательно')}
+                                                            aria-label={t('admin.mailboxes.deleteTitle', 'Удалить окончательно')}
+                                                        >
                                                             <Trash2 className="h-3.5 w-3.5" />
                                                         </Button>
                                                     </>
@@ -292,7 +301,7 @@ const AdminMailboxes: React.FC = () => {
                     <DialogHeader>
                         <DialogTitle>{t('admin.mailboxes.confirmDeleteTitle', 'Удалить окончательно?')}</DialogTitle>
                         <DialogDescription>
-                            {t('admin.mailboxes.confirmDeleteDesc', 'Ящик и все его данные будут удалены из Mailcow безвозвратно. Это второй этап двух-стадийного удаления (после архивирования).')}
+                            {t('admin.mailboxes.confirmDeleteDesc', 'Ящик и все его данные будут удалены с почтового сервера безвозвратно. Удаление — в два шага: «Архив», затем «Удалить окончательно»; это второй шаг.')}
                         </DialogDescription>
                     </DialogHeader>
                     <p className="font-mono text-sm bg-muted/50 p-3 rounded">{deleteTarget?.address}</p>

@@ -170,8 +170,7 @@ export default function ManageHomeSections() {
           <div>
             <h1 className="font-display text-3xl font-bold">Главная страница</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Порядок, видимость и содержимое блоков лендинга. Изменения появляются
-              на сайте сразу после сохранения.
+              Изменения появляются на сайте сразу после сохранения.
             </p>
           </div>
           <Button className="gap-1.5" onClick={() => setCreateOpen(true)}>

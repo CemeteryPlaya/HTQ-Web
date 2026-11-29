@@ -22,7 +22,7 @@ const RouteEditor = () => {
         <ArrowLeft className="h-4 w-4" />
         Ко всем маршрутам
       </Link>
-      <RouteEditorPanel routeId={Number(id)} />
+      <RouteEditorPanel routeId={Number(id)} subjectCodeAsHint />
     </SignoffShell>
   );
 };

@@ -156,7 +156,14 @@ function groupByOrder(stages: RouteStage[]): [number, RouteStage[]][] {
   return [...map.entries()].sort(([a], [b]) => a - b);
 }
 
-export function RouteEditorPanel({ routeId }: { routeId: number }) {
+interface RouteEditorPanelProps {
+  routeId: number;
+  /** Код типа (`bpp.purchase_request`) — подписью рядом с названием типа или
+   *  только всплывающей подсказкой (платформенная страница `/signoff/routes/:id`). */
+  subjectCodeAsHint?: boolean;
+}
+
+export function RouteEditorPanel({ routeId, subjectCodeAsHint = false }: RouteEditorPanelProps) {
   const queryClient = useQueryClient();
 
   const [draft, setDraft] = useState<StageDraft | null>(null);
@@ -347,10 +354,16 @@ export function RouteEditorPanel({ routeId }: { routeId: number }) {
                 <GitBranch className="h-6 w-6 text-muted-foreground shrink-0" />
                 <h1 className="text-3xl font-bold break-words">{route.name}</h1>
               </div>
-              <p className="text-sm text-muted-foreground mt-1">
-                {subjectLabel}
-                <span className="font-mono text-xs ml-2">{route.subject_type}</span>
-              </p>
+              {subjectCodeAsHint ? (
+                <p className="text-sm text-muted-foreground mt-1" title={route.subject_type}>
+                  {subjectLabel}
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground mt-1">
+                  {subjectLabel}
+                  <span className="font-mono text-xs ml-2">{route.subject_type}</span>
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-3">

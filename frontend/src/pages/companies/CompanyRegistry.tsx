@@ -128,8 +128,7 @@ const CompanyRegistry = () => {
           <Terminal className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
             {t('companies.createHint',
-              'Заведение новой компании — командой оператора: manage.py company_create <slug> --name … --kind … --parent … '
-              + '(миграции схемы идут около минуты и в HTTP-запрос не помещаются).')}
+              'Новую компанию заводит оператор командой manage.py company_create.')}
           </p>
         </div>
 

@@ -366,9 +366,6 @@ const AdminInfrastructure = () => {
                                     {visibleData.credentials_visible ? t('admin.infrastructure.secretsShown') : t('admin.infrastructure.secretsHiddenShort')}
                                 </Badge>
                             </div>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                {t('admin.infrastructure.subtitle')}
-                            </p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -455,16 +452,24 @@ const AdminInfrastructure = () => {
                                     </div>
                                 </div>
 
-                                <div className="mb-4 grid gap-2 text-sm sm:grid-cols-2">
-                                    <div className="rounded-md border bg-background px-3 py-2">
-                                        <span className="block text-xs text-muted-foreground">Endpoint</span>
-                                        <span className="block break-all font-mono">{resource.endpoint || '-'}</span>
+                                {/* Адрес и база уже есть строками подключения ниже (с копированием);
+                                    отдельной плашкой — только у ресурса без строк (ClamAV). */}
+                                {resource.credentials.length === 0 && (resource.endpoint || resource.database) && (
+                                    <div className="mb-4 grid gap-2 text-sm sm:grid-cols-2">
+                                        {resource.endpoint && (
+                                            <div className="rounded-md border bg-background px-3 py-2">
+                                                <span className="block text-xs text-muted-foreground">Endpoint</span>
+                                                <span className="block break-all font-mono">{resource.endpoint}</span>
+                                            </div>
+                                        )}
+                                        {resource.database && (
+                                            <div className="rounded-md border bg-background px-3 py-2">
+                                                <span className="block text-xs text-muted-foreground">Database / bucket</span>
+                                                <span className="block break-all font-mono">{resource.database}</span>
+                                            </div>
+                                        )}
                                     </div>
-                                    <div className="rounded-md border bg-background px-3 py-2">
-                                        <span className="block text-xs text-muted-foreground">Database / bucket</span>
-                                        <span className="block break-all font-mono">{resource.database || '-'}</span>
-                                    </div>
-                                </div>
+                                )}
 
                                 <div className="space-y-2">
                                     {resource.credentials.map((field) => {

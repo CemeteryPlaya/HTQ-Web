@@ -24,7 +24,7 @@ const RouteList = () => {
           </p>
         </div>
       </div>
-      <RouteListPanel />
+      <RouteListPanel platformView />
     </SignoffShell>
   );
 };
