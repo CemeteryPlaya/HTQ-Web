@@ -106,7 +106,6 @@ function LoginForm({ onLogin }) {
 
     return (
         <form onSubmit={login} className="p-4 border rounded shadow-md max-w-sm mx-auto mt-4">
-            <h2 className="text-xl mb-4">{t('auth.login')}</h2>
             {error && <p className="text-red-500 mb-2">{error}</p>}
             <div className="mb-4">
                 <label className="block mb-1">{t('auth.emailOrPhone')}</label>

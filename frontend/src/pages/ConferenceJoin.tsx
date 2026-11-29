@@ -112,11 +112,14 @@ const ConferenceJoin: React.FC = () => {
               ? <Skeleton className="mx-auto h-6 w-40" />
               : (invite?.title || t('conference.join.defaultTitle', 'Видеоконференция'))}
           </CardTitle>
-          <CardDescription>
-            {pending
-              ? <Skeleton className="mx-auto mt-1 h-4 w-56" />
-              : t('conference.join.subtitle', 'Вас пригласили присоединиться к звонку')}
-          </CardDescription>
+          {/* Ссылка не работает — приглашения в звонок нет, строку не показываем. */}
+          {!isError && (
+            <CardDescription>
+              {pending
+                ? <Skeleton className="mx-auto mt-1 h-4 w-56" />
+                : t('conference.join.subtitle', 'Вас пригласили присоединиться к звонку')}
+            </CardDescription>
+          )}
         </CardHeader>
 
         <CardContent className="space-y-4">

@@ -63,13 +63,9 @@ const Contacts = () => {
       {/* Hero */}
       <section className="py-24 bg-background">
         <div className="container-custom text-center">
-          <span className="text-secondary font-semibold text-sm uppercase tracking-wider">{t('contacts_page.tag')}</span>
-          <h1 className="font-display text-4xl md:text-5xl font-bold text-foreground mt-2">
+          <h1 className="font-display text-4xl md:text-5xl font-bold text-foreground">
             {t('contacts_page.title')}
           </h1>
-          <p className="text-muted-foreground text-lg mt-4 max-w-2xl mx-auto">
-            {t('contacts_page.subtitle')}
-          </p>
         </div>
       </section>
 

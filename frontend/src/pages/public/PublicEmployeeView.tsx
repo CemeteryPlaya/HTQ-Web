@@ -146,9 +146,10 @@ const PublicEmployeeView = () => {
         <GuestHeader />
         <div className="flex flex-1 items-center justify-center p-6">
           <div className="max-w-sm space-y-3 text-center">
-            <h1 className="text-lg font-semibold">{t('share.accessDenied')}</h1>
+            <h1 className="text-lg font-semibold">{t('share.linkBroken')}</h1>
             <p className="text-sm text-muted-foreground">{errorMsg}</p>
-            <Button asChild variant="outline" size="sm" className="mt-4">
+            {/* На широком экране «На главную» уже подписано в шапке; на телефоне там только стрелка. */}
+            <Button asChild variant="outline" size="sm" className="mt-4 sm:hidden">
               <Link to="/">{t('share.backHome')}</Link>
             </Button>
           </div>

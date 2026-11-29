@@ -123,7 +123,6 @@ export default function CompanyPicker() {
       <>
         <CardHeader>
           <CardTitle>{t('companies.picker.title')}</CardTitle>
-          <CardDescription>{t('companies.picker.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent>
           <ul className="space-y-2">

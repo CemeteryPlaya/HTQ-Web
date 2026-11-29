@@ -38,12 +38,11 @@ type ViewState = 'loading' | 'error' | 'gone' | 'ok';
 const TEXT: Record<OrgLanguage, {
   linkNotFound: string;
   linkExpired: string;
-  unavailable: string;
   genericError: string;
   badResponse: string;
   networkError: string;
   loading: string;
-  accessDenied: string;
+  linkBroken: string;
   backHome: string;
   publicLabel: string;
   title: string;
@@ -54,12 +53,11 @@ const TEXT: Record<OrgLanguage, {
   ru: {
     linkNotFound: 'Ссылка не найдена или недействительна.',
     linkExpired: 'Эта ссылка уже была использована или истекла.',
-    unavailable: 'Доступ недоступен',
     genericError: 'Произошла ошибка. Обратитесь к отправителю ссылки.',
     badResponse: 'Сервер вернул некорректный ответ. Свяжитесь с отправителем ссылки.',
     networkError: 'Не удалось подключиться к серверу.',
     loading: 'Загрузка структуры...',
-    accessDenied: 'Доступ недоступен',
+    linkBroken: 'Ссылка не работает',
     backHome: 'На главную',
     publicLabel: 'Публичный просмотр оргструктуры',
     title: 'Структура организации',
@@ -70,12 +68,11 @@ const TEXT: Record<OrgLanguage, {
   en: {
     linkNotFound: 'The link was not found or is not valid.',
     linkExpired: 'This link has already been used or has expired.',
-    unavailable: 'Access unavailable',
     genericError: 'Something went wrong. Contact the link sender.',
     badResponse: 'The server returned an invalid response. Contact the link sender.',
     networkError: 'Could not connect to the server.',
     loading: 'Loading org chart...',
-    accessDenied: 'Access unavailable',
+    linkBroken: 'The link does not work',
     backHome: 'Home',
     publicLabel: 'Public org chart view',
     title: 'Organization Structure',
@@ -246,9 +243,10 @@ const PublicOrgView = () => {
         <GuestHeader lang={guestLanguage()} />
         <div className="flex flex-1 items-center justify-center p-6">
           <div className="max-w-sm space-y-3 text-center">
-            <h1 className="text-lg font-semibold">{TEXT[guestLanguage()].accessDenied}</h1>
+            <h1 className="text-lg font-semibold">{TEXT[guestLanguage()].linkBroken}</h1>
             <p className="text-sm text-muted-foreground">{errorMsg}</p>
-            <Button asChild variant="outline" size="sm" className="mt-4">
+            {/* На широком экране «На главную» уже подписано в шапке; на телефоне там только стрелка. */}
+            <Button asChild variant="outline" size="sm" className="mt-4 sm:hidden">
               <Link to="/">{TEXT[guestLanguage()].backHome}</Link>
             </Button>
           </div>

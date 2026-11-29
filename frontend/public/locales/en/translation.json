@@ -293,9 +293,7 @@
     "learn_more": "Learn More"
   },
   "contacts_page": {
-    "tag": "Contacts",
     "title": "Contacts",
-    "subtitle": "Lorem ipsum dolor sit amet — find our office addresses and contact information below.",
     "our_offices": "Our Offices",
     "affiliated_company": "Affiliated Company",
     "contacts": "Contact Persons",
@@ -469,6 +467,7 @@
     "loadError": "Failed to load the news. Please try again later.",
     "noResults": "Nothing found",
     "noResultsHint": "Try changing the filters or the search query to find what you are looking for.",
+    "noNewsYet": "No news yet",
     "tagsLabel": "Tags:",
     "resetFilters": "Reset filters",
     "detail": {
@@ -5275,6 +5274,7 @@
       "ofTotal": "of {{total}}",
       "loading": "Loading articles...",
       "noMatches": "No article matches your query.",
+      "noNewsYet": "No news yet",
       "createFirst": "Create the first article",
       "publishAt": "Publishing: {{stamp}}",
       "preview": "Preview",
@@ -6705,7 +6705,7 @@
     "genericError": "Something went wrong. Contact the link sender.",
     "badResponse": "The server returned an invalid response.",
     "networkError": "Could not connect to the server.",
-    "accessDenied": "Access unavailable",
+    "linkBroken": "The link does not work",
     "backHome": "Home",
     "restricted": "View is restricted. Data is available only through this link.",
     "generatedAt": "Generated {{stamp}}",
@@ -7300,7 +7300,6 @@
     },
     "picker": {
       "title": "Choose a company",
-      "subtitle": "You have access to several companies of the group. Choose the one to work in.",
       "redirecting": "Taking you to your company…",
       "default": "Primary",
       "none": "You do not have access to any company of the group.",

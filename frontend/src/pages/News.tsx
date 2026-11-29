@@ -40,6 +40,9 @@ const News = () => {
     staleTime: 5 * 60_000,
   });
 
+  // Поиск или фильтр задан — пустой ответ значит «не найдено», а не «новостей нет».
+  const filtered = Boolean(debounced || category || tag);
+
   const queryKey = ['news', { q: debounced, category, tag }];
   const {
     data,
@@ -200,31 +203,39 @@ const News = () => {
               Array.from({ length: 3 }).map((_, i) => <NewsCardSkeleton key={`next-${i}`} />)}
           </div>
 
-          {/* Empty State */}
-          {!isLoading && items.length === 0 && (
+          {/* Пусто: без поиска и фильтров новостей просто нет — сбрасывать нечего. */}
+          {!isLoading && !isError && items.length === 0 && (
             <div className="mt-12 flex flex-col items-center justify-center rounded-3xl border border-dashed border-muted-foreground/20 bg-muted/10 p-16 text-center backdrop-blur-sm">
-              <div className="mb-4 rounded-full bg-muted/50 p-4">
-                <svg className="h-8 w-8 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-              </div>
-              <h3 className="text-2xl font-bold text-foreground">
-                {t('news.noResults', { defaultValue: 'Ничего не найдено' })}
-              </h3>
-              <p className="mt-2 max-w-md text-muted-foreground">
-                {t('news.noResultsHint', { defaultValue: 'Попробуйте изменить фильтры или поисковый запрос, чтобы найти то, что вы ищете.' })}
-              </p>
-              <Button 
-                variant="outline" 
-                className="mt-6 rounded-full"
-                onClick={() => {
-                  setSearch('');
-                  setCategory(null);
-                  setTag(null);
-                }}
-              >
-                {t('news.resetFilters')}
-              </Button>
+              {filtered ? (
+                <>
+                  <div className="mb-4 rounded-full bg-muted/50 p-4">
+                    <svg className="h-8 w-8 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                  </div>
+                  <h3 className="text-2xl font-bold text-foreground">
+                    {t('news.noResults', { defaultValue: 'Ничего не найдено' })}
+                  </h3>
+                  <p className="mt-2 max-w-md text-muted-foreground">
+                    {t('news.noResultsHint', { defaultValue: 'Попробуйте изменить фильтры или поисковый запрос, чтобы найти то, что вы ищете.' })}
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="mt-6 rounded-full"
+                    onClick={() => {
+                      setSearch('');
+                      setCategory(null);
+                      setTag(null);
+                    }}
+                  >
+                    {t('news.resetFilters')}
+                  </Button>
+                </>
+              ) : (
+                <h3 className="text-2xl font-bold text-foreground">
+                  {t('news.noNewsYet', { defaultValue: 'Новостей пока нет' })}
+                </h3>
+              )}
             </div>
           )}
 
