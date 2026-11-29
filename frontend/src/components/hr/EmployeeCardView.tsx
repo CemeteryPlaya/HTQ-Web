@@ -122,6 +122,13 @@ export function EmployeeCardView({ card, mode, hideHeader }: Props) {
   const hasContacts = Boolean(card.email || card.phone);
 
   const isActive = card.status?.toLowerCase() === 'active';
+  // Подпись — те же ключи, что у списка сотрудников (`HREmployees`), а не
+  // код статуса с сервера; незнакомый код показывается как есть.
+  const statusKey = (card.status ?? '').toLowerCase()
+    .replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+  const statusText = statusKey
+    ? t(`hr.pages.employees.status.${statusKey}`, card.status ?? '')
+    : '';
   // У уволенного стаж замирает на дате увольнения, а не тикает дальше.
   const tenure = formatTenure(t, card.hire_date, card.termination_date);
 
@@ -149,7 +156,7 @@ export function EmployeeCardView({ card, mode, hideHeader }: Props) {
                 <Badge
                   variant="outline"
                   className={cn(
-                    'capitalize gap-1.5 px-2.5 py-0.5 text-xs font-semibold',
+                    'gap-1.5 px-2.5 py-0.5 text-xs font-semibold',
                     isActive
                       ? 'bg-emerald-500/10 text-emerald-700 border-emerald-300 dark:text-emerald-400 dark:border-emerald-800'
                       : 'bg-amber-500/10 text-amber-700 border-amber-300 dark:text-amber-400 dark:border-amber-800'
@@ -161,7 +168,7 @@ export function EmployeeCardView({ card, mode, hideHeader }: Props) {
                       isActive ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
                     )}
                   />
-                  {card.status}
+                  {statusText}
                 </Badge>
               </div>
 

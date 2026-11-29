@@ -4006,6 +4006,7 @@
         "byStatus": "By status",
         "byPriority": "By priority",
         "byType": "By type",
+        "noType": "No type",
         "noData": "No data",
         "tasksAxis": "Tasks",
         "createdVsResolved": "Created vs Resolved (30 days)",

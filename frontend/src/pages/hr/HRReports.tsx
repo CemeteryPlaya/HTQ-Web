@@ -21,7 +21,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend, LineChart, Line, Area, AreaChart,
 } from 'recharts';
-import { fetchTaskStats, fetchTasks } from '@/api/tasks';
+import { fetchTaskStats, fetchTaskTypes, fetchTasks } from '@/api/tasks';
 import {
   ACTIVE_STATUSES, OPEN_STATUSES, TASK_STATUS_ORDER, TERMINAL_STATUSES,
   countStatuses, statusHex, statusLabel,
@@ -304,6 +304,13 @@ const HRReports: React.FC = () => {
     queryKey: ['hr-task-stats'],
     queryFn: () => fetchTaskStats(),
   });
+  // Подписи типов — из справочника: сервер отдаёт slug, а у своих и
+  // системных типов вне TYPE_LABEL_KEYS (подбор, собеседование) иначе
+  // на оси стоял бы код.
+  const { data: taskTypes = [] } = useQuery({
+    queryKey: ['hr-task-types'],
+    queryFn: fetchTaskTypes,
+  });
 
   if (isLoading) {
     return (
@@ -332,7 +339,12 @@ const HRReports: React.FC = () => {
     stats.by_priority, (k) => priorityLabel(k, t), priorityHex);
   const typeData = toChartData(
     stats.by_type,
-    (k) => (TYPE_LABEL_KEYS[k] ? t(TYPE_LABEL_KEYS[k], k) : k),
+    (k) => {
+      if (TYPE_LABEL_KEYS[k]) return t(TYPE_LABEL_KEYS[k], k);
+      // `unknown` — задачи без типа (`task_service.task_stats`).
+      if (k === 'unknown') return t('tasks.pages.reports.noType', 'Без типа');
+      return taskTypes.find((type) => type.slug === k)?.name ?? k;
+    },
     () => '',   // types are coloured by position, see the Cell below
   );
 
