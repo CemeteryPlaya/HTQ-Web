@@ -35,7 +35,6 @@ import {
   type TranscriptSegment,
 } from '@/api/conference';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -217,7 +216,6 @@ const PageShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <main className="flex-1 container mx-auto py-8 px-4 max-w-5xl animate-in fade-in duration-500">
       {children}
     </main>
-    <Footer />
   </div>
 );
 

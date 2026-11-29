@@ -99,16 +99,17 @@ beforeEach(() => {
 });
 
 describe('RoleCatalog', () => {
-  it('обрамлена как остальные страницы: шапка, «назад», подвал', async () => {
+  it('обрамлена как остальные рабочие страницы: шапка и «назад», без подвала сайта', async () => {
     // Страница появилась позже соседних и сначала жила голым блоком без
     // каркаса — попасть на неё можно было только по прямому адресу, и уйти
-    // с неё, кроме как кнопкой браузера, тоже было нечем.
+    // с неё, кроме как кнопкой браузера, тоже было нечем. Подвал сайта
+    // (слоган, услуги, адрес) на рабочих страницах за входом не рисуется.
     const { container } = renderWithProviders(<RoleCatalog />);
 
     await screen.findByText('Администратор кадров');
     expect(screen.getByRole('link', { name: /профил/i })).toHaveAttribute('href', '/myprofile');
     expect(container.querySelector('header')).toBeInTheDocument();
-    expect(container.querySelector('footer')).toBeInTheDocument();
+    expect(container.querySelector('footer')).not.toBeInTheDocument();
   });
 
   it('копирование идёт через форму, где код и название можно поправить', async () => {

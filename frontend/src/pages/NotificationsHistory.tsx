@@ -36,7 +36,6 @@ import {
   notificationSourceLabel,
   notificationTargetUrl,
 } from '@/api/tasks';
-import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { BackToProfile } from '@/components/BackToProfile';
 import { Badge } from '@/components/ui/badge';
@@ -359,7 +358,6 @@ const NotificationsHistory: React.FC = () => {
           </div>
         )}
       </main>
-      <Footer />
     </div>
   );
 };

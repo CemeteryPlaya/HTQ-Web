@@ -9,7 +9,6 @@ import api from '../api/client';
 import { BackToProfile } from '@/components/BackToProfile';
 import { reportApiError } from '@/lib/apiError';
 import { Header } from '../components/Header';
-import { Footer } from '../components/Footer';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -78,7 +77,6 @@ const AdminUsers = () => {
                     <p>You do not have permission to view this page.</p>
                 </div>
             </main>
-            <Footer />
         </div>
     );
 
@@ -204,7 +202,6 @@ const AdminUsers = () => {
                     </Table>
                 </div>
             </main>
-            <Footer />
 
             <UserEditDialog
                 open={dialogOpen}

@@ -31,7 +31,6 @@ import { useTranslation } from 'react-i18next';
 
 import { holdingApi } from '@/api/holding';
 import { BackToProfile } from '@/components/BackToProfile';
-import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -408,7 +407,6 @@ const GroupSummary = () => {
             страдает, и наоборот — сбой численности или работ его не прячет. */}
         <BppGroupSection />
       </main>
-      <Footer />
     </div>
   );
 };

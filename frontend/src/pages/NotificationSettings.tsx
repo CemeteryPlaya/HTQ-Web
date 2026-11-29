@@ -17,7 +17,6 @@ import {
   type NotificationPrefs,
   type NotificationPrefsPatch,
 } from '@/api/notifications';
-import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { BackToProfile } from '@/components/BackToProfile';
 import { Button } from '@/components/ui/button';
@@ -184,7 +183,6 @@ export default function NotificationSettings() {
           </div>
         )}
       </main>
-      <Footer />
     </div>
   );
 }

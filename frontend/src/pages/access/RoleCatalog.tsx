@@ -10,7 +10,6 @@ import { DeleteRoleDialog } from '@/components/access/DeleteRoleDialog';
 import { RoleFormDialog, type RoleFormMode } from '@/components/access/RoleFormDialog';
 import { RolePermissionMatrix } from '@/components/access/RolePermissionMatrix';
 import { BackToProfile } from '@/components/BackToProfile';
-import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -412,7 +411,6 @@ const RoleCatalog = () => {
         isDeleting={deleteMutation.isPending}
       />
       </main>
-      <Footer />
     </div>
   );
 };

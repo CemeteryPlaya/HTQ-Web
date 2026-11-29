@@ -12,7 +12,6 @@ import { ArrowLeft, Share2 } from 'lucide-react';
 
 import { fetchMyEmployeeCard, type EmployeeCard } from '@/api/hr';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import { EmployeeCardView } from '@/components/hr/EmployeeCardView';
 import { ShareEmployeeDialog } from '@/components/hr/ShareEmployeeDialog';
 import { Button } from '@/components/ui/button';
@@ -76,7 +75,6 @@ const MyEmployeeCard = () => {
           </div>
         )}
       </main>
-      <Footer />
 
       {data && (
         <ShareEmployeeDialog

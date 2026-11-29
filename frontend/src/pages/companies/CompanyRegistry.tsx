@@ -9,7 +9,6 @@ import { BackToProfile } from '@/components/BackToProfile';
 import { CompanyFormDialog } from '@/components/companies/CompanyFormDialog';
 import { CompanyMembersPanel } from '@/components/companies/CompanyMembersPanel';
 import { CompanyModulesPanel } from '@/components/companies/CompanyModulesPanel';
-import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -279,7 +278,6 @@ const CompanyRegistry = () => {
             onOpenChange={setEditing} onSaved={() => invalidate()} />
         )}
       </main>
-      <Footer />
     </div>
   );
 };

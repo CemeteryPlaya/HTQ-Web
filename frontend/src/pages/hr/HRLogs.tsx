@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import api from '@/api/client';
 import { Header } from '@/components/Header';
 import { BackToProfile } from '@/components/BackToProfile';
-import { Footer } from '@/components/Footer';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -146,7 +145,6 @@ const HRLogs = () => {
           </div>
         )}
       </main>
-      <Footer />
     </div>
   );
 };

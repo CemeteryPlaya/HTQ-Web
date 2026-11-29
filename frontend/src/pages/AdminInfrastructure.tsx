@@ -22,7 +22,6 @@ import api from '@/api/client';
 import { reportApiError } from '@/lib/apiError';
 import { BackToProfile } from '@/components/BackToProfile';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import MonitoringWidget from '@/components/profile/MonitoringWidget';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -326,7 +325,6 @@ const AdminInfrastructure = () => {
                 <main className="flex-1 flex items-center justify-center">
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                 </main>
-                <Footer />
             </div>
         );
     }
@@ -344,7 +342,6 @@ const AdminInfrastructure = () => {
                         </AlertDescription>
                     </Alert>
                 </main>
-                <Footer />
             </div>
         );
     }
@@ -561,7 +558,6 @@ const AdminInfrastructure = () => {
                     <MonitoringWidget />
                 </div>
             </main>
-            <Footer />
 
             <Dialog open={auditOpen} onOpenChange={setAuditOpen}>
                 <DialogContent className="max-w-3xl">

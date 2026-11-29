@@ -5,7 +5,6 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 
-import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { BackToProfile } from '@/components/BackToProfile';
 import {
@@ -118,7 +117,6 @@ export const RequestsLayout: React.FC<Props> = ({ title, subtitle, actions, chil
           </div>
         </div>
       </main>
-      <Footer />
     </div>
   );
 };

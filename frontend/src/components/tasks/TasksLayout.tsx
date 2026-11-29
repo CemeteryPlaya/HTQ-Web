@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import { BackToProfile } from '@/components/BackToProfile';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -269,7 +268,6 @@ export const TasksLayout: React.FC<Props> = ({ title, subtitle, children, wide =
           </div>
         </div>
       </main>
-      <Footer />
     </div>
   );
 };

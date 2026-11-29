@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { ArrowRight, IdCard, Share2, Calendar as CalendarIcon, FolderGit2 } from 'lucide-react';
 import api from '../api/client';
 import { Header } from '../components/Header';
-import { Footer } from '../components/Footer';
 import { ProfileHeader } from '../components/profile/ProfileHeader';
 import ProfileSidebar from '../components/profile/ProfileSidebar';
 import { ConnectCorporateMailbox } from '@/components/mail/ConnectCorporateMailbox';
@@ -125,7 +124,6 @@ const MyProfile = () => {
                         <span className="font-medium text-sm">{t('profile.loading', 'Загрузка профиля...')}</span>
                     </div>
                 </main>
-                <Footer />
             </div>
         );
     }
@@ -142,7 +140,6 @@ const MyProfile = () => {
                         </Button>
                     </div>
                 </main>
-                <Footer />
             </div>
         );
     }
@@ -293,7 +290,6 @@ const MyProfile = () => {
                 onClose={() => setShareCardOpen(false)}
             />
 
-            <Footer />
         </div>
     );
 };

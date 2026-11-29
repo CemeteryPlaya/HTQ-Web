@@ -35,7 +35,6 @@ import {
   type ConferenceTodayItem,
 } from '@/api/conference';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import { BackToProfile } from '@/components/BackToProfile';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -268,7 +267,6 @@ const ConferenceHistory: React.FC = () => {
           </TabsContent>
         </Tabs>
       </main>
-      <Footer />
     </div>
   );
 };

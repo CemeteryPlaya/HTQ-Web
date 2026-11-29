@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import { BackToProfile } from '@/components/BackToProfile';
 import { usePermissions } from '@/hooks/usePermissions';
 import { hrNavVisible } from '@/app/navigation/hrNavAccess';
@@ -260,7 +259,6 @@ export const HRLayout: React.FC<Props> = ({ title, subtitle, children }) => {
           </div>
         </div>
       </main>
-      <Footer />
     </div>
   );
 };

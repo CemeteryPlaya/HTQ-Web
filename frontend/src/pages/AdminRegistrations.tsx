@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '@/api/client';
 import { BackToProfile } from '@/components/BackToProfile';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -115,7 +114,6 @@ const AdminRegistrations = () => {
           </div>
         )}
       </main>
-      <Footer />
     </div>
   );
 };

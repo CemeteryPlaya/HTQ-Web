@@ -1,7 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import { BackToProfile } from '@/components/BackToProfile';
 
 interface Props {
@@ -42,7 +41,6 @@ export const EmailLayout: React.FC<Props> = ({ sidebar, children, title }) => {
           </div>
         </div>
       </main>
-      <Footer />
     </div>
   );
 };

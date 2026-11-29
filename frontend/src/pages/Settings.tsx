@@ -23,7 +23,6 @@ import { reportApiError } from '@/lib/apiError';
 import { BackToProfile } from '@/components/BackToProfile';
 import { CorporateMailSettings } from '@/components/mail/CorporateMailSettings';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import ProfileSidebar from '@/components/profile/ProfileSidebar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -137,7 +136,6 @@ const Settings: React.FC = () => {
                     </div>
                 </div>
             </main>
-            <Footer />
         </div>
     );
 };

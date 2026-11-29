@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { MessageCircle, ShieldAlert, ArrowLeft, Lock, FileText, Download, Music } from 'lucide-react';
 import { BackToProfile } from '@/components/BackToProfile';
 import { Header } from '../components/Header';
-import { Footer } from '../components/Footer';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { messengerApi } from '../features/messenger/api/messengerApi';
@@ -96,7 +95,6 @@ const AdminChats = () => {
                     <p>{t('admin.chats.accessDenied', 'У вас нет прав администратора для просмотра этой страницы.')}</p>
                 </div>
             </main>
-            <Footer />
         </div>
     );
 
@@ -286,7 +284,6 @@ const AdminChats = () => {
                     </>
                 )}
             </main>
-            <Footer />
         </div>
     );
 };

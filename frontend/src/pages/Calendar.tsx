@@ -2,7 +2,6 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackToProfile } from '@/components/BackToProfile';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import { CalendarWidget } from '@/components/calendar/CalendarWidget';
 
 const Calendar = () => {
@@ -25,7 +24,6 @@ const Calendar = () => {
 
                 <CalendarWidget />
             </main>
-            <Footer />
         </div>
     );
 };

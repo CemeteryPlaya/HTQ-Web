@@ -20,7 +20,6 @@ import {
   type PayrollFilters, type PayrollPurpose, type PayrollStatus,
 } from '@/api/payroll';
 import { BackToProfile } from '@/components/BackToProfile';
-import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -337,7 +336,6 @@ const PayrollPage = () => {
           </div>
         </div>
       </main>
-      <Footer />
       <PayrollItemDialog itemId={openId} onClose={() => setOpenId(null)} />
     </div>
   );

@@ -21,7 +21,6 @@ import api from '@/api/client';
 import { reportApiError } from '@/lib/apiError';
 import { BackToProfile } from '@/components/BackToProfile';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import { PrerequisiteNotice } from '@/components/common/PrerequisiteNotice';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -324,7 +323,6 @@ const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
             <BackToProfile className="mb-4" />
             {children}
         </main>
-        <Footer />
     </div>
 );
 

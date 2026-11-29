@@ -3,7 +3,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/api/client';
 import { BackToProfile } from '@/components/BackToProfile';
 import { Header } from '@/components/Header';
-import { Footer } from '@/components/Footer';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from 'react-i18next';
@@ -81,7 +80,6 @@ const AdminContacts = () => {
             )}
           </div>
         </main>
-        <Footer />
       </div>
     );
   }
@@ -98,7 +96,6 @@ const AdminContacts = () => {
             <p className="text-muted-foreground">{t('admin.contacts.noDataDesc', 'The server did not return any contact requests.')}</p>
           </div>
         </main>
-        <Footer />
       </div>
     );
   }
@@ -116,7 +113,6 @@ const AdminContacts = () => {
             <p className="text-muted-foreground">{t('admin.contacts.noRequests', 'No contact requests found.')}</p>
           </div>
         </main>
-        <Footer />
       </div>
     );
   }
@@ -169,7 +165,6 @@ const AdminContacts = () => {
           </Table>
         </div>
       </main>
-      <Footer />
     </div>
   );
 };
