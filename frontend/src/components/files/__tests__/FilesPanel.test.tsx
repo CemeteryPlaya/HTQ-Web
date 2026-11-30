@@ -8,7 +8,11 @@
  * показывается текстом сервера, а папка перечитывается. Скачивание — только
  * через ссылку, выданную на клик (сервер журналирует его, ТЗ §25.2).
  */
-import { screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,6 +36,18 @@ vi.mock('@/api/files', () => ({
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
+
+// «Скачать» в окне предпросмотра зовёт `downloadFileUrl` (R2.7, AC-4): шпион
+// поверх настоящей функции — прежние тесты скачивания видят её как раньше.
+// Реализация — аргументом `vi.fn(impl)`: её не снимает `vi.restoreAllMocks()`.
+const fileManager = vi.hoisted(() => ({
+  downloadFileUrl: undefined as unknown as ReturnType<typeof vi.fn<(url: string) => void>>,
+}));
+vi.mock('@/api/fileManager', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/fileManager')>();
+  fileManager.downloadFileUrl = vi.fn((url: string) => actual.downloadFileUrl(url));
+  return { ...actual, downloadFileUrl: fileManager.downloadFileUrl };
+});
 
 const OWNER = 'approvals.request';
 const ID = 42;
@@ -364,5 +380,195 @@ describe('FilesPanel', () => {
     const keys = files.uploadVersion.mock.calls.map((call) => call[5]);
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[0]);
+  });
+});
+
+/* ─── Предпросмотр (волна 2, R2.7) ────────────────────────────────────── */
+
+describe('FilesPanel — предпросмотр', () => {
+  const fetchMock = vi.fn();
+  let blobs = 0;
+  const createObjectURL = vi.fn(() => `blob:mock-${(blobs += 1)}`);
+  const revokeObjectURL = vi.fn();
+  const pdfResponse = () => {
+    const bytes = new TextEncoder().encode('%PDF-1.4');
+    return {
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      arrayBuffer: async () => bytes.buffer.slice(0),
+    };
+  };
+  const renderPreview = (props: { readOnly?: boolean } = {}) =>
+    renderWithProviders(<FilesPanel ownerType={OWNER} ownerId={ID} preview {...props} />);
+  const docItem = async () => (await screen.findByText('КП v2.pdf')).closest('li') as HTMLElement;
+  const closeDialog = async () => {
+    const [close] = within(screen.getByRole('dialog')).getAllByRole('button', { name: /close|закрыть/i });
+    await act(async () => {
+      fireEvent.click(close);
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  };
+
+  beforeEach(() => {
+    blobs = 0;
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => pdfResponse());
+    createObjectURL.mockClear();
+    revokeObjectURL.mockClear();
+    fileManager.downloadFileUrl.mockClear();
+    vi.stubGlobal('fetch', fetchMock);
+    Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true, writable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true, writable: true });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('preview: три кнопки «Просмотр» у документа с двумя версиями', async () => {
+    const user = userEvent.setup();
+    files.list.mockResolvedValue(folder());
+    renderPreview();
+
+    const item = await docItem();
+    await user.click(within(item).getByRole('button', { name: /Версии \(2\)/ }));
+
+    expect(within(item).getAllByRole('button', { name: 'Просмотр' })).toHaveLength(3);
+    // У второго документа (одна версия, истории нет) — своя одна кнопка.
+    expect(screen.getAllByRole('button', { name: 'Просмотр' })).toHaveLength(4);
+  });
+
+  it('«Просмотр» PDF — один filesApi.link нужной версии, iframe с blob:', async () => {
+    const user = userEvent.setup();
+    files.list.mockResolvedValue(folder());
+    files.link.mockResolvedValue({ url: 'https://files/kp-v2.pdf?sig=1', expires_at: '' });
+    const open = vi.spyOn(window, 'open');
+    renderPreview();
+
+    const item = await docItem();
+    await user.click(within(item).getByRole('button', { name: 'Просмотр' }));
+
+    const frame = await screen.findByTitle('КП v2.pdf');
+    expect(frame.tagName).toBe('IFRAME');
+    await waitFor(() => expect(frame.getAttribute('src')).toMatch(/^blob:/));
+    expect(files.link).toHaveBeenCalledTimes(1);
+    expect(files.link).toHaveBeenCalledWith(OWNER, ID, DOC, 2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://files/kp-v2.pdf?sig=1');
+    // «Просмотр» не открывает вкладку и не скачивает — это по-прежнему клик по имени.
+    expect(open).not.toHaveBeenCalled();
+    expect(fileManager.downloadFileUrl).not.toHaveBeenCalled();
+  });
+
+  it('«Просмотр» строки версии — ссылка именно этой версии', async () => {
+    const user = userEvent.setup();
+    files.list.mockResolvedValue(folder());
+    files.link.mockResolvedValue({ url: 'https://files/kp-v1.pdf?sig=1', expires_at: '' });
+    renderPreview();
+
+    const item = await docItem();
+    await user.click(within(item).getByRole('button', { name: /Версии \(2\)/ }));
+    const v1 = within(item).getByText('КП.pdf').closest('li') as HTMLElement;
+    await user.click(within(v1).getByRole('button', { name: 'Просмотр' }));
+
+    await screen.findByTitle('КП.pdf');
+    expect(files.link).toHaveBeenCalledTimes(1);
+    expect(files.link).toHaveBeenCalledWith(OWNER, ID, DOC, 1);
+  });
+
+  it('повторное открытие — второй filesApi.link', async () => {
+    const user = userEvent.setup();
+    files.list.mockResolvedValue(folder());
+    files.link
+      .mockResolvedValueOnce({ url: 'https://files/kp.pdf?sig=1', expires_at: '' })
+      .mockResolvedValueOnce({ url: 'https://files/kp.pdf?sig=2', expires_at: '' });
+    renderPreview();
+
+    await user.click(within(await docItem()).getByRole('button', { name: 'Просмотр' }));
+    await screen.findByTitle('КП v2.pdf');
+    expect(files.link).toHaveBeenCalledTimes(1);
+
+    await closeDialog();
+    await user.click(within(await docItem()).getByRole('button', { name: 'Просмотр' }));
+
+    await screen.findByTitle('КП v2.pdf');
+    await waitFor(() => expect(files.link).toHaveBeenCalledTimes(2));
+    expect(files.link.mock.calls[1]).toEqual([OWNER, ID, DOC, 2]);
+    await waitFor(() => expect(fetchMock.mock.calls.map((call) => call[0]))
+      .toEqual(['https://files/kp.pdf?sig=1', 'https://files/kp.pdf?sig=2']));
+  });
+
+  it('«Скачать» в окне — ещё filesApi.link и downloadFileUrl', async () => {
+    const user = userEvent.setup();
+    files.list.mockResolvedValue(folder());
+    files.link
+      .mockResolvedValueOnce({ url: 'https://files/kp.pdf?sig=view', expires_at: '' })
+      .mockResolvedValueOnce({ url: 'https://files/kp.pdf?sig=save', expires_at: '' });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    renderPreview();
+
+    await user.click(within(await docItem()).getByRole('button', { name: 'Просмотр' }));
+    await screen.findByTitle('КП v2.pdf');
+
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Скачать файл' }));
+    });
+
+    await waitFor(() => expect(fileManager.downloadFileUrl)
+      .toHaveBeenCalledWith('https://files/kp.pdf?sig=save'));
+    expect(files.link).toHaveBeenCalledTimes(2);
+    expect(files.link.mock.calls[1]).toEqual([OWNER, ID, DOC, 2]);
+    expect(click).toHaveBeenCalled();
+  });
+
+  it('readOnly + preview — «Просмотр» есть, загрузки и удаления нет', async () => {
+    files.list.mockResolvedValue(folder());
+    renderPreview({ readOnly: true });
+
+    const item = await docItem();
+    expect(within(item).getByRole('button', { name: 'Просмотр' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Приложить файл/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Новая версия/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Удалить/ })).not.toBeInTheDocument();
+  });
+
+  it('удалённый после отправки документ — «Просмотр» есть', async () => {
+    const gone = version({ id: 9, document_id: 'gone', file_type: 'request.tz',
+      name: 'Старое ТЗ.pdf', deleted_at: '2026-09-24T11:00:00+00:00' });
+    const base = folder({ delete_is_physical: false });
+    files.list.mockResolvedValue({
+      ...base,
+      documents: [...base.documents, {
+        document_id: 'gone', file_type: 'request.tz', file_type_name: 'ТЗ',
+        deleted_at: gone.deleted_at, current: gone, versions: [gone],
+      }],
+    });
+    renderPreview();
+
+    const item = (await screen.findByText('Старое ТЗ.pdf')).closest('li') as HTMLElement;
+    expect(within(item).getByRole('button', { name: 'Просмотр' })).toBeInTheDocument();
+  });
+
+  it('без preview — кнопок нет, модуль не грузится', async () => {
+    const user = userEvent.setup();
+    files.list.mockResolvedValue(folder());
+    render();
+
+    const item = await docItem();
+    await user.click(within(item).getByRole('button', { name: /Версии \(2\)/ }));
+
+    expect(screen.queryAllByRole('button', { name: 'Просмотр' })).toHaveLength(0);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('ленивый импорт по исходнику', () => {
+    const source = readFileSync(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'FilesPanel.tsx'), 'utf-8',
+    );
+    expect(source).not.toMatch(/from\s+['"]\.\/FilePreview['"]/);
+    expect(source).not.toMatch(/from\s+['"]@\/components\/files\/FilePreview['"]/);
+    expect(source).toMatch(/lazy\(\s*\(\)\s*=>\s*import\(\s*['"]\.\/FilePreview['"]\s*\)/);
   });
 });

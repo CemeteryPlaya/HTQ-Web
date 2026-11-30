@@ -269,6 +269,7 @@ export function PersonnelFileTab({ employeeId }: { employeeId: number }) {
             ownerId={employeeId}
             title={t('hr.personnelFile.filesTitle', 'Все файлы дела: версии, скачивание, удаление')}
             readOnly={!fileView.can_edit}
+            preview
           />
         </TabsContent>
       </Tabs>

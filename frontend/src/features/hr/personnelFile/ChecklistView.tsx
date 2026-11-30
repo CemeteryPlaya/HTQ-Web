@@ -11,18 +11,21 @@
  * срок хранения и «Что подходит» (подсказка раскрывается под строкой по
  * кнопке); файл грузится прямо в пункт.
  * Реквизиты документа для описи (дата, номер, листы) свёрнуты в строку и
- * правятся по кнопке «Реквизиты».
+ * правятся по кнопке «Реквизиты». Документ открывается в общем предпросмотре
+ * по кнопке «Просмотр» (`FilePreview`, грузится лениво).
  */
-import { useRef, useState, type ChangeEvent } from 'react';
+import { Suspense, lazy, useRef, useState, type ChangeEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
-  CheckCircle2, ChevronDown, CircleAlert, CircleDashed, Download, FileText, Loader2, Lock,
+  CheckCircle2, ChevronDown, CircleAlert, CircleDashed, Download, Eye, FileText, Loader2, Lock,
   Paperclip, Sparkles,
 } from 'lucide-react';
 
+import { filesApi } from '@/api/files';
 import {
+  PERSONNEL_FILE_OWNER,
   downloadPersonnelFileForm, patchPersonnelFileEntry, personnelFileKey,
   type PersonnelFile, type PersonnelFileDocument, type PersonnelFileEntryPatch,
   type PersonnelFileForm, type PersonnelFileItem, type PersonnelFilePatch, type PersonnelItemStatus,
@@ -39,6 +42,11 @@ import { ProfilePanel } from './ProfilePanel';
 import { blockProgress, filterCounts, visibleItems, type ChecklistFilter } from './progress';
 
 export interface UploadRules { formats: string[]; max_mb: number }
+
+/** Предпросмотр документа (волна 2, R2.7) — только динамическим импортом,
+ *  как в `FilesPanel`: окно и его рендеры грузятся по первому «Просмотру». */
+const FilePreview = lazy(() => import('@/components/files/FilePreview')
+  .then((m) => ({ default: m.FilePreview })));
 
 const STATUS: Record<PersonnelItemStatus, {
   icon: typeof CheckCircle2; tone: string; key: string; fallback: string;
@@ -77,6 +85,12 @@ function DocumentRow({
   const [docDate, setDocDate] = useState(entry?.doc_date ?? '');
   const [docNumber, setDocNumber] = useState(entry?.doc_number ?? '');
   const [sheets, setSheets] = useState(entry?.sheets != null ? String(entry.sheets) : '');
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // Каждое открытие — новая выдача ссылки и запись `file_downloaded`. mime в
+  // строке нет: вид решает расширение имени. Режим ссылки намеренно не
+  // используется — у подсистемы файлов одна ссылка без `dl=1`.
+  const loadLink = () => filesApi.link(PERSONNEL_FILE_OWNER, employeeId, doc.document_id, doc.file_id);
+  const previewLabel = t('files.preview.view', 'Просмотр');
 
   const save = useMutation({
     mutationFn: (body: PersonnelFileEntryPatch) => patchPersonnelFileEntry(employeeId, entry?.id ?? 0, body),
@@ -104,6 +118,12 @@ function DocumentRow({
           <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
           <span className="truncate">{doc.name}</span>
           {doc.version_no > 1 && <span className="text-xs text-muted-foreground">v{doc.version_no}</span>}
+          {/* Есть при любом праве и у изъятого: документ остаётся в папке. */}
+          <Button type="button" size="icon" variant="ghost"
+            className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground sm:min-h-7 sm:min-w-7"
+            aria-label={previewLabel} title={previewLabel} onClick={() => setPreviewOpen(true)}>
+            <Eye className="h-3.5 w-3.5" aria-hidden />
+          </Button>
           {/* Изъят перед архивом: в папке остаётся, в опись не идёт. */}
           {entry?.extracted_at && (
             <span className="shrink-0 rounded-full bg-amber-500/15 px-2 text-[11px] text-amber-800 dark:text-amber-300">
@@ -149,6 +169,12 @@ function DocumentRow({
             {t('common.save', 'Сохранить')}
           </Button>
         </div>
+      )}
+      {previewOpen && (
+        <Suspense fallback={null}>
+          <FilePreview open={previewOpen} onOpenChange={setPreviewOpen} name={doc.name} mime=""
+            loadLink={loadLink} />
+        </Suspense>
       )}
     </li>
   );

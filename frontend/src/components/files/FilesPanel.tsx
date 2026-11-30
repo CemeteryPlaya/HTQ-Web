@@ -18,11 +18,11 @@
  * поэтому ссылку панель просит у сервера на каждый клик (`filesApi.link`).
  */
 
-import { useRef, useState } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { isValid, parseISO } from 'date-fns';
 import type { TFunction } from 'i18next';
-import { ChevronDown, ChevronUp, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
+import { ChevronDown, ChevronUp, Eye, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -49,6 +49,11 @@ import { cn } from '@/lib/utils';
 import type { FileDocument, FileTypeInfo, FileVersion, OwnerId } from '@/types/files';
 
 const MB = 1024 * 1024;
+
+/** Предпросмотр (волна 2, R2.7) — только динамическим импортом: панель грузят
+ *  БЗО и тендер, где он выключен, и код окна и его рендеров не должен ехать в
+ *  их общий чанк. */
+const FilePreview = lazy(() => import('./FilePreview').then((m) => ({ default: m.FilePreview })));
 
 /** Что нужно контролам загрузки о типе: из папки владельца или, где владельца
  *  ещё нет, из справочника (`useFileTypes`). */
@@ -242,13 +247,59 @@ function FileLink({ ownerType, ownerId, version }: OwnerProps & { version: FileV
   );
 }
 
+/**
+ * «Просмотр» версии в общем окне предпросмотра. Ссылку окно просит на каждое
+ * открытие — новая выдача и новая запись `file_downloaded` (ТЗ §25.2).
+ *
+ * Режим ссылки (`inline`/`attachment`) здесь намеренно не используется: у
+ * подсистемы `apps.files` одна ссылка без `dl=1`, а «Скачать» в окне всё
+ * равно сохраняет файл — `downloadFileUrl` ставит `download` на ссылку
+ * того же origin.
+ */
+function PreviewButton({ ownerType, ownerId, version }: OwnerProps & { version: FileVersion }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const label = t('files.preview.view', 'Просмотр');
+  const loadLink = () => filesApi.link(ownerType, ownerId, version.document_id, version.id);
+
+  return (
+    <>
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground sm:min-h-7 sm:min-w-7"
+        aria-label={label}
+        title={label}
+        onClick={() => setOpen(true)}
+      >
+        <Eye className="h-4 w-4" aria-hidden />
+      </Button>
+      {open && (
+        <Suspense fallback={null}>
+          <FilePreview
+            open={open}
+            onOpenChange={setOpen}
+            name={version.name}
+            mime={version.mime}
+            size={version.size}
+            loadLink={loadLink}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
 function Moment({ iso }: { iso: string }) {
   // В подсказке — те же часы, но с миллисекундами и поясом: сырое ISO
   // сервера (UTC) показало бы другой час, чем подпись рядом.
   return <time dateTime={iso} title={formatMoment(iso, true)}>{formatMoment(iso)}</time>;
 }
 
-function VersionRow({ ownerType, ownerId, version }: OwnerProps & { version: FileVersion }) {
+function VersionRow({
+  ownerType, ownerId, version, preview,
+}: OwnerProps & { version: FileVersion; preview: boolean }) {
   const { t, i18n } = useTranslation();
   // «Заменён» и «Удалён» — независимые признаки: у удалённого после отправки
   // документа история версий хранится ради аудита, и заменённость в ней
@@ -258,6 +309,7 @@ function VersionRow({ ownerType, ownerId, version }: OwnerProps & { version: Fil
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Badge variant="outline">v{version.version_no}</Badge>
         <FileLink ownerType={ownerType} ownerId={ownerId} version={version} />
+        {preview && <PreviewButton ownerType={ownerType} ownerId={ownerId} version={version} />}
         {version.is_replaced && (
           <Badge variant="secondary">{t('attachments.replaced')}</Badge>
         )}
@@ -296,13 +348,15 @@ interface DocumentItemProps extends OwnerProps {
   busy: boolean;
   versionPending: boolean;
   removePending: boolean;
+  /** Кнопка «Просмотр» у строки документа и у каждой версии. */
+  preview: boolean;
   onNewVersion: (file: File) => void;
   onRemove: () => void;
 }
 
 function DocumentItem({
   ownerType, ownerId, doc, type, canVersion, canDelete, deleteIsPhysical, busy,
-  versionPending, removePending, onNewVersion, onRemove,
+  versionPending, removePending, preview, onNewVersion, onRemove,
 }: DocumentItemProps) {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -323,6 +377,7 @@ function DocumentItem({
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">{doc.file_type_name}</Badge>
             <FileLink ownerType={ownerType} ownerId={ownerId} version={current} />
+            {preview && <PreviewButton ownerType={ownerType} ownerId={ownerId} version={current} />}
             <Badge variant="outline">v{current.version_no}</Badge>
             {deleted
               ? <Badge variant="destructive">{t('attachments.deletedBadge')}</Badge>
@@ -427,7 +482,13 @@ function DocumentItem({
           {expanded && (
             <ol className="mt-2 space-y-2 border-l pl-3">
               {doc.versions.map((version) => (
-                <VersionRow key={version.id} ownerType={ownerType} ownerId={ownerId} version={version} />
+                <VersionRow
+                  key={version.id}
+                  ownerType={ownerType}
+                  ownerId={ownerId}
+                  version={version}
+                  preview={preview}
+                />
               ))}
             </ol>
           )}
@@ -446,9 +507,14 @@ interface Props {
   title?: string;
   /** Только просмотр, что бы ни ответил сервер (карточка согласования). */
   readOnly?: boolean;
+  /** Кнопка «Просмотр» (общий предпросмотр) у документа и каждой версии; по
+   *  умолчанию выключена — БЗО, тендер и рекрутинг её не получают. */
+  preview?: boolean;
 }
 
-export function FilesPanel({ ownerType, ownerId, title, readOnly = false }: Props) {
+export function FilesPanel({
+  ownerType, ownerId, title, readOnly = false, preview = false,
+}: Props) {
   const { t } = useTranslation();
   const folder = useFileFolder(ownerType, ownerId);
   const upload = useUploadFile(ownerType, ownerId);
@@ -533,6 +599,7 @@ export function FilesPanel({ ownerType, ownerId, title, readOnly = false }: Prop
                 versionPending={uploadVersion.isPending
                   && uploadVersion.variables?.documentId === doc.document_id}
                 removePending={remove.isPending && remove.variables === doc.document_id}
+                preview={preview}
                 onNewVersion={(file) => addVersion(doc, file)}
                 onRemove={() => removeDocument(doc.document_id, data.delete_is_physical)}
               />

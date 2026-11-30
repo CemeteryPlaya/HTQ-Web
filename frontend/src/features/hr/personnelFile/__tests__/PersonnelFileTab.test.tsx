@@ -29,8 +29,10 @@ vi.mock('@/api/personnelFile', async (importOriginal) => ({
   fetchContracts: api.contracts,
 }));
 vi.mock('@/components/files/FilesPanel', () => ({
-  FilesPanel: ({ title, readOnly }: { title: string; readOnly: boolean }) => (
-    <div data-testid="files-panel" data-readonly={String(readOnly)}>{title}</div>
+  FilesPanel: ({ title, readOnly, preview }: { title: string; readOnly: boolean; preview?: boolean }) => (
+    <div data-testid="files-panel" data-readonly={String(readOnly)} data-preview={String(preview)}>
+      {title}
+    </div>
   ),
 }));
 const upload = vi.hoisted(() => ({ mutate: vi.fn() }));
@@ -236,6 +238,15 @@ describe('PersonnelFileTab', () => {
     expect(screen.queryByRole('button', { name: 'Загрузить' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('tab', { name: 'Все файлы' }));
     expect(await screen.findByTestId('files-panel')).toHaveAttribute('data-readonly', 'true');
+  });
+
+  it('вкладка «Файлы» включает предпросмотр', async () => {
+    api.fetch.mockResolvedValue(file());
+    renderWithProviders(<PersonnelFileTab employeeId={5} />);
+
+    await screen.findByText('Трудовой договор', { selector: 'span' });
+    await userEvent.click(screen.getByRole('tab', { name: 'Все файлы' }));
+    expect(await screen.findByTestId('files-panel')).toHaveAttribute('data-preview', 'true');
   });
 
   /* ── этап 5: закрытие и архив ──────────────────────────────────────── */
