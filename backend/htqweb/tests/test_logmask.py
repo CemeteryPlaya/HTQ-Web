@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 
+import pytest
+
 from htqweb.logmask import MaskSecretPaths, mask
 
 TOKEN = "k3J9-token_value_0123456789abcdef0123456789"
@@ -28,3 +30,30 @@ def test_filter_rewrites_formatted_record_and_keeps_it():
     assert MaskSecretPaths().filter(record) is True
     assert record.getMessage() == "Forbidden: /api/tender/v1/supplier/***/tender"
     assert TOKEN not in record.getMessage()
+
+
+# ── ссылки на файлы отдела (волна 2, R2.3б, спека §2.3 п.18, AC-31) ──────────
+
+FILE_TOKEN = "AbC-dEf_0123456789abcdefghijklmnopqrstuvwx"
+
+
+@pytest.mark.parametrize(("raw", "masked"), [
+    (f"/s/f/{FILE_TOKEN}", "/s/f/***"),
+    (f"/s/f/{FILE_TOKEN}?x=1", "/s/f/***?x=1"),
+    (f"Not Found: /api/hr/v1/shared-files/{FILE_TOKEN}", "Not Found: /api/hr/v1/shared-files/***"),
+    (f"Not Found: /api/hr/v1/public/files/{FILE_TOKEN}", "Not Found: /api/hr/v1/public/files/***"),
+    (f"/api/tender/v1/supplier/{FILE_TOKEN}/offer", "/api/tender/v1/supplier/***/offer"),
+])
+def test_mask_file_share_paths(raw, masked):
+    assert mask(raw) == masked
+    assert FILE_TOKEN not in mask(raw)
+
+
+@pytest.mark.parametrize("text", [
+    "/api/hr/v1/department-files/shared-with-me",
+    "/api/hr/v1/department-files/12/shares",
+    "/api/hr/v1/public/org/abc",
+    "/docs/f/x",
+])
+def test_mask_leaves_neighbours(text):
+    assert mask(text) == text

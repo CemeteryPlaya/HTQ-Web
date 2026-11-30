@@ -9,6 +9,12 @@ Django пишет путь каждого ответа 4xx/5xx в логгер `
 на консольном обработчике (всё, что печатается) и на самих логгерах
 ``django.request``/``django.server`` (там запись рождается, и её видит
 любой обработчик, в том числе ``caplog`` тестов).
+
+С волны 2 (R2.3б) так же маскируется токен ссылки на файл отдела: страница
+``/s/f/<token>``, JWT-ручка ``/api/hr/v1/shared-files/<token>`` и анонимная
+``/api/hr/v1/public/files/<token>``. Префиксы подобраны так, чтобы не задеть
+соседей: ``department-files/shared-with-me`` и ``/api/hr/v1/public/org/<…>``
+(оргссылки — другой пункт) под них не попадают.
 """
 
 from __future__ import annotations
@@ -17,7 +23,7 @@ import logging
 import re
 
 #: Сегмент пути после префикса — секрет, вместо него ``***``.
-_SECRET_PATH = re.compile(r"(/supplier/)[^/\s?#\"']+")
+_SECRET_PATH = re.compile(r"(/supplier/|/s/f/|/shared-files/|/public/files/)[^/\s?#\"']+")
 
 
 def mask(text: str) -> str:
