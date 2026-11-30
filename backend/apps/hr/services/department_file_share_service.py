@@ -323,7 +323,8 @@ def _notify_shared(token, row: DepartmentFile, recipients: list[int], *, author:
     try:
         notifications_interface.notify(
             recipients=recipients, event="hr.file_shared",
-            title=f"{author} поделился файлом «{row.name}»", text=f"Доступ до {until}",
+            title=f"Вам открыли доступ к файлу «{row.name}»",
+            text=f"{author} · доступ до {until}",
             url=f"/files?tab=shared&file={row.id}", company_slug=token.company,
             target_type="hr_department_file", target_id=str(row.id),
             actor_id=token.user_id, deliver=True,

@@ -286,6 +286,10 @@ def test_share_with_user_creates_share_and_notifies(w, notify_calls):
     assert call["company_slug"] == w.slug
     assert call["target_type"] == "hr_department_file"
     assert "Отчёт.pdf" in call["title"]
+    # Колокольчик ставит имя автора перед заголовком сам (actor_id), поэтому
+    # в заголовке его нет — иначе «Виктор Ким Виктор Ким поделился…».
+    assert call["title"].startswith("Вам открыли доступ к файлу")
+    assert call["actor_id"] == w.uid("author")
     (out,) = body["shares"]
     assert "token" not in out and "token_hash" not in out
 
