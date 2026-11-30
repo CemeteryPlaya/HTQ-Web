@@ -139,3 +139,32 @@ describe('DepartmentFiles — папки отдела', () => {
         expect(within(dialog).getByText(/появится в отделе «ИТ»/)).toBeInTheDocument();
     });
 });
+
+// Волна 1 доработок, п.6: страница — на подложке спокойного вида `bg-page`,
+// а не на прежнем градиенте, во всех трёх состояниях корня.
+describe('DepartmentFiles — подложка страницы', () => {
+    // Состояние → как его получить и какой текст говорит, что оно наступило.
+    const states: Record<string, { arrange: () => void; marker: string }> = {
+        'загрузка': {
+            arrange: () => { api.fetchMyFolders.mockImplementation(() => new Promise(() => {})); },
+            marker: 'Загрузка папок...',
+        },
+        'нет папок': {
+            arrange: () => { api.fetchMyFolders.mockResolvedValue([]); },
+            marker: 'Нет доступных папок',
+        },
+        'есть папки': {
+            arrange: () => { serverWithFolders([folder(1, 'Регламенты')]); },
+            marker: 'Регламенты',
+        },
+    };
+
+    it.each(Object.keys(states))('корень страницы в состоянии «%s» — на bg-page', async (state) => {
+        states[state].arrange();
+        const { container } = renderWithProviders(<DepartmentFiles />);
+        expect(await screen.findByText(states[state].marker)).toBeInTheDocument();
+        const root = container.firstElementChild as HTMLElement;
+        expect(root).toHaveClass('bg-page');
+        expect(root).not.toHaveClass('bg-gradient-to-br');
+    });
+});

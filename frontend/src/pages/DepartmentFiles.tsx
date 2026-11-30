@@ -308,7 +308,7 @@ const DepartmentFiles: React.FC = () => {
 
   if (foldersLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center">
+      <div className="min-h-screen bg-page flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <Loader2 className="h-10 w-10 animate-spin text-primary" />
           <p className="text-muted-foreground text-sm animate-pulse">{t('files.loadingFolders')}</p>
@@ -321,7 +321,7 @@ const DepartmentFiles: React.FC = () => {
 
   if (folders.length === 0) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-page flex items-center justify-center p-4">
         <Card className="max-w-md w-full bg-background/60 backdrop-blur-xl border-border/50 shadow-2xl">
           <CardContent className="flex flex-col items-center gap-4 py-12">
             <div className="p-4 rounded-full bg-muted/50">
@@ -341,7 +341,7 @@ const DepartmentFiles: React.FC = () => {
   /* ---------- Main Render ---------- */
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5">
+    <div className="min-h-screen bg-page">
       {/* Hidden file input */}
       <input
         ref={fileInputRef}
