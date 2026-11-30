@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { usePermissions } from '@/hooks/usePermissions';
 import { errorStatus, explainedDetail } from '@/lib/apiError';
+import { openCreateTask } from '@/lib/tasks/createTaskDialog';
 import type { TaskStatus } from '@/types/tasks';
 
 import { BoardCanvas } from './BoardCanvas';
@@ -182,6 +183,23 @@ function BoardScreen({ boardKey }: { boardKey: BoardKey }) {
   const canCreateIn = (status: TaskStatus) =>
     Boolean(board?.can.create) && (elevated || INITIAL_STATUSES.includes(status));
 
+  // «+ Общая задача» — общее окно шапки (то же, что Ctrl+K). Отдел доски
+  // подставляется, только если в него можно ставить задачи (`can.create`):
+  // чужой отдел сервер отклонил бы (`task_department_forbidden`). Права —
+  // только ЭТОЙ доски: `keepPreviousData` при переходе с доски на доску
+  // показывает прошлую, и её `can` к новому отделу не относится. Пока своей
+  // доски нет, кнопка на доске отдела неактивна — иначе окно ушло бы «как
+  // Ctrl+K», без отдела; не загрузилась вовсе (ошибка) — открывается без него.
+  const departmentBoardReady = boardKey.kind === 'department'
+    && board?.board.kind === 'department' && board.board.id === boardKey.id;
+  const createTaskDisabled = boardKey.kind === 'department' && !departmentBoardReady && !error;
+  const onCreateTask = () => {
+    if (boardKey.kind === 'department' && departmentBoardReady && board?.can.create === true) {
+      openCreateTask({ department: boardKey.id });
+    } else if (boardKey.kind === 'project') openCreateTask({ project: boardKey.id });
+    else openCreateTask();
+  };
+
   const notFound = errorStatus(error) === 404;
   const hiddenColumns = board ? board.columns.filter((column) => column.hidden).length : 0;
 
@@ -203,6 +221,8 @@ function BoardScreen({ boardKey }: { boardKey: BoardKey }) {
           onToggleNotifications={(enabled) => notifications.mutate(enabled)}
           requestsCount={inbox.data?.to_decide_count ?? 0}
           onOpenRequests={() => panel.setOpen(true)}
+          onCreateTask={onCreateTask}
+          createTaskDisabled={createTaskDisabled}
         />
         {shown && active > 0 && shown.columns.every((column) => column.hidden || column.count === 0) && (
           <p className="px-4 pt-3 text-sm text-muted-foreground">

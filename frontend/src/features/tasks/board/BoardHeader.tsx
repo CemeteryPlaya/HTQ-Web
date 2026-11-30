@@ -2,11 +2,12 @@
  * Шапка доски (Trello): «Доска | Таблица» раздела «Задачи» (этап S6a),
  * название с переключателем досок, вид доски, справа —
  * кнопки доски и «Автоматизация» (этап S5, у досок отделов и проектов),
- * «Запросы» со счётчиком ждущих решения (K-32), колокольчик уведомлений по
+ * «+ Общая задача» — общее окно создания, то же, что Ctrl+K (ревью 30.11,
+ * п.11), «Запросы» со счётчиком ждущих решения (K-32), колокольчик уведомлений по
  * доске (K-30, у досок отделов и проектов), «Фильтр» со счётчиком условий и
  * «Колонки» у администратора доски (K-39).
  */
-import { Bell, BellOff, Filter, KeyRound, Settings2, X, Zap } from 'lucide-react';
+import { Bell, BellOff, Filter, KeyRound, Plus, Settings2, X, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
@@ -34,6 +35,10 @@ export interface BoardHeaderProps {
   onToggleNotifications: (enabled: boolean) => void;
   requestsCount: number;
   onOpenRequests: () => void;
+  /** «+ Общая задача»: подстановки доски решает страница. */
+  onCreateTask: () => void;
+  /** Подстановки ещё не известны (доска отдела не загрузилась). */
+  createTaskDisabled?: boolean;
 }
 
 export function BoardHeader(props: BoardHeaderProps) {
@@ -61,6 +66,11 @@ export function BoardHeader(props: BoardHeaderProps) {
             </Link>
           </Button>
         )}
+        <Button variant="ghost" size="sm" onClick={props.onCreateTask} disabled={props.createTaskDisabled}
+          className="gap-1.5 hover:bg-black/10 dark:hover:bg-white/10">
+          <Plus className="h-4 w-4" />
+          {t('tasks.board.createTask', 'Общая задача')}
+        </Button>
         <Button variant="ghost" size="sm" onClick={props.onOpenRequests}
           className="gap-1.5 hover:bg-black/10 dark:hover:bg-white/10">
           <KeyRound className="h-4 w-4" />

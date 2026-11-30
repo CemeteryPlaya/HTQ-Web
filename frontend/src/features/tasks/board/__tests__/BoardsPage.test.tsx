@@ -26,6 +26,14 @@ vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => permissions() }
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn() }));
 vi.mock('@/api/client', () => ({ default: api }));
 
+// Кнопка «+ Общая задача» зовёт общее окно (ревью 30.11, п.11): настоящая
+// функция не зовётся — проверяются только подстановки доски.
+vi.mock('@/lib/tasks/createTaskDialog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/tasks/createTaskDialog')>()),
+  openCreateTask: vi.fn(),
+}));
+import { openCreateTask } from '@/lib/tasks/createTaskDialog';
+
 import BoardsPage from '../BoardsPage';
 import type { Board } from '../types';
 
@@ -173,5 +181,64 @@ describe('BoardsPage', () => {
     renderAt('/tasks/board/project/3');
     expect(await screen.findByText('Доски нет или она вам не видна')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'К моей доске' })).toHaveAttribute('href', '/tasks/board');
+  });
+
+  describe('«+ Общая задача»', () => {
+    const createButton = () => screen.findByRole('button', { name: /Общая задача/ });
+
+    it('доска отдела с can.create подставляет отдел', async () => {
+      const board = boardResponse({ create: true }, 'department');
+      serve({ ...board, board: { ...board.board, id: 5 } });
+      renderAt('/tasks/board/department/5');
+      await userEvent.click(await createButton());
+      expect(openCreateTask).toHaveBeenCalledWith({ department: 5 });
+    });
+
+    it('доска отдела: пока доска не загрузилась, кнопка неактивна', async () => {
+      // До ответа доски неизвестно, можно ли ставить задачи в отдел, и окно
+      // ушло бы «как Ctrl+K» — без отдела, хотя человек на доске отдела.
+      const board = boardResponse({ create: true }, 'department');
+      let release!: () => void;
+      serve({ ...board, board: { ...board.board, id: 5 } });
+      const served = api.get.getMockImplementation()!;
+      api.get.mockImplementation((url: string, config?: unknown) => (url === 'tasks/v1/boards/departments/5'
+        ? new Promise((resolve) => { release = () => resolve(served(url, config)); })
+        : served(url, config)));
+      renderAt('/tasks/board/department/5');
+      const button = await createButton();
+      expect(button).toBeDisabled();
+      expect(openCreateTask).not.toHaveBeenCalled();
+
+      release();
+      await waitFor(() => expect(button).toBeEnabled());
+      await userEvent.click(button);
+      expect(openCreateTask).toHaveBeenCalledWith({ department: 5 });
+    });
+
+    it('без can.create — без отдела', async () => {
+      const board = boardResponse({ create: false }, 'department');
+      serve({ ...board, board: { ...board.board, id: 5 } });
+      renderAt('/tasks/board/department/5');
+      await screen.findByText('Ожидающие исполнения');
+      await userEvent.click(await createButton());
+      expect(openCreateTask).toHaveBeenCalledWith();
+    });
+
+    it('доска проекта подставляет проект', async () => {
+      const board = boardResponse({}, 'project');
+      serve({ ...board, board: { ...board.board, id: 9 } });
+      renderAt('/tasks/board/project/9');
+      await screen.findByText('Ожидающие исполнения');
+      await userEvent.click(await createButton());
+      expect(openCreateTask).toHaveBeenCalledWith({ project: 9 });
+    });
+
+    it('личная — без подстановок', async () => {
+      serve(boardResponse());
+      renderAt('/tasks/board');
+      await screen.findByText('Ожидающие исполнения');
+      await userEvent.click(await createButton());
+      expect(openCreateTask).toHaveBeenCalledWith();
+    });
   });
 });

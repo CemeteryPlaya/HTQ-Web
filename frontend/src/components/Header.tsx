@@ -7,6 +7,9 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useContractsFreeze } from '@/hooks/useContractsFreeze';
 import { splitForHeader, visibleNavItems, type NavItem } from '@/app/navigation/navItems';
 import { requestDesktopPermission } from '@/lib/notifications/desktop';
+import {
+  closeCreateTask, getCreateTaskSnapshot, openCreateTask, useCreateTaskDialog,
+} from '@/lib/tasks/createTaskDialog';
 import { CompanySwitcher } from '@/components/companies/CompanySwitcher';
 import { ArchivedCompanyBanner } from '@/components/companies/ArchivedCompanyBanner';
 import {
@@ -43,7 +46,9 @@ export const Header = () => {
   const { t } = useTranslation();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  // Окно создания задачи — общее с кнопкой «+ Общая задача» доски (ревью
+  // 30.11, п.11): состояние в хранилище `lib/tasks/createTaskDialog`.
+  const { open: isCreateOpen, defaults: createDefaults } = useCreateTaskDialog();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [showDeferredControls, setShowDeferredControls] = useState(false);
   const navigate = useNavigate();
@@ -52,6 +57,14 @@ export const Header = () => {
   // значении, что было на момент полной загрузки страницы.
   const location = useLocation();
   const isSubpage = location.pathname !== '/';
+
+  // Окно не переживает уход со страницы: размонтирование шапки и смена
+  // pathname закрывают его (смена только `?card=`/фильтров — нет). Вызов при
+  // монтировании безвреден: закрытое окно `closeCreateTask` не трогает.
+  useEffect(() => () => closeCreateTask(), []);
+  useEffect(() => {
+    closeCreateTask();
+  }, [location.pathname]);
 
   const { activeProfile, isLoggedIn } = useActiveProfile({
     staleTime: 5 * 60 * 1000,
@@ -88,10 +101,18 @@ export const Header = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!isLoggedIn) return; // Search & create are for logged-in users only.
 
-      // Create task hotkey: Cmd+K or Ctrl+K
+      // Create task hotkey: Cmd+K or Ctrl+K. В поле ввода — ничего; открытое
+      // окно не закрывается (закрывают Esc и «Отмена»). Состояние — на момент
+      // нажатия, геттером: значение из замыкания эффекта устарело бы.
+      // Браузерное действие сочетания (Chrome/Edge уводят фокус в адресную
+      // строку) гасится всегда, как и до общего окна: и в поле, и при
+      // открытом окне «ничего» значит ничего, а не переход в адресную строку.
       if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        setIsCreateOpen(prev => !prev);
+        const el = document.activeElement as HTMLElement | null;
+        const tag = el?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
+        if (!getCreateTaskSnapshot().open) openCreateTask();
         return;
       }
 
@@ -396,7 +417,9 @@ export const Header = () => {
         <Suspense fallback={null}>
           <CreateTaskModal
             open={isCreateOpen}
-            onOpenChange={setIsCreateOpen}
+            onOpenChange={(next) => { if (!next) closeCreateTask(); }}
+            defaultDepartment={createDefaults.department}
+            defaultProject={createDefaults.project}
           />
         </Suspense>
       )}

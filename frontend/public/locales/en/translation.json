@@ -4611,7 +4611,8 @@
         "turnOff": "Turn off notifications about my tasks on this board",
         "turnOn": "Turn on notifications about my tasks on this board"
       },
-      "openOnBoard": "Open on board"
+      "openOnBoard": "Open on board",
+      "createTask": "Shared task"
     },
     "card": {
       "add": {

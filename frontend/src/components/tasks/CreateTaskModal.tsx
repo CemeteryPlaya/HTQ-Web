@@ -105,24 +105,73 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     const [recruitment, setRecruitment] = useState<RecruitmentDraft>(emptyRecruitmentDraft());
     const autoSummary = useRef('');
 
+    // Подстановки доски отличаются от выбора человека (ревью 30.11, п.11):
+    // `applied` — что подставило прошлое открытие. Подстановка, совпавшая с
+    // прошлой или с уже выбранным, ничего не меняет; другая — заменяет;
+    // без подстановки нетронутая прошлая очищается. Если открытие изменило
+    // проект, сбрасываются объект, роудмап и блок (они принадлежат прошлому
+    // проекту, а роудмап сам вернул бы задачу в него); если «Отделы» —
+    // руководитель и исполнители (их пул — прошлые отделы). Текущее состояние
+    // эффект читает из `latest` последнего рендера: в зависимостях оно
+    // перезапускало бы эффект на каждое нажатие клавиши. Засевается тем, что
+    // уже положило начальное состояние формы: окно, смонтированное с проектом
+    // (карточка задачи после загрузки), иначе не узнало бы в нём подстановку,
+    // и подзадача следующей задачи без проекта унесла бы проект прошлой.
+    const applied = useRef<{ department?: number; project?: number }>({
+        department: defaultDepartment || undefined,
+        project: defaultProject || undefined,
+    });
+    const latest = useRef({ form, departmentIds, assigneeDraft });
+    latest.current = { form, departmentIds, assigneeDraft };
+
     useEffect(() => {
-        if (open) {
-            setForm(prev => ({
-                ...prev,
-                parent: defaultParent || prev.parent,
-                project: defaultProject ? String(defaultProject) : prev.project,
-                projectMode: defaultProject ? 'attached' : prev.projectMode,
-                task_type: defaultParent ? 'subtask' : (defaultType || prev.task_type),
-            }));
-            if (defaultDepartment) {
-                setDepartmentIds(prev => (prev.length ? prev : [defaultDepartment]));
+        if (!open) return;
+        const { form: before, departmentIds: idsBefore, assigneeDraft: draftBefore } = latest.current;
+        const was = applied.current;
+        const now: { department?: number; project?: number } = {};
+
+        let project = before.project;
+        let projectMode = before.projectMode;
+        if (defaultProject) {
+            if (was.project !== defaultProject && before.project !== String(defaultProject)) {
+                project = String(defaultProject);
+                projectMode = 'attached';
             }
-            if (defaultAssignee) {
-                setAssigneeDraft(prev =>
-                    prev.length ? prev : [{ user_id: defaultAssignee, role: 'primary' }],
-                );
-            }
+            now.project = defaultProject;
+        } else if (was.project !== undefined && before.project === String(was.project)) {
+            project = '';
+            projectMode = 'standalone';
         }
+
+        let ids = idsBefore;
+        if (defaultDepartment) {
+            if (was.department !== defaultDepartment && !idsBefore.includes(defaultDepartment)) {
+                ids = [defaultDepartment];
+            }
+            now.department = defaultDepartment;
+        } else if (was.department !== undefined && idsBefore.length === 1 && idsBefore[0] === was.department) {
+            ids = [];
+        }
+        applied.current = now;
+
+        const projectChanged = project !== before.project;
+        const departmentsChanged = ids.length !== idsBefore.length || ids.some((id, i) => id !== idsBefore[i]);
+        const primary: AssigneeDraft[] = defaultAssignee ? [{ user_id: defaultAssignee, role: 'primary' }] : [];
+        let draft = draftBefore;
+        if (departmentsChanged) draft = primary;
+        else if (defaultAssignee && draftBefore.length === 0) draft = primary;
+
+        setForm({
+            ...before,
+            parent: defaultParent || before.parent,
+            project,
+            projectMode,
+            task_type: defaultParent ? 'subtask' : (defaultType || before.task_type),
+            ...(projectChanged ? { site: '', roadmap: '', site_block: '' } : {}),
+            ...(departmentsChanged ? { supervisor: '' } : {}),
+        });
+        if (departmentsChanged) setDepartmentIds(ids);
+        if (draft !== draftBefore) setAssigneeDraft(draft);
     }, [open, defaultParent, defaultAssignee, defaultDepartment, defaultProject, defaultType]);
 
     const { data: departments = [] } = useQuery({ queryKey: ['hr-departments'], queryFn: fetchDepartments, enabled: open });
@@ -251,6 +300,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             queryClient.invalidateQueries({ queryKey: ['hr-projects'] });
             // Заявка на подбор заводит вакансию — реестр Рекрутинга перечитывается.
             queryClient.invalidateQueries({ queryKey: ['recruitment'] });
+            // Доска и сводка «Мои задачи» (ревью 30.11, п.11).
+            queryClient.invalidateQueries({ queryKey: ['tasks', 'board'] });
             setRecruitment(emptyRecruitmentDraft());
             autoSummary.current = '';
             onOpenChange(false);
@@ -265,6 +316,9 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             });
             setAssigneeDraft([]);
             setDepartmentIds([]);
+            // Форма очищена целиком — следующее открытие с той же доски снова
+            // подставит её отдел и проект.
+            applied.current = {};
             toast.success(t('tasks.pages.list.createDialog.success', 'Задача создана'));
         },
         onError: (err) => reportApiError(err, t('tasks.pages.list.createDialog.error', 'Ошибка при создании задачи')),
@@ -345,8 +399,12 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             payload.project = Number(form.project);
         }
         if (form.site) payload.site = Number(form.site);
-        // Роудмап задаёт проект и объект на сервере — шлём как есть.
-        if (form.roadmap) payload.roadmap = Number(form.roadmap);
+        // Роудмап задаёт проект и объект на сервере, поэтому уходит только
+        // вместе с проектом — при том же условии, при котором поле видно:
+        // скрытый роудмап тихо вернул бы «свободную» задачу в проект.
+        if (form.roadmap && form.projectMode === 'attached' && form.project) {
+            payload.roadmap = Number(form.roadmap);
+        }
         if (form.site_block) payload.site_block = Number(form.site_block);
         if (form.contractor) payload.contractor = Number(form.contractor);
         if (form.contractor_worker) {
