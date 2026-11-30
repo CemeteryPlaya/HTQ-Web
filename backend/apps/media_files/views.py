@@ -315,10 +315,16 @@ def download_file(request, file_id):
     if meta is None or meta.deleted_at is not None:
         return json_error("File not found", 404)
 
+    # Режим «скачать» (волна 2, R2.1): ``dl=1`` входит в подпись — валидна
+    # только подпись по ``"<uuid>#dl"`` (см. ``url_service.build_file_url``),
+    # а ответ всегда ``attachment``. Иное значение ``dl`` — как его нет.
+    attachment = request.GET.get("dl") == "1"
+
     if not meta.is_public:
         sig_value = request.GET.get("sig")
         exp_value = request.GET.get("exp")
-        if _sig_valid(str(meta.id), sig_value, exp_value):
+        resource_id = f"{meta.id}#dl" if attachment else str(meta.id)
+        if _sig_valid(resource_id, sig_value, exp_value):
             pass  # signed URL grants access
         elif _can_access_private(user, meta):
             pass
@@ -335,7 +341,12 @@ def download_file(request, file_id):
     headers = {
         "Accept-Ranges": "bytes",
         "Content-Type": meta.mime,
-        "Content-Disposition": _content_disposition(meta.mime, meta.original_filename),
+        "Content-Disposition": (
+            content_disposition_header(True, _quote_filename(meta.original_filename or ""))
+            or "attachment"
+            if attachment
+            else _content_disposition(meta.mime, meta.original_filename)
+        ),
         "ETag": f'"{meta.id}-{meta.updated_at.timestamp()}"',
     }
     if not meta.is_public:

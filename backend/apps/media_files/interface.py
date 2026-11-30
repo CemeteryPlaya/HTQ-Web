@@ -71,7 +71,8 @@ from apps.media_files.services.upload_service import (
 # ``UploadValidationError`` (ValueError) со своим ``status_code``.
 __all__ = [
     "FileInfected", "ScanUnavailable", "UploadValidationError",
-    "store_file", "copy_file", "get_file_url", "get_file_links", "get_file_meta",
+    "store_file", "copy_file", "get_file_url", "get_file_links", "signed_url",
+    "get_file_meta",
     "delete_file", "discard_upload",
 ]
 from apps.media_files.services.url_service import build_file_url
@@ -263,6 +264,51 @@ def get_file_links(file_ids) -> dict[str, dict]:
         url, exp = build_file_url(meta, variant="original")
         links[str(meta.pk)] = {"url": url, "exp": exp}
     return links
+
+
+#: Границы срока подписи — те же, что у ручки ``issue_signed_url``.
+_SIGNED_TTL_MIN = 60
+_SIGNED_TTL_MAX = 86400
+_DISPOSITIONS = (None, "inline", "attachment")
+
+
+def signed_url(file_id, *, ttl: int, disposition: str | None = None) -> dict | None:
+    """Подписанная ссылка на оригинал с заданным сроком и режимом отдачи:
+    ``{"url", "exp"}`` (волна 2, R2.1).
+
+    ``disposition``: ``None`` и ``"inline"`` — та же ссылка, что
+    ``build_file_url(meta, ttl=ttl)`` (режим показа решает mime на стороне
+    ``download_file``); ``"attachment"`` — адрес с ``dl=1``, подпись по
+    ресурсу ``"<uuid>#dl"``: такой файл всегда отдаётся
+    ``Content-Disposition: attachment``, а снять или дописать ``dl=1``, не
+    сломав подпись, нельзя. У публичного файла ``"attachment"`` — голый путь
+    с ``?dl=1``. Адрес строит ``services.url_service.build_file_url`` — одна
+    реализация на оба входа.
+
+    ``ttl`` — целое от 60 до 86400 секунд, ``disposition`` — из
+    ``None | "inline" | "attachment"``, иначе ``ValueError``. ``None`` —
+    id не UUID, строки нет или она soft-deleted (контракт ``get_file_url``).
+    """
+    require_service("media")
+
+    if isinstance(ttl, bool) or not isinstance(ttl, int) or not (
+        _SIGNED_TTL_MIN <= ttl <= _SIGNED_TTL_MAX
+    ):
+        raise ValueError(f"ttl must be an int within {_SIGNED_TTL_MIN}..{_SIGNED_TTL_MAX}")
+    if disposition not in _DISPOSITIONS:
+        raise ValueError("disposition must be None, 'inline' or 'attachment'")
+
+    try:
+        key = uuid.UUID(str(file_id))
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+    meta = FileMetadata.objects.filter(pk=key, deleted_at__isnull=True).first()
+    if meta is None:
+        return None
+
+    url, exp = build_file_url(meta, ttl=ttl, attachment=disposition == "attachment")
+    return {"url": url, "exp": exp}
 
 
 def get_file_meta(file_id) -> dict | None:

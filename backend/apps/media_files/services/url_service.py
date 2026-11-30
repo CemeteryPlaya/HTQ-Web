@@ -29,7 +29,7 @@ from apps.media_files.models import FileMetadata
 
 
 def build_file_url(meta: FileMetadata, variant: str = "original",
-                    ttl: int | None = None) -> tuple[str, int]:
+                    ttl: int | None = None, *, attachment: bool = False) -> tuple[str, int]:
     """The signed-vs-plain URL decision, factored out so it has exactly one
     implementation.
 
@@ -45,7 +45,17 @@ def build_file_url(meta: FileMetadata, variant: str = "original",
 
     Returns ``(url, exp)`` — ``exp`` is a Unix timestamp (cache-busting hint
     for public files, real expiry for signed ones).
+
+    ``attachment=True`` (волна 2, R2.1) — режим «скачать»: в адрес
+    добавляется ``dl=1``, а подпись считается по ресурсу ``"<uuid>#dl"``.
+    Знака ``#`` нет ни в id, ни в имени варианта (``"<uuid>:<variant>"``),
+    поэтому такая подпись не проверяется ни как оригинал, ни как вариант, а
+    снять или дописать ``dl=1`` в адресе нельзя, не сломав её. У публичного
+    файла — голый путь с ``?dl=1`` без подписи. У вариантов режима «скачать»
+    нет: ``attachment=True`` с ``variant != "original"`` — ``ValueError``.
     """
+    if attachment and variant != "original":
+        raise ValueError("attachment mode exists only for the original")
     base = (
         f"/api/media/v1/files/{meta.id}"
         if variant == "original"
@@ -56,8 +66,16 @@ def build_file_url(meta: FileMetadata, variant: str = "original",
         # No need to sign; expose a far-future exp for cache-busting hint only.
         resolved_ttl = ttl if ttl is not None else settings.NEWS_SIGNED_URL_TTL
         far_future = int(datetime.datetime.now(datetime.timezone.utc).timestamp()) + resolved_ttl
-        return base, far_future
+        return (f"{base}?dl=1" if attachment else base), far_future
 
-    resource_id = str(meta.id) if variant == "original" else f"{meta.id}:{variant}"
+    if attachment:
+        resource_id = f"{meta.id}#dl"
+    elif variant == "original":
+        resource_id = str(meta.id)
+    else:
+        resource_id = f"{meta.id}:{variant}"
     sig_value, exp_ts = sign(resource_id, ttl)
-    return f"{base}?sig={sig_value}&exp={exp_ts}", exp_ts
+    url = f"{base}?sig={sig_value}&exp={exp_ts}"
+    if attachment:
+        url += "&dl=1"
+    return url, exp_ts
