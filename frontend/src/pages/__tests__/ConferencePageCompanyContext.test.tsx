@@ -7,6 +7,11 @@
  * (`conference/v1/overview`, `sessions`), ни ручки приглашений (кнопка
  * «Пригласить по ссылке» не показывается). Конфиг звонка зовётся всегда: он
  * гейта не несёт (`open` в реестре самообслуживания).
+ *
+ * На хосте компании комната зовёт сводку и ручки приглашений, а историю
+ * встреч (`sessions`) не зовёт и там: вкладок в комнате нет
+ * (`isRoomSelected`), список истории живёт во вкладке раздела
+ * (`components/conference/ConferenceHistoryList`).
  */
 import React from 'react';
 import { screen, waitFor } from '@testing-library/react';
@@ -76,15 +81,15 @@ describe('ConferencePage — контекст компании', () => {
     expect(screen.queryByText(/Пригласить по ссылке/)).toBeNull();
   });
 
-  it('на хосте компании зовёт сводку и историю встреч', async () => {
+  it('в комнате на хосте компании зовёт сводку, но не историю', async () => {
     companyFromHost.mockReturnValue('htq');
     renderRoom();
 
     await waitFor(() => expect(fetchOverview).toHaveBeenCalled());
-    expect(listSessions).toHaveBeenCalled();
     expect(apiGet).toHaveBeenCalledWith('cms/v1/conference/config');
     // Та же кнопка, которой нет на голом домене, — иначе проверка выше
     // проходила бы и там, где кнопки нет вовсе.
     expect(await screen.findByText(/Пригласить по ссылке/)).toBeInTheDocument();
+    expect(listSessions).not.toHaveBeenCalled();
   });
 });

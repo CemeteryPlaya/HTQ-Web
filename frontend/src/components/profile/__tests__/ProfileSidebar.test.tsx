@@ -372,3 +372,21 @@ describe('ProfileSidebar — пункт «Сводка группы»', () => {
     }
   });
 });
+
+// Волна 1 доработок, п.5: полная история встреч — вкладка раздела
+// `/conference?tab=history`, отдельного пункта меню у неё нет.
+describe('ProfileSidebar — конференции', () => {
+  it('нет пункта «История конференций»', () => {
+    const saved = { ...levels };
+    Object.assign(levels, { conference: 'read' });
+    try {
+      const { container } = renderSidebar();
+      // Контроль: раздел конференций виден — иначе проверка ниже пустая.
+      expect(container.querySelector('a[href="/conference"]')).not.toBeNull();
+      expect(container.querySelector('a[href="/conference/history"]')).toBeNull();
+    } finally {
+      Object.keys(levels).forEach((k) => delete levels[k]);
+      Object.assign(levels, saved);
+    }
+  });
+});

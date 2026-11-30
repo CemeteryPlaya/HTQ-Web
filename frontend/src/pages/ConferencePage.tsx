@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BackToProfile } from '@/components/BackToProfile';
 import { Header } from '@/components/Header';
 import { WebRTCManager, RemoteStream, QualityMetrics, WebRTCError } from '@/lib/webrtc';
@@ -34,11 +34,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { getAccessToken } from '@/lib/auth/profileStorage';
 import { applyGuestLocale, readGuestSession } from '@/lib/conference/guestSession';
 import { InviteDialog } from '@/components/conference/InviteDialog';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
-  LivePanel, SessionRow, TodayPanel,
+  LivePanel, TodayPanel,
 } from '@/components/conference/OverviewPanels';
-import { fetchOverview, listSessions } from '@/api/conference';
+import { ConferenceHistoryList } from '@/components/conference/ConferenceHistoryList';
+import { fetchOverview } from '@/api/conference';
 import { companyFromHost } from '@/lib/auth/companySwitch';
 import { useTranslation } from 'react-i18next';
 import i18next from '@/i18n';
@@ -687,6 +687,12 @@ const VideoTile = ({
   );
 };
 
+/** Вкладки раздела: `?tab=` из адреса, отсутствующий или неизвестный — «Создать». */
+const LOBBY_TABS = ['create', 'join', 'today', 'live', 'history'] as const;
+type LobbyTab = (typeof LOBBY_TABS)[number];
+const parseLobbyTab = (raw: string | null): LobbyTab =>
+  (LOBBY_TABS as readonly string[]).includes(raw ?? '') ? (raw as LobbyTab) : 'create';
+
 export const ConferencePage = () => {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -694,6 +700,17 @@ export const ConferencePage = () => {
   const { roomId: roomIdFromUrl } = useParams<{ roomId?: string }>();
   const activeRoomId = (roomIdFromUrl || '').trim();
   const isRoomSelected = activeRoomId.length > 0;
+  // Вкладка раздела — в адресе (`?tab=`): на историю встреч ведёт ссылка
+  // «К списку встреч» карточки и переадресация `/conference/history`.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const lobbyTab = parseLobbyTab(searchParams.get('tab'));
+  const setLobbyTab = (value: string) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', parseLobbyTab(value));
+      return next;
+    }, { replace: true });
+  };
 
   // Authentication & Profile
   //
@@ -781,19 +798,6 @@ export const ConferencePage = () => {
     enabled: !!token && hasCompanyContext,
     refetchInterval: 30_000,
   });
-
-  // Только несколько последних встреч: полный список с поиском и постраничкой
-  // живёт на /conference/history, и держать две копии одного экрана незачем.
-  const {
-    data: recentPage,
-    isLoading: recentLoading,
-    error: recentError,
-  } = useQuery({
-    queryKey: ['conference-recent'],
-    queryFn: () => listSessions({ page: 1, limit: 5 }),
-    enabled: !!token && hasCompanyContext,
-  });
-  const recentSessions = recentPage?.items ?? [];
 
   // Гостю конфиг приезжает вместе с гостевым токеном: сам эндпоинт закрыт
   // платформенным JWT, и открывать его наружу ради адреса сигналинга —
@@ -2392,7 +2396,7 @@ export const ConferencePage = () => {
           {!isRoomSelected && (
             <Card className="glass shadow-elevated border-white/10 dark:bg-zinc-950/60 rounded-3xl overflow-hidden backdrop-blur-xl">
               <CardContent className="p-6 md:p-10">
-                <Tabs defaultValue="create" className="w-full">
+                <Tabs value={lobbyTab} onValueChange={setLobbyTab} className="w-full">
                   {/* Пять вкладок, а не две: человек приходит сюда с намерением
                       «мне на встречу», и списки должны быть там же, где вход в
                       неё. Раньше они жили только на соседней странице, куда
@@ -2444,38 +2448,11 @@ export const ConferencePage = () => {
                     />
                   </TabsContent>
 
-                  {/* Здесь намеренно только несколько последних встреч со
-                      ссылкой на полную страницу: поиск, фильтры и постраничка
-                      живут там, и переносить их сюда значило бы держать две
-                      копии одного экрана. */}
+                  {/* Полная история: поиск, «Все / Мои», постраничка. Radix
+                      монтирует список только на открытой вкладке, поэтому
+                      на «Создать» история не грузится. */}
                   <TabsContent value="history" className="space-y-6">
-                    {recentLoading ? (
-                      <div className="space-y-3">
-                        {Array.from({ length: 3 }).map((_, index) => (
-                          <Skeleton key={index} className="h-24 w-full rounded-lg" />
-                        ))}
-                      </div>
-                    ) : recentSessions.length > 0 ? (
-                      <ul className="space-y-3">
-                        {recentSessions.map((session) => (
-                          <SessionRow key={session.id} session={session} />
-                        ))}
-                      </ul>
-                    ) : !recentError && (
-                      <div className="rounded-lg border border-dashed p-12 text-center">
-                        <History className="mx-auto h-10 w-10 text-muted-foreground/50" />
-                        <p className="mt-4 text-muted-foreground">
-                          {t('conference.history.empty', 'Встреч пока не было')}
-                        </p>
-                      </div>
-                    )}
-                    <div className="text-center">
-                      <Button asChild variant="outline" className="rounded-xl">
-                        <Link to="/conference/history">
-                          {t('conference.overview.openFullHistory', 'Вся история')}
-                        </Link>
-                      </Button>
-                    </div>
+                    <ConferenceHistoryList enabled={!!token && hasCompanyContext} />
                   </TabsContent>
 
                   {/* Create Room Tab Content */}

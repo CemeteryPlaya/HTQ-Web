@@ -123,7 +123,7 @@ const ConferenceSessionDetailPage: React.FC = () => {
               'Встреча не найдена или у вас нет к ней доступа')}
           </p>
           <Button asChild variant="outline" className="mt-6">
-            <Link to="/conference/history">
+            <Link to="/conference?tab=history">
               {t('conference.detail.backToList', 'К списку встреч')}
             </Link>
           </Button>
@@ -138,7 +138,7 @@ const ConferenceSessionDetailPage: React.FC = () => {
   return (
     <PageShell>
       <Button asChild variant="ghost" size="sm" className="mb-4 -ml-2">
-        <Link to="/conference/history">
+        <Link to="/conference?tab=history">
           <ArrowLeft className="mr-1 h-4 w-4" />
           {t('conference.detail.backToList', 'К списку встреч')}
         </Link>

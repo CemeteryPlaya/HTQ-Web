@@ -1,85 +1,71 @@
 /**
- * Вкладки экрана «Мои видеоконференции».
+ * `/conference/history` больше не страница, а переадресация на вкладку
+ * «История» раздела (волна 1 доработок, п.5). Проверяется по НАСТОЯЩЕЙ
+ * таблице маршрутов: ломается здесь прежде всего порядок записей
+ * (статический `/conference/history` перед параметрическим `:sessionId`) и
+ * `export default` модуля, который грузит `React.lazy`.
  *
- * Проверяем ровно то, что нельзя увидеть по типам: что «Сегодня» и «Идут
- * сейчас» берут данные из /overview, а не из истории, и что пустая вкладка
- * говорит человеку, что она пуста, а не показывает вечный скелет.
+ * Прежние проверки вкладок «Сегодня / Идут сейчас» переехали в
+ * `pages/__tests__/ConferencePageTabs.test.tsx` вместе с самими вкладками.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Suspense } from 'react';
+import { screen } from '@testing-library/react';
+import { Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
 
-import { fetchOverview } from '@/api/conference';
-import ConferenceHistory from '../ConferenceHistory';
+import { protectedRoutes } from '@/app/routing/routeDefinitions';
+import { renderWithProviders } from '@/test/renderWithProviders';
 
-vi.mock('@/api/conference', () => ({
-  listSessions: vi.fn(async () => ({
-    items: [], total: 0, page: 1, pages: 1, limit: 25,
-    recorded_total: 0, active_total: 0,
-  })),
-  fetchOverview: vi.fn(async () => ({
-    server_time: '2026-08-25T09:00:00Z',
-    today: [{
-      event_id: 1, room_id: 'room-1', title: 'Планёрка',
-      start_at: '2026-08-25T10:00:00Z', end_at: '2026-08-25T11:00:00Z',
-      status: 'live', session_id: 5, is_organizer: true, participant_count: 3,
-    }],
-    active: [],
-  })),
+vi.mock('@/pages/ConferencePage', () => ({ default: () => <div>Раздел конференций</div> }));
+vi.mock('@/pages/conference/ConferenceSessionDetail', () => ({
+  default: function SessionDetailStub() {
+    const { sessionId } = useParams();
+    return <div>Карточка встречи {sessionId}</div>;
+  },
 }));
 
-const renderPage = () => render(
-  <QueryClientProvider client={new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })}>
-    <MemoryRouter>
-      <ConferenceHistory />
-    </MemoryRouter>
-  </QueryClientProvider>,
+let location: ReturnType<typeof useLocation>;
+function LocationProbe() {
+  location = useLocation();
+  return null;
+}
+
+/**
+ * Страницы маршрутов грузит `React.lazy`: первый тест файла платит за импорт
+ * модулей, и в полном прогоне vitest под нагрузкой это заходит за секунду
+ * штатного ожидания `findBy*` (замечено 30.11 — 700 мс в зелёном прогоне и
+ * падение по таймауту в другом). Запас — только на загрузку модуля, а не на
+ * логику: переадресация синхронна.
+ */
+const LAZY_ROUTE_TIMEOUT = { timeout: 5000 };
+
+const conferenceRoutes = protectedRoutes.filter((r) => r.path.startsWith('/conference'));
+
+const renderAt = (route: string) => renderWithProviders(
+  <>
+    <Suspense fallback={null}>
+      <Routes>
+        {conferenceRoutes.map(({ path, component: Page }) => (
+          <Route key={path} path={path} element={<Page />} />
+        ))}
+      </Routes>
+    </Suspense>
+    <LocationProbe />
+  </>,
+  { route },
 );
 
-describe('ConferenceHistory', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('показывает сегодняшнюю встречу на первой вкладке', async () => {
-    renderPage();
-
-    expect(await screen.findByText('Планёрка')).toBeInTheDocument();
+describe('/conference/history', () => {
+  it('/conference/history ведёт на вкладку истории', async () => {
+    renderAt('/conference/history');
+    expect(await screen.findByText('Раздел конференций', undefined, LAZY_ROUTE_TIMEOUT)).toBeInTheDocument();
+    expect(location.pathname).toBe('/conference');
+    expect(location.search).toBe('?tab=history');
   });
 
-  it('на вкладке «Идут сейчас» пусто, когда активных нет', async () => {
-    renderPage();
-
-    await userEvent.click(await screen.findByRole('tab', { name: /Идут сейчас/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText(/Сейчас никто не разговаривает/i)).toBeInTheDocument();
-    });
-  });
-
-  it('не утверждает «встреч нет», пока /overview ещё грузится', async () => {
-    // Отдельно от общего мока: ответ зависает, пока тест не решит его
-    // отпустить, — иначе не отличить «загрузка» от «данные уже пришли
-    // пустыми», которые и должны привести к одному и тому же тексту.
-    let resolveOverview: (value: unknown) => void = () => {};
-    vi.mocked(fetchOverview).mockImplementationOnce(() => new Promise((resolve) => {
-      resolveOverview = resolve;
-    }));
-
-    renderPage();
-
-    expect(screen.queryByText(/Сегодня встреч нет/i)).not.toBeInTheDocument();
-
-    resolveOverview({
-      server_time: '2026-08-25T09:00:00Z',
-      today: [],
-      active: [],
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText(/Сегодня встреч нет/i)).toBeInTheDocument();
-    });
+  it('/conference/history/7 по-прежнему открывает карточку встречи', async () => {
+    renderAt('/conference/history/7');
+    expect(await screen.findByText('Карточка встречи 7', undefined, LAZY_ROUTE_TIMEOUT)).toBeInTheDocument();
+    expect(location.pathname).toBe('/conference/history/7');
   });
 });
