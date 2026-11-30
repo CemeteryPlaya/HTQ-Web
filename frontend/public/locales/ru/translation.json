@@ -4303,7 +4303,8 @@
           "department": "Отдел",
           "dueDate": "Срок",
           "project": "Проект",
-          "supervisor": "Супервизор"
+          "supervisor": "Супервизор",
+          "reporter": "Автор"
         },
         "createDialog": {
           "title": "Создать задачу",
@@ -5375,7 +5376,11 @@
     "optionalParen": "(необязательно)",
     "changesSaved": "Изменения сохранены",
     "show": "Показать",
-    "done": "Готово"
+    "done": "Готово",
+    "personCard": {
+      "write": "Написать",
+      "writeFailed": "Не удалось открыть чат"
+    }
   },
   "serviceUnavailable": {
     "title": "Функция временно отключена",

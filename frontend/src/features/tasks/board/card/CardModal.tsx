@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { PersonHoverCard } from '@/components/people/PersonHoverCard';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -263,9 +264,12 @@ function CardBody({ task, columns, onMove }: { task: Task } & Pick<CardModalProp
           <Section title={t('tasks.card.members.title', 'Участники')}>
             <div className="flex items-center gap-1">
               {(task.assignees ?? []).map((row) => (
-                <span key={row.user_id} title={row.name ?? undefined}
+                <span key={row.user_id}
                   className={cn('rounded-full', row.role === 'primary' && 'ring-2 ring-primary')}>
-                  <UserAvatar url={row.avatar_url} name={row.name} size={32} />
+                  <PersonHoverCard userId={row.user_id} name={row.name}>
+                    <UserAvatar url={row.avatar_url} name={row.name} size={32} />
+                    <span className="sr-only">{row.name ?? `#${row.user_id}`}</span>
+                  </PersonHoverCard>
                 </span>
               ))}
               {(task.assignees ?? []).length === 0 && (

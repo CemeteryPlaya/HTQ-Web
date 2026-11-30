@@ -3,9 +3,9 @@
  * «выполнено» — только если задачу можно вести и схема пускает в «Готово»,
  * карандаш быстрой правки не открывает карточку.
  */
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BoardCard } from '../BoardCard';
 import type { BoardCard as Card } from '../types';
@@ -99,5 +99,33 @@ describe('BoardCard', () => {
   it('у своей задачи отдела пометки «отправлено» нет', () => {
     renderCard({ relation: 'own', department: { id: 12, name: 'Отдел снабжения' } });
     expect(screen.queryByText(/Отправлено/)).not.toBeInTheDocument();
+  });
+
+  // Карточка человека на аватаре (ревью 30.11, п.10). Всё — на ГОЛОМ render():
+  // хуки данных карточки живут только в её открытом содержимом.
+  describe('карточка человека', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    const ivanov = [{ user_id: 1, role: 'primary' as const, name: 'Иванов', avatar_url: null }];
+
+    it('у аватара участника нет title, имя — sr-only', () => {
+      renderCard({ members: ivanov });
+      const name = screen.getByText('Иванов');
+      expect(name).toHaveClass('sr-only');
+      const wrapper = name.closest('.ring-board-card');
+      expect(wrapper).not.toBeNull();
+      expect(wrapper).not.toHaveAttribute('title');
+      expect(screen.queryByTitle('Иванов')).not.toBeInTheDocument();
+    });
+
+    it('при перетаскивании карточка человека не открывается', async () => {
+      vi.useFakeTimers();
+      const handlers = { onOpen: vi.fn(), onQuickEdit: vi.fn(), onComplete: vi.fn(), onToggleLabels: vi.fn() };
+      render(<BoardCard card={{ ...base, members: ivanov }} labelsExpanded={false} dragging {...handlers} />);
+      fireEvent.pointerOver(screen.getByText('Иванов'), { pointerType: 'mouse' });
+      await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+      expect(document.querySelector('[data-radix-popper-content-wrapper]')).toBeNull();
+      expect(screen.getAllByText('Иванов')).toHaveLength(1);
+    });
   });
 });

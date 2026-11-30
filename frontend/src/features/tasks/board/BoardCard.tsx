@@ -7,6 +7,7 @@ import { memo } from 'react';
 import { CheckCircle2, Circle, Pencil, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { PersonHoverCard } from '@/components/people/PersonHoverCard';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { canTransition } from '@/lib/tasks/transitions';
 import { cn } from '@/lib/utils';
@@ -102,10 +103,16 @@ export const BoardCard = memo(function BoardCard({
 
       {card.members.length > 0 && (
         <div className="mt-1.5 flex justify-end -space-x-1.5">
+          {/* Карточка человека при наведении (ревью 30.11, п.10). Подсказки
+              `title` нет — две подсказки мешали бы; имя — для экранного чтеца.
+              На время перетаскивания карточка выключена: её якорь едет через
+              `transform`, и открытая карточка осталась бы на месте. */}
           {shown.map((member) => (
-            <span key={member.user_id} title={member.name ?? undefined}
-              className="rounded-full ring-2 ring-board-card">
-              <UserAvatar url={member.avatar_url} name={member.name} size={24} />
+            <span key={member.user_id} className="rounded-full ring-2 ring-board-card">
+              <PersonHoverCard userId={member.user_id} name={member.name} disabled={dragging}>
+                <UserAvatar url={member.avatar_url} name={member.name} size={24} />
+                <span className="sr-only">{member.name ?? `#${member.user_id}`}</span>
+              </PersonHoverCard>
             </span>
           ))}
           {extra > 0 && (

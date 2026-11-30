@@ -11,6 +11,7 @@ import { enUS, ru } from 'date-fns/locale';
 import { Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { PersonHoverCard } from '@/components/people/PersonHoverCard';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { UserAvatar } from '@/components/ui/UserAvatar';
@@ -168,7 +169,10 @@ function Entry({ entry, describe }: { entry: FeedEntry; describe: (entry: FeedAc
   return (
     <li className="flex gap-2">
       {entry.actor ? (
-        <UserAvatar url={entry.actor.avatar_url} name={entry.actor.name} size={32} />
+        // Имя автора уже стоит рядом текстом — `sr-only` в триггере не нужен.
+        <PersonHoverCard userId={entry.actor.id} name={entry.actor.name}>
+          <UserAvatar url={entry.actor.avatar_url} name={entry.actor.name} size={32} />
+        </PersonHoverCard>
       ) : (
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">
           <Zap className="h-4 w-4 text-amber-500" />

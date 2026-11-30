@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { PersonHoverCard } from '@/components/people/PersonHoverCard';
 import { TasksLayout } from '@/components/tasks/TasksLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { TopScrollbar } from '@/components/ui/dual-scroll';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -35,6 +37,7 @@ import {
 import {
   TASK_PRIORITY, TASK_PRIORITY_ORDER, priorityLabel,
 } from '@/lib/tasks/priority';
+import type { Task } from '@/types/tasks';
 import type { UserProfile } from '@/types/userProfile';
 
 /* ---- Constants ---- */
@@ -47,10 +50,30 @@ const TYPE_ICONS: Record<string, React.ReactNode> = {
   subtask: <ListTodo className="h-4 w-4 text-gray-500" />,
 };
 
+/** Сколько исполнителей показать аватарами; остальные — «+N». */
+const MAX_ASSIGNEES = 3;
+
+/** Аватар человека с карточкой при наведении и именем текстом: до `sm` оно
+ * видно, с `sm` — только экранному чтецу (подпись для списка на телефоне и
+ * `textContent` ячейки — имя, а не одни инициалы). */
+function PersonChip({ userId, name, avatarUrl }: { userId: number; name?: string | null; avatarUrl?: string | null }) {
+  const label = name || `#${userId}`;
+  return (
+    <PersonHoverCard userId={userId} name={name}>
+      <span className="inline-flex items-center gap-1">
+        <UserAvatar url={avatarUrl ?? null} name={name} size={24} />
+        <span className="sm:sr-only">{label}</span>
+      </span>
+    </PersonHoverCard>
+  );
+}
+
 /* ---- Component ---- */
 
 const HRTasks: React.FC = () => {
   const { t } = useTranslation();
+  const typeName = (task: Task) =>
+    task.task_type_name || t(`tasks.pages.list.type.${task.task_type}`, task.task_type);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // Карточка открывается окном поверх страницы (как на досках, `?card=<id>`);
@@ -332,12 +355,14 @@ const HRTasks: React.FC = () => {
             <Table className="text-sm" containerRef={setTableScroller}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[100px]">{t('tasks.pages.list.table.type')}</TableHead>
-                  <TableHead className="w-[110px]">{t('tasks.pages.list.table.key')}</TableHead>
+                  {/* «Тип» — внутри «Ключа»: колонок не больше девяти, иначе
+                      таблица на телефоне не станет списком (ревью 30.11, п.10). */}
+                  <TableHead className="w-[130px]">{t('tasks.pages.list.table.key')}</TableHead>
                   <TableHead>{t('tasks.pages.list.table.summary')}</TableHead>
                   <TableHead className="w-[120px]">{t('tasks.pages.list.table.status')}</TableHead>
                   <TableHead className="w-[120px]">{t('tasks.pages.list.table.priority')}</TableHead>
                   <TableHead className="w-[150px]">{t('tasks.pages.list.table.assignee')}</TableHead>
+                  <TableHead className="w-[120px]">{t('tasks.pages.list.table.reporter', 'Автор')}</TableHead>
                   <TableHead className="w-[150px]">{t('tasks.pages.list.table.department')}</TableHead>
                   <TableHead className="w-[100px]">{t('tasks.pages.list.table.dueDate')}</TableHead>
                   <TableHead className="w-[80px] text-right"></TableHead>
@@ -352,21 +377,19 @@ const HRTasks: React.FC = () => {
                   >
                     <TableCell className="py-2.5">
                       <div className="flex items-center gap-1.5">
-                        {TYPE_ICONS[task.task_type] ?? (
-                          <span
-                            className="inline-block h-3 w-3 rounded-full shrink-0"
-                            style={{ backgroundColor: task.task_type_color || '#6b7280' }}
-                          />
-                        )}
-                        <span className="text-xs text-muted-foreground">
-                          {task.task_type_name || t(`tasks.pages.list.type.${task.task_type}`, task.task_type)}
+                        <span className="inline-flex shrink-0" title={typeName(task)}>
+                          {TYPE_ICONS[task.task_type] ?? (
+                            <span
+                              className="inline-block h-3 w-3 rounded-full shrink-0"
+                              style={{ backgroundColor: task.task_type_color || '#6b7280' }}
+                            />
+                          )}
+                        </span>
+                        <span className="sr-only">{typeName(task)}</span>
+                        <span className="font-mono text-xs font-semibold text-primary">
+                          {task.key}
                         </span>
                       </div>
-                    </TableCell>
-                    <TableCell className="py-2.5">
-                      <span className="font-mono text-xs font-semibold text-primary">
-                        {task.key}
-                      </span>
                     </TableCell>
                     <TableCell className="py-2.5">
                       <div>
@@ -398,23 +421,34 @@ const HRTasks: React.FC = () => {
                         {priorityLabel(task.priority, t)}
                       </span>
                     </TableCell>
+                    {/* Люди — аватарами с карточкой при наведении; имя рядом
+                        видно на телефоне (там список карточек и наведения нет),
+                        с `sm` — только экранному чтецу (ревью 30.11, п.10). */}
                     <TableCell className="py-2.5 text-xs">
                       {task.assignees && task.assignees.length > 0 ? (
-                        <div className="flex flex-col gap-0.5">
-                          {task.assignees.slice(0, 2).map((a) => (
-                            <span key={a.user_id} className="inline-flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {task.assignees.slice(0, MAX_ASSIGNEES).map((a) => (
+                            <span key={a.user_id} className="inline-flex items-center gap-0.5">
                               {a.role === 'primary' && <span className="text-amber-500 text-xs">★</span>}
-                              <span className="truncate">{a.name || `#${a.user_id}`}</span>
+                              <PersonChip userId={a.user_id} name={a.name} avatarUrl={a.avatar_url} />
                             </span>
                           ))}
-                          {task.assignees.length > 2 && (
+                          {task.assignees.length > MAX_ASSIGNEES && (
                             <span className="text-xs text-muted-foreground">
-                              +{task.assignees.length - 2}
+                              +{task.assignees.length - MAX_ASSIGNEES}
                             </span>
                           )}
                         </div>
+                      ) : task.assignee ? (
+                        <PersonChip userId={task.assignee} name={task.assignee_name} />
                       ) : (
-                        task.assignee_name || '—'
+                        '—'
+                      )}
+                    </TableCell>
+                    <TableCell className="py-2.5 text-xs">
+                      {/* Автора нет у задач, заведённых автоматизацией. */}
+                      {task.reporter == null ? '—' : (
+                        <PersonChip userId={task.reporter} name={task.reporter_name} />
                       )}
                     </TableCell>
                     <TableCell className="py-2.5 text-xs text-muted-foreground">

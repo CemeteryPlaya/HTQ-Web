@@ -256,4 +256,18 @@ describe('CardModal', () => {
     renderModal();
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('tasks/v1/tasks/5/seen'));
   });
+
+  it('у исполнителя нет title, имя — sr-only', async () => {
+    tasksApi.fetchTask.mockResolvedValue(task({
+      assignees: [{ user_id: 7, role: 'primary', name: 'Иванов', avatar_url: null }],
+    }));
+    renderModal();
+    const name = await screen.findByText('Иванов');
+    expect(name).toHaveClass('sr-only');
+    const wrapper = name.closest('.rounded-full');
+    expect(wrapper).not.toBeNull();
+    expect(wrapper).not.toHaveAttribute('title');
+    expect(wrapper).toHaveClass('ring-2', 'ring-primary');
+    expect(screen.queryByTitle('Иванов')).not.toBeInTheDocument();
+  });
 });
