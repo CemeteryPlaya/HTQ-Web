@@ -6815,7 +6815,32 @@
     "deleteConfirmTitle": "Удалить файл?",
     "deleteConfirmBefore": "Файл",
     "deleteConfirmAfter": "будет удалён безвозвратно.",
-    "upload": "Загрузить"
+    "upload": "Загрузить",
+    "preview": {
+      "view": "Просмотр",
+      "download": "Скачать",
+      "downloadFile": "Скачать файл",
+      "downloadFailed": "Не удалось скачать файл",
+      "loading": "Загрузка…",
+      "openFailed": "Не удалось открыть файл",
+      "retry": "Повторить",
+      "tooLarge": "Файл слишком большой для предпросмотра",
+      "unsupported": "Предпросмотр недоступен для этого типа файла",
+      "playFailed": "Не удалось воспроизвести",
+      "noPdfViewer": "Браузер не показывает PDF внутри страницы",
+      "open": "Открыть",
+      "empty": "Файл пуст",
+      "truncated": "Показан первый 1 МБ",
+      "encoding1251": "Кодировка: Windows-1251",
+      "zoomIn": "Увеличить",
+      "zoomOut": "Уменьшить",
+      "zoomReset": "Исходный масштаб",
+      "sheets": "Листы",
+      "sheetEmpty": "Лист пуст",
+      "sheetTruncatedRows": "Показаны первые {{n}} строк",
+      "sheetTruncatedCols": "Показаны первые {{n}} колонок",
+      "sheetMoreSheets": "Показаны первые {{n}} листов"
+    }
   },
   "attachments": {
     "title": "Документы",

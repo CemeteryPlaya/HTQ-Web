@@ -6808,7 +6808,32 @@
     "deleteConfirmTitle": "Delete the file?",
     "deleteConfirmBefore": "The file",
     "deleteConfirmAfter": "will be deleted permanently.",
-    "upload": "Upload"
+    "upload": "Upload",
+    "preview": {
+      "view": "View",
+      "download": "Download",
+      "downloadFile": "Download file",
+      "downloadFailed": "Could not download the file",
+      "loading": "Loading…",
+      "openFailed": "Could not open the file",
+      "retry": "Retry",
+      "tooLarge": "The file is too large to preview",
+      "unsupported": "Preview is not available for this file type",
+      "playFailed": "Could not play the file",
+      "noPdfViewer": "This browser cannot show PDF inside the page",
+      "open": "Open",
+      "empty": "The file is empty",
+      "truncated": "Showing the first 1 MB",
+      "encoding1251": "Encoding: Windows-1251",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomReset": "Original size",
+      "sheets": "Sheets",
+      "sheetEmpty": "The sheet is empty",
+      "sheetTruncatedRows": "Showing the first {{n}} rows",
+      "sheetTruncatedCols": "Showing the first {{n}} columns",
+      "sheetMoreSheets": "Showing the first {{n}} sheets"
+    }
   },
   "attachments": {
     "title": "Documents",
