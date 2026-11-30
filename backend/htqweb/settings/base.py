@@ -426,6 +426,12 @@ CONFERENCE_INVITE_TTL_HOURS = int(env("CONFERENCE_INVITE_TTL_HOURS", "168"))
 # в отличие от браузера, origin взять неоткуда.
 PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", "")
 
+# Ссылки на файлы отдела (волна 2, R2.3а): открытий в час — по пользователю у
+# ``shared-files/<token>`` и по IP у анонимной ``public/files/<token>``.
+# Значение ниже 1 работает как 1 (``max(1, …)`` в сервисе), нечисловое роняет
+# старт — это ошибка конфигурации, а не подмена.
+HR_FILE_SHARE_OPEN_LIMIT = int(env("HR_FILE_SHARE_OPEN_LIMIT", "60"))
+
 # ── Портал поставщика тендерного модуля (план этапа 3, §1; T-21) ────────────
 # Cookie устройства — ``__Secure-tender_device`` (HttpOnly; Secure;
 # SameSite=Strict). ``True`` — имя ``tender_device`` без Secure: только стенд

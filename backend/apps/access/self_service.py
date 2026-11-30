@@ -344,7 +344,24 @@ SELF_SERVICE: dict[str, dict[str, str]] = {
         "_create_department_file_folder": "scoped",
         "_list_department_files": "scoped",
         "_upload_department_file": "scoped",
-        "department_file_detail": "scoped",
+        # /department-files/{id}/ — строгий диспетчер по методу (волна 2,
+        # R2.2): карточка, правка описания, удаление; /link — подписанная
+        # ссылка на 5 минут. Та же защита «свой отдел или is_elevated».
+        "_get_department_file": "scoped",
+        "_patch_department_file": "scoped",
+        "_delete_department_file": "scoped",
+        "_department_file_link": "scoped",
+        # «Поделиться» файлом отдела (волна 2, R2.3а): та же защита «свой
+        # отдел или is_elevated», плюс выданный доступ получателя и токен
+        # ссылки. Диспетчер department_file_shares и анонимная
+        # public_shared_file (auth=None) в реестр не входят.
+        "department_file_share_recipients": "scoped",
+        "department_files_shared_with_me": "scoped",
+        "_list_file_shares": "scoped",
+        "_create_file_share": "scoped",
+        "department_file_shares_list": "scoped",
+        "department_file_share_revoke": "scoped",
+        "shared_file_by_token": "scoped",
         # /logs/ (audit) — комментарий над секцией: "любой залогиненный
         # видит весь журнал (буквальный порт, странность исходника, не баг)".
         "audit_logs": "open",

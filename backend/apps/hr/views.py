@@ -72,6 +72,7 @@ from .services import approval_service as approval_svc
 from .services import audit_service
 from .services import calendar_service as cal_svc
 from .services import department_file_service as dept_file_svc
+from .services.department_file_share_service import audit_from_request
 from .services import department_service as svc
 from .services import document_service as doc_svc
 from .services import employee_card_service as card_svc
@@ -4130,15 +4131,104 @@ def department_files_collection(request):
 
 # ── /department-files/{id}/ ──────────────────────────────────────────────
 
+def _no_company_response(request) -> JsonResponse | None:
+    """403 ``company_required`` для новых ручек файлов отдела без контекста
+    компании, иначе ``None`` (волна 2, G-21).
+
+    ``hr`` — тенантная аппка: на бою её таблицы живут только в ``co_<slug>``,
+    и без заголовка ``X-HTQ-Company`` (голый домен, ``search_path=public``)
+    любой запрос к ``hr_*`` падал бы ``ProgrammingError`` и 500. Поэтому
+    новая ручка зовёт эту функцию ПЕРВОЙ строкой тела — до сервиса и до
+    любого запроса к БД. В тестовой базе таблицы лежат в ``public``, и
+    порядок проверяет ``CaptureQueriesContext`` (ни одного SQL с ``"hr_``).
+    Прежние ручки файлов отдела (список, загрузка, папки, поиск, удаление)
+    её не зовут: их контракт волна не меняет."""
+    if getattr(request, "company", None) is None:
+        return JsonResponse(
+            {"detail": "Файлы отдела доступны только на адресе компании",
+             "code": "company_required"},
+            status=403,
+        )
+    return None
+
+
+def _department_file_error(exc: Exception) -> JsonResponse:
+    if isinstance(exc, dept_file_svc.DepartmentFileNotFound):
+        return json_error("Department file not found", 404)
+    if isinstance(exc, dept_file_svc.DepartmentNotFound):
+        return json_error("Department not found", 404)
+    if isinstance(exc, dept_file_svc.DepartmentAccessDenied):
+        return json_error("Department access denied", 403)
+    if isinstance(exc, dept_file_svc.StoredFileMissing):
+        return json_error("Файл не найден в хранилище", 404)
+    raise exc
+
+
+_DEPARTMENT_FILE_ERRORS = (
+    dept_file_svc.DepartmentFileNotFound,
+    dept_file_svc.DepartmentNotFound,
+    dept_file_svc.DepartmentAccessDenied,
+    dept_file_svc.StoredFileMissing,
+)
+
+
+@api_view(methods=("GET",), auth="jwt")
+def _department_file_link(request, file_id: int):
+    """``GET /department-files/{id}/link?mode=inline|attachment`` — подписанная
+    ссылка на байты на 5 минут (G-20). ``mode`` по умолчанию ``inline``."""
+    if (denied := _no_company_response(request)) is not None:
+        return denied
+    mode = request.GET.get("mode", "inline")
+    if mode not in dept_file_svc.LINK_MODES:
+        return json_error({"mode": "must be 'inline' or 'attachment'"}, 422)
+    try:
+        return dept_file_svc.file_link(request.token, file_id, mode=mode,
+                                       audit=audit_from_request(request))
+    except _DEPARTMENT_FILE_ERRORS as exc:
+        return _department_file_error(exc)
+
+
+@api_view(methods=("GET",), auth="jwt")
+def _get_department_file(request, file_id: int):
+    if (denied := _no_company_response(request)) is not None:
+        return denied
+    try:
+        return dept_file_svc.get_department_file(request.token, file_id)
+    except _DEPARTMENT_FILE_ERRORS as exc:
+        return _department_file_error(exc)
+
+
+@api_view(methods=("PATCH",), auth="jwt", body=schemas.DepartmentFilePatch)
+def _patch_department_file(request, file_id: int, data: schemas.DepartmentFilePatch):
+    if (denied := _no_company_response(request)) is not None:
+        return denied
+    try:
+        return dept_file_svc.update_department_file(
+            request.token, file_id, description=data.description,
+        )
+    except _DEPARTMENT_FILE_ERRORS as exc:
+        return _department_file_error(exc)
+
+
 @api_view(methods=("DELETE",), auth="jwt")
-def department_file_detail(request, file_id: int):
+def _delete_department_file(request, file_id: int):
+    # Без _no_company_response: прежняя ручка, её контракт (и тесты без
+    # компании в test_department_files_api.py) волна не меняет (G-21).
     try:
         dept_file_svc.delete_department_file(request.token, file_id)
-    except dept_file_svc.DepartmentFileNotFound:
-        return json_error("Department file not found", 404)
-    except dept_file_svc.DepartmentAccessDenied:
-        return json_error("Department access denied", 403)
+    except _DEPARTMENT_FILE_ERRORS as exc:
+        return _department_file_error(exc)
     return HttpResponse(status=204)
+
+
+def department_file_detail(request, file_id: int):
+    if request.method == "GET":
+        return _get_department_file(request, file_id)
+    if request.method == "PATCH":
+        return _patch_department_file(request, file_id)
+    if request.method == "DELETE":
+        return _delete_department_file(request, file_id)
+    return json_error("Method Not Allowed", 405)
 
 
 # ── /logs/ — порт audit.py ────────────────────────────────────────────────

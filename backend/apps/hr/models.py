@@ -2190,6 +2190,137 @@ class DepartmentFile(HrBase):
         return f"<DepartmentFile(id={self.id}, department_id={self.department_id}, name='{self.name}')>"
 
 
+class DepartmentFileShareKind(models.TextChoices):
+    USER = "user", "Сотруднику"
+    LINK = "link", "Ссылка"
+
+
+class DepartmentFileShareAudience(models.TextChoices):
+    MEMBERS = "members", "Только сотрудникам"
+    ANYONE = "anyone", "Любому"
+
+
+class DepartmentFileShare(models.Model):
+    """Доступ к одному файлу отдела «на чтение» — сотруднику или ссылкой
+    (волна 2, R2.3а, спека §2.3 п.1).
+
+    Голый ``models.Model``, а не ``HrBase``: ``updated_at`` не нужен, как у
+    ``ShareableLink``. ``file`` — ``SET_NULL``: удаление файла не стирает
+    журнал выдач, а ссылка после него отвечает тем же 404, что и
+    неизвестная (G-19); ``file_name`` и ``department_id`` — снимки на
+    момент выдачи (у доступа удалённого файла другого отдела нет).
+
+    «Действует» = ``revoked_at IS NULL AND expires_at > <сейчас> AND
+    file_id IS NOT NULL``; «сейчас» — ``timezone.now()`` из Python, а не
+    ``Now()`` базы (спека §2.3 п.1). Уникальности «один действующий доступ на
+    (файл, человек)» в БД нет — она зависит от времени; выдачи сериализует
+    ``select_for_update`` строки файла (п.5).
+
+    Ссылка: в базе только ``token_hash`` (SHA-256 hex), сырой токен
+    отдаётся один раз в ответе создания (G-18).
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    file = models.ForeignKey(
+        DepartmentFile, null=True, blank=True, on_delete=models.SET_NULL, related_name="shares",
+    )
+    file_name = models.CharField(max_length=512)
+    department_id = models.IntegerField(db_index=True)
+    kind = models.CharField(max_length=8, choices=DepartmentFileShareKind.choices)
+    user_id = models.IntegerField(null=True, blank=True)
+    audience = models.CharField(
+        max_length=16, choices=DepartmentFileShareAudience.choices, null=True, blank=True,
+    )
+    token_hash = models.CharField(max_length=64, null=True, blank=True, unique=True)
+    created_by_user_id = models.IntegerField()
+    created_by_name = models.CharField(max_length=255, default="", blank=True)
+    created_at = models.DateTimeField(db_default=Now())
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by_user_id = models.IntegerField(null=True, blank=True)
+    download_count = models.IntegerField(default=0, db_default=0)
+
+    class Meta:
+        verbose_name = "Доступ к файлу отдела"
+        verbose_name_plural = "Доступы к файлам отделов"
+        indexes = [
+            models.Index(fields=["user_id", "kind"], name="ix_hr_dfshare_user_kind"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(kind__in=list(DepartmentFileShareKind.values)),
+                name="ck_hr_dfshare_kind",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(audience__isnull=True)
+                    | models.Q(audience__in=list(DepartmentFileShareAudience.values))
+                ),
+                name="ck_hr_dfshare_audience",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(kind=DepartmentFileShareKind.USER, user_id__isnull=False,
+                             token_hash__isnull=True, audience__isnull=True)
+                    | models.Q(kind=DepartmentFileShareKind.LINK, user_id__isnull=True,
+                               token_hash__isnull=False, audience__isnull=False)
+                ),
+                name="ck_hr_dfshare_kind_consistency",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"<DepartmentFileShare(id={self.id}, file_id={self.file_id}, kind='{self.kind}')>"
+
+
+class DepartmentFileShareAction(models.TextChoices):
+    CREATED = "created", "Выдан"
+    EXTENDED = "extended", "Продлён"
+    OPENED = "opened", "Открыт"
+    DENIED = "denied", "Отказ"
+    REVOKED = "revoked", "Отозван"
+
+
+class DepartmentFileShareEvent(models.Model):
+    """Журнал доступа к файлу отдела — только вставка (спека §2.3 п.2).
+
+    Код не делает ``update``/``delete``; триггера БД нет — журнал оргссылок
+    (``ShareLinkAudit``) живёт так же. ``share`` — ``PROTECT``: строку
+    доступа с событиями удалить нельзя. ``actor_user_id`` пуст у анонима,
+    ``ip``/``user_agent`` — из ``audit`` ручки (``X-Real-IP``, без
+    ``X-Forwarded-For``), пусты у вызова из кода. ``reason`` —
+    ``inline``/``attachment`` у ``opened``, причина отказа у ``denied``.
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    share = models.ForeignKey(
+        DepartmentFileShare, on_delete=models.PROTECT, related_name="events", db_index=False,
+    )
+    action = models.CharField(max_length=16, choices=DepartmentFileShareAction.choices)
+    occurred_at = models.DateTimeField(db_default=Now())
+    actor_user_id = models.IntegerField(null=True, blank=True)
+    ip = models.CharField(max_length=45, null=True, blank=True)
+    user_agent = models.CharField(max_length=1024, null=True, blank=True)
+    reason = models.CharField(max_length=64, null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Событие доступа к файлу отдела"
+        verbose_name_plural = "Журнал доступа к файлам отделов"
+        indexes = [
+            models.Index(fields=["share", "occurred_at"], name="ix_hr_dfshare_event_share"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(action__in=list(DepartmentFileShareAction.values)),
+                name="ck_hr_dfshare_event_action",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return (f"<DepartmentFileShareEvent(id={self.id}, share_id={self.share_id}, "
+                f"action='{self.action}')>")
+
+
 class IdentityChangeRequest(HrBase):
     """Заявка на изменение идентичности в аккаунте (спека §6.1).
 

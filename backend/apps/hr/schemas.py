@@ -1665,6 +1665,48 @@ class DepartmentFileSearchQuery(BaseModel):
     limit: int = Field(default=20, ge=1, le=100)
 
 
+class DepartmentFilePatch(BaseModel):
+    """Тело PATCH /department-files/{id}/ — правка описания (волна 2, R2.2).
+
+    Только ``description``: переименование и перенос между папками вне
+    объёма, поэтому лишний ключ — 422, а не молчаливый пропуск."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: str = Field(..., max_length=2000)
+
+
+class DepartmentFileShareCreate(BaseModel):
+    """Тело POST /department-files/{id}/shares (волна 2, R2.3а, спека §2.3).
+
+    ``kind="user"`` — ``user_ids`` (1…50, дубли схлопывает сервис);
+    ``kind="link"`` — ``audience`` и, для ``anyone``, ``confirm_external``.
+    Поле чужого вида — 422: молча отброшенное ``audience`` у выдачи
+    сотруднику скрыло бы ошибку клиента."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["user", "link"]
+    user_ids: list[int] | None = None
+    audience: Literal["members", "anyone"] | None = None
+    expires_in_days: int = Field(default=7, ge=1, le=90)
+    confirm_external: bool | None = None
+
+    @model_validator(mode="after")
+    def _fields_match_kind(self):
+        if self.kind == "user":
+            if self.user_ids is None:
+                raise ValueError("user_ids is required for kind='user'")
+            if self.audience is not None or self.confirm_external is not None:
+                raise ValueError("audience/confirm_external are only for kind='link'")
+        else:
+            if self.audience is None:
+                raise ValueError("audience is required for kind='link'")
+            if self.user_ids is not None:
+                raise ValueError("user_ids is only for kind='user'")
+        return self
+
+
 class AuditLogQuery(BaseModel):
     """Query-параметры GET /logs/ (порт audit.py — Query-параметры роутера)."""
 

@@ -33,6 +33,8 @@ DI, а не классом).
 """
 from __future__ import annotations
 
+import datetime
+
 from django.db.models import Count, Q
 
 from apps.hr.models import Department, DepartmentFile, DepartmentFileFolder, Employee
@@ -60,6 +62,18 @@ class FolderAlreadyExists(Exception):
 
 class DepartmentFileNotFound(Exception):
     """404 "Department file not found"."""
+
+
+class StoredFileMissing(Exception):
+    """404 «Файл не найден в хранилище» — строка ``DepartmentFile`` есть, а
+    ``media_files`` её файла не знает (строка ``FileMetadata`` удалена или
+    soft-deleted). Отдельно от ``DepartmentFileNotFound``: тот значит «нет
+    строки» и отдаёт фиксированный ``Department file not found``."""
+
+
+#: Срок подписанной ссылки на байты файла отдела (G-20): 5 минут.
+LINK_TTL_SECONDS = 300
+LINK_MODES = ("inline", "attachment")
 
 
 class UploadRejected(Exception):
@@ -152,8 +166,133 @@ def _to_file_out(row: DepartmentFile) -> dict:
         "uploaded_by": row.uploaded_by_user_id,
         "uploaded_by_name": row.uploaded_by_name,
         "description": row.description,
+        "mime_type": row.mime_type,
         "created_at": row.created_at.isoformat(),
+        "updated_at": row.updated_at.isoformat(),
     }
+
+
+def _extension(name: str) -> str:
+    """Расширение без точки в нижнем регистре; ``""`` у имени без него
+    (``README``) и у «скрытого» имени вида ``.env``."""
+    stem, dot, ext = (name or "").rpartition(".")
+    if not dot or not stem:
+        return ""
+    return ext.lower()
+
+
+def _file_row_or_404(file_id: int) -> DepartmentFile:
+    row = (
+        DepartmentFile.objects.select_related("department", "file_folder")
+        .filter(id=file_id).first()
+    )
+    if row is None:
+        raise DepartmentFileNotFound
+    return row
+
+
+def _to_file_detail(row: DepartmentFile) -> dict:
+    return {
+        **_to_file_out(row),
+        "extension": _extension(row.name),
+        "department_name": row.department.name,
+        "file_folder_name": row.file_folder.name if row.file_folder_id else None,
+        "can_edit": True,
+    }
+
+
+def user_names(user_ids) -> dict[int, str]:
+    """Имена учёток ``{user_id: full_name или username}`` одной выборкой —
+    для получателей в списках доступов (``department_file_share_service``)."""
+    ids = list(user_ids)
+    if not ids:
+        return {}
+    from apps.users import interface as users_interface
+
+    return {b["id"]: (b["full_name"] or b["username"])
+            for b in users_interface.get_users_brief(ids)}
+
+
+def _recipient_share(token, row: DepartmentFile):
+    """Доступ к файлу через папку (``None``) или через действующий
+    ``user``-доступ вызывающего (строка доступа). Порядок (спека §2.3 п.11):
+    неактивный отдел — ``DepartmentNotFound`` без пробы получателя; чужой
+    отдел — ищется доступ, нет его — исходный ``DepartmentAccessDenied``."""
+    try:
+        assert_department_access(token, row.department_id)
+        return None
+    except DepartmentAccessDenied:
+        from . import department_file_share_service as shares
+
+        share = shares.active_user_share(token, row.id)
+        if share is None:
+            raise
+        return share
+
+
+def file_link(token, file_id: int, *, mode: str = "inline", audit: dict | None = None) -> dict:
+    """Подписанная ссылка на байты файла на 5 минут: ``{"url", "expires_at"}``
+    (форма ``FileLink`` подсистемы ``apps.files``).
+
+    Порядок проверок — как у удаления: нет строки → ``DepartmentFileNotFound``;
+    отдел неактивен → ``DepartmentNotFound``; чужой отдел и нет действующего
+    ``user``-доступа → ``DepartmentAccessDenied``; ``media_files`` файла не
+    знает → ``StoredFileMissing``. ``mode="attachment"`` даёт ссылку с
+    ``dl=1``: режим входит в подпись (``media_files.interface.signed_url``).
+    Получателю доступа выдача пишет событие ``opened`` (IP и user-agent — из
+    ``audit`` ручки) и ``download_count + 1``; сотрудникам отдела — нет.
+    """
+    if mode not in LINK_MODES:
+        raise ValueError(f"mode must be one of {LINK_MODES}")
+    row = _file_row_or_404(file_id)
+    share = _recipient_share(token, row)
+
+    from apps.media_files import interface as media_interface
+
+    link = media_interface.signed_url(
+        row.media_file_id, ttl=LINK_TTL_SECONDS,
+        disposition="attachment" if mode == "attachment" else None,
+    )
+    if link is None:
+        raise StoredFileMissing
+    if share is not None:
+        from . import department_file_share_service as shares
+
+        shares.record_recipient_open(share, token, mode=mode, audit=audit)
+    expires_at = datetime.datetime.fromtimestamp(link["exp"], tz=datetime.timezone.utc)
+    return {"url": link["url"], "expires_at": expires_at.isoformat()}
+
+
+def get_department_file(token, file_id: int) -> dict:
+    """Карточка файла: поля списка плюс ``extension``, ``department_name``,
+    ``file_folder_name``, ``can_edit``, ``can_share`` и ``shares``.
+
+    Вызывающий с папкой — ``can_edit: true``, ``can_share`` — проходит ли он
+    ``assert_can_share`` (действующий сотрудник или ``is_elevated``),
+    ``shares`` — действующие доступы файла. Держатель ``user``-доступа без
+    папки — ``can_edit``/``can_share`` ``false`` и ``shares: []``."""
+    from . import department_file_share_service as shares
+
+    row = _file_row_or_404(file_id)
+    if _recipient_share(token, row) is not None:
+        return {**_to_file_detail(row), "can_edit": False, "can_share": False, "shares": []}
+    return {
+        **_to_file_detail(row),
+        "can_share": shares.can_share(token, row.department_id),
+        "shares": shares.list_shares(token, row.id),
+    }
+
+
+def update_department_file(token, file_id: int, *, description: str) -> dict:
+    """Правка описания. Право правки = доступ к папке (та же граница, что у
+    удаления; получателю доступа — 403). ``save(update_fields=["description",
+    "updated_at"])``, а не ``update()``: ``updated_at`` — ``auto_now``, и он
+    сдвигается только в ``save()`` и только как поле из ``update_fields``."""
+    row = _file_row_or_404(file_id)
+    assert_department_access(token, row.department_id)
+    row.description = description
+    row.save(update_fields=["description", "updated_at"])
+    return get_department_file(token, file_id)
 
 
 def list_department_folders(token) -> list[dict]:

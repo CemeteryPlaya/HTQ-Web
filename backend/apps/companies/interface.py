@@ -340,6 +340,34 @@ def active_member_ids(slug: str) -> list[int]:
                   if row["is_active"])
 
 
+def login_members(slug: str) -> list[dict]:
+    """Участники компании, которые могут в неё ВОЙТИ: членство со входом
+    (``login_allowed=True``) и действующая учётка, по возрастанию ``user_id``.
+
+    Строка — ровно ``user_id``, ``username``, ``full_name``, ``email``: краткие
+    данные учётки ``membership_service.list_memberships`` уже собрала одним
+    ``get_users_brief``, и вызывающему (поиск получателей файла отдела —
+    ``apps/hr/services/department_file_share_service.py``) второй запрос за
+    ними не нужен. Это один вызов на весь состав вместо
+    ``user_may_enter_company`` на каждого кандидата.
+
+    Без кэша, как ``active_member_ids``: устаревший на 5 секунд состав дал бы
+    доступ тому, у кого вход уже закрыт. Неизвестная компания — ``[]``.
+    """
+    from apps.companies.services import membership_service
+
+    company = Company.objects.filter(slug=slug).first()
+    if company is None:
+        return []
+    rows = [row for row in membership_service.list_memberships(company)
+            if row["is_active"] and row["login_allowed"]]
+    return [
+        {"user_id": row["user_id"], "username": row["username"],
+         "full_name": row["full_name"], "email": row["email"]}
+        for row in sorted(rows, key=lambda r: r["user_id"])
+    ]
+
+
 def user_may_enter_company(user_id: int, slug: str) -> bool:
     """Пускать ли пользователя в компанию ``slug``.
 

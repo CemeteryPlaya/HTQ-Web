@@ -26,7 +26,7 @@ reopen|claim}``; ``applications/`` (список, анкета), ``applications/
 ясности и на случай будущей смены конвертера (ровно как в роутере исходника:
 "literal-segment routes MUST precede /{id}/").
 """
-from django.urls import path
+from django.urls import include, path
 
 from . import views
 
@@ -485,8 +485,15 @@ urlpatterns = [
     path("department-files/", views.department_files_collection),
     path("department-files", views.department_files_collection),
 
+    # Ссылка на байты (волна 2, R2.2) — до ``department-files/<int:file_id>/``.
+    path("department-files/<int:file_id>/link/", views._department_file_link),
+    path("department-files/<int:file_id>/link", views._department_file_link),
     path("department-files/<int:file_id>/", views.department_file_detail),
     path("department-files/<int:file_id>", views.department_file_detail),
+
+    # «Поделиться» файлом отдела (волна 2, R2.3а) — своя пара
+    # urls_file_shares.py ↔ views_file_shares.py (сторож test_gate.py).
+    path("", include(f"{__package__}.urls_file_shares")),
 
     # ── audit (логи) — порт services/hr/app/api/v1/audit.py. Роутер
     # исходника смонтирован под prefix="/logs" (комментарий исходника:
