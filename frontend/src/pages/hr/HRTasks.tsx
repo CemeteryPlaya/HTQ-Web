@@ -386,7 +386,7 @@ const HRTasks: React.FC = () => {
                           )}
                         </span>
                         <span className="sr-only">{typeName(task)}</span>
-                        <span className="font-mono text-xs font-semibold text-primary">
+                        <span className="font-mono text-xs font-semibold text-primary whitespace-nowrap">
                           {task.key}
                         </span>
                       </div>
