@@ -59,9 +59,12 @@ function labelTable(table: HTMLTableElement): void {
 interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
   /** `false` — не превращать таблицу в список на телефоне (сетка, матрица). */
   stack?: boolean;
+  /** Ref на внутреннюю обёртку прокрутки (`div.overflow-auto`) — для верхней
+   * полосы прокрутки `TopScrollbar` (`dual-scroll.tsx`). Объект или callback. */
+  containerRef?: React.Ref<HTMLDivElement>;
 }
 
-const Table = React.forwardRef<HTMLTableElement, TableProps>(({ className, stack = true, ...props }, ref) => {
+const Table = React.forwardRef<HTMLTableElement, TableProps>(({ className, stack = true, containerRef, ...props }, ref) => {
   const innerRef = React.useRef<HTMLTableElement | null>(null);
   const setRef = React.useCallback(
     (node: HTMLTableElement | null) => {
@@ -96,7 +99,7 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(({ className, stack
   }, [stack]);
 
   return (
-    <div className="relative w-full overflow-auto">
+    <div ref={containerRef} className="relative w-full overflow-auto">
       <table ref={setRef} className={cn("w-full caption-bottom text-sm", className)} {...props} />
     </div>
   );

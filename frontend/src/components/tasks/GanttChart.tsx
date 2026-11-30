@@ -4,13 +4,14 @@
 /*  Переиспользуется: график работ по сотрудникам (группировка) и      */
 /*  Гантт в отчётах (выбранные задачи).                                */
 /* ------------------------------------------------------------------ */
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   parseISO, isValid, differenceInCalendarDays, addDays, startOfMonth,
   addMonths, format, max as maxDate, min as minDate,
 } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
+import { TopScrollbar } from '@/components/ui/dual-scroll';
 import { Check } from 'lucide-react';
 import {
   TASK_STATUS_ORDER, statusHex, statusLabel, statusMeta,
@@ -155,6 +156,10 @@ export const GanttChart: React.FC<GanttChartProps> = ({ tasks, groupBy = 'none',
     return { rows, rangeStart, totalDays, ticks, todayLeft, timelineWidth };
   }, [tasks, groupBy, t]);
 
+  // Callback-ref контейнера прокрутки для верхней полосы. Хук — ДО раннего
+  // `return` пустого состояния: иначе «пусто ↔ данные» меняло бы число хуков.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+
   if (!model) {
     return (
       <p className="text-muted-foreground text-sm text-center py-12">
@@ -182,7 +187,8 @@ export const GanttChart: React.FC<GanttChartProps> = ({ tasks, groupBy = 'none',
         </span>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border">
+      <TopScrollbar target={scroller} />
+      <div ref={setScroller} className="overflow-x-auto rounded-lg border">
         <div style={{ minWidth: LABEL_W + timelineWidth }}>
           {/* Шапка с месяцами */}
           <div className="flex border-b bg-muted/40 sticky top-0 z-10">

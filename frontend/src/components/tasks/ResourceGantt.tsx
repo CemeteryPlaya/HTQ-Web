@@ -3,13 +3,14 @@
 /*  Строки = ресурсы (сотрудники / техника), отрезки = их задачи.      */
 /*  Шкала фиксирована окном [from, to] (планирование, а не факт).      */
 /* ------------------------------------------------------------------ */
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   parseISO, isValid, differenceInCalendarDays, addDays, startOfMonth,
   addMonths, format,
 } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
+import { TopScrollbar } from '@/components/ui/dual-scroll';
 import { User, Truck } from 'lucide-react';
 import { TASK_STATUS_ORDER, statusHex, statusLabel } from '@/lib/tasks/status';
 import type { ResourceRow, ResourceKind } from '@/types/tasks';
@@ -61,6 +62,10 @@ export const ResourceGantt: React.FC<Props> = ({ resources, rangeFrom, rangeTo, 
     return { start, totalDays, ticks, todayLeft, timelineWidth };
   }, [rangeFrom, rangeTo]);
 
+  // Callback-ref контейнера прокрутки для верхней полосы. Хук — ДО раннего
+  // `return` пустого состояния: иначе «пусто ↔ данные» меняло бы число хуков.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+
   if (resources.length === 0) {
     return (
       <p className="text-muted-foreground text-sm text-center py-12">
@@ -89,7 +94,8 @@ export const ResourceGantt: React.FC<Props> = ({ resources, rangeFrom, rangeTo, 
         </span>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border">
+      <TopScrollbar target={scroller} />
+      <div ref={setScroller} className="overflow-x-auto rounded-lg border">
         <div style={{ minWidth: LABEL_W + timelineWidth }}>
           {/* Шапка с месяцами */}
           <div className="flex border-b bg-muted/40">

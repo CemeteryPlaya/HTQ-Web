@@ -6,6 +6,7 @@ import { TasksLayout } from '@/components/tasks/TasksLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { TopScrollbar } from '@/components/ui/dual-scroll';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -73,6 +74,7 @@ const HRTasks: React.FC = () => {
 
   /* create dialog */
   const [createOpen, setCreateOpen] = useState(false);
+  const [tableScroller, setTableScroller] = useState<HTMLDivElement | null>(null);
 
   /* queries */
   const params: Record<string, string> = {};
@@ -323,8 +325,11 @@ const HRTasks: React.FC = () => {
             {t('tasks.pages.list.empty', 'Задачи не найдены')}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <Table className="text-sm">
+          <>
+            {/* Верхняя полоса прокрутки — сосед прокручиваемой обёртки таблицы
+                (ревью 30.11, п.8); своей обёртки с прокруткой вокруг Table нет. */}
+            <TopScrollbar target={tableScroller} />
+            <Table className="text-sm" containerRef={setTableScroller}>
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-[100px]">{t('tasks.pages.list.table.type')}</TableHead>
@@ -452,7 +457,7 @@ const HRTasks: React.FC = () => {
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </>
         )}
       </div>
 
