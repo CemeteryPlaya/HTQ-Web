@@ -360,10 +360,11 @@ React 18 + Vite + TypeScript. shadcn/ui (Radix + Tailwind), TanStack Query, i18n
 frontend/src/
 ├── main.tsx   App.tsx   index.css   i18n.js
 ├── app/
-│   ├── routing/        # ⭐ routeDefinitions.ts, lazyPages.ts, prefetch.ts
+│   ├── routing/        # ⭐ routeDefinitions.ts, lazyPages.ts, prefetch.ts; bareRoutes.ts — страницы без
+│   │                   #   оболочки приложения (/s/f/:token — ни нижнего меню, ни колокольчика, ни баннеров)
 │   ├── navigation/     # navItems.ts; hrNavAccess.ts — одна таблица «пункт кадрового меню → предикат
 │   │                   #   по /me» для HRLayout и ProfileSidebar
-│   └── components/
+│   └── components/     # AppErrorBoundary; AppShellGate.tsx — по bareRoutes не монтирует оболочку (App.tsx)
 ├── pages/              # ⭐ Точки входа роутов (Index, Login, Admin*, HR*, Calendar, Email/, hr/, public/, requests/)
 │   ├── CompanyPicker.tsx  # /companies/choose — выбор компании на голом домене после входа (одна — сразу
 │   │                   #   редирект на её поддомен); RequireAuth ведёт сюда любой защищённый маршрут без компании
@@ -431,10 +432,19 @@ frontend/src/
 │   │                   #   extras словарём), OfferEditor, PortalScreens (экраны ошибок); вход —
 │   │                   #   pages/public/SupplierTender.tsx (/supplier/:token, без layout, мобильная;
 │   │                   #   итог TND-035 — result/result_items)
+│   ├── DepartmentFiles.tsx  # /files — «Файлы отдела» (вкладки «Файлы отдела» | «Мне поделились», ?tab=shared&file=);
+│   │                   #   departmentFiles/: FilePropertiesDialog («Свойства», правка описания), ShareFileDialog
+│   │                   #   («Поделиться»: сотрудникам / ссылкой, отзыв), SharedWithMe. Байты — только через
+│   │                   #   department-files/<id>/link. Страница ссылки — pages/public/SharedFile.tsx (/s/f/:token,
+│   │                   #   без оболочки; свой sharedFileApi.ts с fetch мимо api/client.ts, кроме refreshAccessToken)
 │   └── requests/       # ⭐ RequestsLayout + pages/ + components/ + hooks.ts + types.ts
 ├── components/
 │   ├── ui/             # shadcn primitives (50+ компонентов)
 │   ├── hr/ tasks/ calendar/ profile/   # Доменные компоненты
+│   ├── files/          # FilesPanel — папка документа apps.files (проп preview — «Личное дело»); FilePreview —
+│   │                   #   общий предпросмотр (previewKind.ts; preview/*: PDF из blob:, картинка с зумом, видео/аудио,
+│   │                   #   текст UTF-8/1251, DOCX — docx-preview в теневом корне + sanitizeRendered, таблицы — xlsx;
+│   │                   #   docx-preview и xlsx — только ленивыми чанками)
 │   ├── companies/      # CompanySwitcher (шапка), CompanyFormDialog (правка), CompanyModulesPanel,
 │   │                   #   CompanyMembersPanel — карточка компании в реестре
 │   └── *.tsx           # Лендинг-секции, Header/Footer, RequireAuth и т.д.

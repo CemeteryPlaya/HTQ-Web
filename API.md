@@ -507,7 +507,15 @@ POST /api/users/v1/client-events/                     { event, payload, ... }
 | `/api/hr/v1/department-folders/`          | GET    | Department folders visible to current user |
 | `/api/hr/v1/department-file-folders/`     | GET, POST | User-created folders inside a department |
 | `/api/hr/v1/department-files/`            | GET, POST | Department-scoped files; stored via `apps.media_files.interface` |
-| `/api/hr/v1/department-files/{id}/`       | DELETE | Remove HR metadata for a department file |
+| `/api/hr/v1/department-files/{id}/`       | GET, PATCH, DELETE | Карточка файла (`mime_type`, `updated_at`, `can_share`), PATCH — только `description` (≤ 2000); DELETE — удалить файл. Права — доступ к папке отдела (свой отдел или `is_elevated`); у файла неактивного отдела — 404. Без контекста компании GET и PATCH — 403 `company_required` до запросов к `hr_*` (волна 2) |
+| `/api/hr/v1/department-files/{id}/link`   | GET    | Ссылка на байты: `?mode=inline|attachment` → `{url, expires_at}`, подпись `media_files.interface.signed_url` на **5 минут**, режим «скачать» входит в подпись (`dl=1`). Пускает папку отдела и держателя `user`-доступа к файлу. Это единственный путь к байтам файла отдела: `file_url` из списка для просмотра и скачивания не используется |
+| `/api/hr/v1/department-files/{id}/shares` | GET, POST | Доступы файла. POST `{kind:"user", user_ids[1…50], expires_in_days 1…90 (7)}` — доступ сотрудникам (уведомление `hr.file_shared`, повторная выдача только продлевает срок) или `{kind:"link", audience:"members"|"anyone", confirm_external, expires_in_days}` — ссылка: ответ несёт сырой `token` и **относительный** `path` (`/s/f/<token>`) один раз, ключа `url` нет — адрес собирает фронт из `window.location.origin`, в базе только SHA-256. Выдают сотрудник отдела (папка) и `is_elevated`; получатель доступа — нет (403). GET — действующие доступы (`can_revoke` у строки) |
+| `/api/hr/v1/department-file-shares`       | GET    | Выдачи: ровно один из `?created_by=me` (свои — всегда) или `?department_id=<id>` (папка, глава отдела, кадровая служба в области роли), иначе 422 |
+| `/api/hr/v1/department-file-shares/{id}`  | DELETE | Отзыв (204): автор, глава отдела (только действующий), кадровая служба (`hr:admin` в области роли), `is_elevated`; сотрудник отдела — 403; прочие и получатель — 404, как у несуществующего |
+| `/api/hr/v1/department-files/shared-with-me` | GET | «Мне поделились»: действующие `user`-доступы текущего пользователя (файл, отдел, кто выдал, срок) |
+| `/api/hr/v1/department-files/share-recipients` | GET | Поиск получателей (`?q=` от 2 букв, `?limit=`): только участники компании с правом входа (`companies.interface.login_members`) |
+| `/api/hr/v1/shared-files/{token}`         | GET    | Ссылка для вошедшего (JWT): `?mode=inline|attachment` → `{file, expires_at, audience, shared_by_name, link: {url, expires_at}}`; ссылка «только сотрудникам» требует членства с входом (`user_may_enter_company`). Любой отказ — один 404, лимит открытий `HR_FILE_SHARE_OPEN_LIMIT` (60 в час) по пользователю — 429 `E-RATE-01`; заголовки `Cache-Control: no-store`, `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer` |
+| `/api/hr/v1/public/files/{token}`         | GET    | Анонимная ручка ссылки «любому» (`api_view(auth=None)`): тот же ответ, но вместо `shared_by_name` — `company_name`; один 404 на все отказы, лимит — тот же, по IP (`X-Real-IP`), те же заголовки. В nginx — `api_public`, токен в пути маскируется в логе (`$tender_portal_uri`), страница `/s/f/<token>` — `location ^~ /s/f/` |
 | `/api/hr/v1/audit/`                       | GET    | Read-only audit log            |
 | `/api/hr/v1/org/`                         | GET    | Organisational settings        |
 | `/api/hr/v1/pmo/`                         | GET, POST | Project management office   |
@@ -887,6 +895,7 @@ WebSocket scope, so the app checks its own gate here).
 | `/api/media/v1/files/`              | GET, POST | GET lists (admin only); POST uploads → `FileMetadataRead` |
 | `/api/media/v1/files/{id}/sign`     | POST   | Issue a signed URL for a private file |
 | `/api/media/v1/files/{id}/{variant}`| GET    | Download a variant (Range, ETag support) |
+| `/api/media/v1/files/{id}?sig=&exp=&dl=1` | GET | Подписанная ссылка «скачать»: `dl=1` входит в подпись (ресурс `<uuid>#dl`) — снять его, оставив подпись, нельзя; ответ `Content-Disposition: attachment`. Выдаёт `media_files.interface.signed_url(file_id, *, ttl, disposition)` (срок 60…86400 с, `disposition` — `inline`|`attachment`; нет строки или файл удалён — `None`) — для соседних аппок, у которых свои права на файл (волна 2: файлы отдела) |
 | `/api/media/v1/files/{path:path}`   | GET    | Raw storage-key fallback — files with no `FileMetadata` row (avatars) |
 
 This app is the **shared file domain** now — `hr` (department files),
