@@ -650,9 +650,12 @@ const HRProjects: React.FC = () => {
       title={t('tasks.projects.manageTitle', 'Проекты')}
       subtitle={t('tasks.projects.manageSubtitle', 'Проекты, их объекты и задачи')}
     >
-      <div className="flex flex-col gap-6 lg:flex-row">
+      {/* Список и детали рядом — только с `xl`: на ноутбуке рядом с меню
+          раздела деталям не хватало места (ревью 30.11, п.14). До `xl` список
+          над деталями и ограничен по высоте, чтобы выбранный проект был виден. */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[22rem_minmax(0,1fr)]">
         {/* ── Список ───────────────────────────────────────────── */}
-        <div className="flex w-full flex-col gap-3 lg:w-96 lg:shrink-0">
+        <div className="flex min-w-0 flex-col gap-3">
           <div className="flex items-center gap-2">
             <div className="relative flex-1">
               <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -671,9 +674,9 @@ const HRProjects: React.FC = () => {
             )}
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="flex-1">
+              <SelectTrigger className="min-w-[10rem] flex-1">
                 <SelectValue placeholder={t('tasks.projects.status.title', 'Статус')} />
               </SelectTrigger>
               <SelectContent>
@@ -686,7 +689,7 @@ const HRProjects: React.FC = () => {
               </SelectContent>
             </Select>
             <Select value={siteFilter} onValueChange={setSiteFilter}>
-              <SelectTrigger className="flex-1">
+              <SelectTrigger className="min-w-[10rem] flex-1">
                 <SelectValue placeholder={t('tasks.pages.sites.siteField', 'Объект')} />
               </SelectTrigger>
               <SelectContent>
@@ -714,7 +717,7 @@ const HRProjects: React.FC = () => {
             </p>
           )}
 
-          <div className="flex flex-col gap-2">
+          <div className="flex max-h-[40vh] flex-col gap-2 overflow-y-auto xl:max-h-none xl:overflow-visible">
             {filtered.map((project) => (
               <button
                 key={project.id}
@@ -726,8 +729,8 @@ const HRProjects: React.FC = () => {
                 style={{ borderLeftWidth: 4, borderLeftColor: project.color }}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-sm font-semibold">{project.name}</span>
-                  <Badge className={projectStatusBadgeClass(project.status)}>
+                  <span className="min-w-0 truncate text-sm font-semibold" title={project.name}>{project.name}</span>
+                  <Badge className={`shrink-0 ${projectStatusBadgeClass(project.status)}`}>
                     {projectStatusLabel(project.status, t)}
                   </Badge>
                 </div>
@@ -768,16 +771,19 @@ const HRProjects: React.FC = () => {
         </div>
 
         {/* ── Деталь ───────────────────────────────────────────── */}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           {!selected ? (
             <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
-              {t('tasks.projects.selectHint', 'Выберите проект из списка слева')}
+              {t('tasks.projects.selectHint', 'Выберите проект в списке')}
             </div>
           ) : (
             <Card>
               <CardContent className="pt-6">
-                <div className="mb-4 flex items-start justify-between gap-3">
-                  <div>
+                {/* Название — `basis-64`, а не `flex-1`: у `flex-1` в строке с
+                    переносом исходная ширина 0, и названию доставался бы
+                    остаток после кнопок. Не помещаются рядом — кнопки ниже. */}
+                <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 grow basis-64 break-words">
                     <h2 className="text-lg font-semibold">{selected.name}</h2>
                     {selected.linked && selected.project_ref && (
                       <Link
@@ -794,7 +800,7 @@ const HRProjects: React.FC = () => {
                       <p className="mt-1 text-sm text-muted-foreground">{selected.description}</p>
                     )}
                   </div>
-                  <div className="flex shrink-0 gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {/* Канбан-доска проекта (этап S6, F-04): видна тем же,
                         кто видит проект здесь, — те же правила на сервере. */}
                     <Button asChild size="sm" variant="outline">
@@ -816,7 +822,7 @@ const HRProjects: React.FC = () => {
                     )}
                   </div>
                   {canWrite(selected) && (
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Button size="sm" variant="outline" onClick={() => openEdit(selected)}>
                         <Edit className="mr-1 h-4 w-4" />
                         {t('tasks.projects.edit', 'Изменить')}

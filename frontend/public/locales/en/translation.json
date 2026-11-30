@@ -2882,7 +2882,7 @@
       },
       "manageTitle": "Projects",
       "manageSubtitle": "Projects, their sites and tasks",
-      "selectHint": "Pick a project from the list on the left",
+      "selectHint": "Pick a project in the list",
       "generalTab": "General",
       "sitesTab": "Sites",
       "tasksTab": "Tasks",

@@ -150,6 +150,16 @@ describe('HRProjects — связь с «Проектом»', () => {
   });
 });
 
+describe('HRProjects — подсказка без выбранного проекта', () => {
+  // До `xl` список стоит над деталями, а не слева (ревью 30.11, п.14).
+  it('без выбранного проекта показывает подсказку «в списке»', async () => {
+    fetchProjects.mockResolvedValue([board()]);
+    renderWithProviders(<HRProjects />);
+    expect(await screen.findByText('Выберите проект в списке')).toBeInTheDocument();
+    expect(screen.queryByText(/из списка слева/)).not.toBeInTheDocument();
+  });
+});
+
 describe('HRProjects — гость доски по ссылке «Проекта»', () => {
   it('?board= открывает доску; без кадровых прав — без отделов, правки и создания', async () => {
     perms.hr = false;
@@ -160,7 +170,7 @@ describe('HRProjects — гость доски по ссылке «Проект�
     renderWithProviders(<HRProjects />, { route: '/manage/projects?board=42' });
 
     await waitFor(() => expect(screen.getAllByText('Доска П-015').length).toBeGreaterThan(1));
-    expect(screen.queryByText('Выберите проект из списка слева')).not.toBeInTheDocument();
+    expect(screen.queryByText('Выберите проект в списке')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Изменить/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Добавить проект/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /План и факт/ })).not.toBeInTheDocument();
