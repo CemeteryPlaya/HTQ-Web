@@ -20,6 +20,7 @@ import { useServiceStatus } from '@/hooks/useServiceStatus';
 import { TASK_STATUS } from '@/lib/tasks/status';
 import type { TaskStatus } from '@/types/tasks';
 
+import { cardUrl } from '../boardRoutes';
 import { CardBadges } from '../CardBadges';
 import { usePersonalSummary } from '../hooks/useBoard';
 import type { BoardCard } from '../types';
@@ -33,7 +34,7 @@ function CardRow({ card, fresh = false }: { card: BoardCard; fresh?: boolean }) 
   const { t } = useTranslation();
   return (
     <li>
-      <Link to={`/tasks/board?card=${card.id}`}
+      <Link to={cardUrl(card.id)}
         className="flex items-start gap-3 rounded-xl border bg-muted/30 px-4 py-3 transition-colors hover:bg-muted/50">
         {fresh && (
           <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />

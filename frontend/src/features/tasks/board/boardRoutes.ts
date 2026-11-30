@@ -13,6 +13,12 @@ export function boardUrl(key: BoardKey): string {
     ? `/tasks/board/department/${key.id}` : `/tasks/board/project/${key.id}`;
 }
 
+/** Окно карточки задачи поверх личной доски — так её открывают «Мои задачи»
+ * профиля и календарь (окно грузит задачу по id, от доски не зависит). */
+export function cardUrl(taskId: number): string {
+  return `/tasks/board?card=${taskId}`;
+}
+
 /** Разделы страницы автоматизации доски (этап S5, решение U-01). */
 export type AutomationSection =
   | 'rules' | 'card-buttons' | 'board-buttons' | 'due' | 'schedule' | 'log' | 'suggestions';

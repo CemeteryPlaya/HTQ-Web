@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { usePermissions } from '@/hooks/usePermissions';
 import { companyFromHost } from '@/lib/auth/companySwitch';
+import { cardUrl } from '@/features/tasks/board/boardRoutes';
 import { canEditCalendarEvent, canEditProductionDay } from './calendarAccess';
 import { EventForm } from './EventForm';
 
@@ -289,14 +290,14 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                                 isAuthorized && "cursor-pointer"
                             )}
                             onClick={(e) => {
-                                // Ignore click if event or task is clicked
-                                if ((e.target as HTMLElement).closest('button')) return;
+                                // Кнопка дня и ссылка задачи — свои действия, не окно дня.
+                                if ((e.target as HTMLElement).closest('button, a')) return;
                                 setSelectedDay(day);
                                 setIsDayModalOpen(true);
                             }}
                             onDoubleClick={(e) => {
                                 // Quick "create on this day" shortcut.
-                                if ((e.target as HTMLElement).closest('button')) return;
+                                if ((e.target as HTMLElement).closest('button, a')) return;
                                 setPrefilledDate(day);
                                 setIsEventModalOpen(true);
                             }}
@@ -341,10 +342,12 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                                     </div>
                                 ))}
                                 {tasks.map((taskItem, idx) => (
-                                    <div 
-                                        key={`${taskItem.id}-${idx}`} 
+                                    // Блочная ссылка: truncate на строчном <a> текст не обрезает.
+                                    <Link
+                                        key={`${taskItem.id}-${idx}`}
+                                        to={cardUrl(taskItem.id)}
                                         className={cn(
-                                            "text-[8px] md:text-[10px] px-1 py-0.5 rounded border transition-colors truncate",
+                                            "block text-[8px] md:text-[10px] px-1 py-0.5 rounded border transition-colors truncate",
                                             taskItem.isDeadline 
                                                 ? "bg-red-500/10 text-red-600 border-red-500/20 font-bold" 
                                                 : "bg-orange-500/10 text-orange-600 border-orange-500/20"
@@ -359,7 +362,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                                         {taskItem.department_name && (
                                             <span className="ml-1 opacity-70">({taskItem.department_name})</span>
                                         )}
-                                    </div>
+                                    </Link>
                                 ))}
                             </div>
                         </div>
@@ -587,7 +590,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                                             </div>
                                         ))}
                                         {safeTasks.map(task => (
-                                            <div key={task.id} className="flex gap-4 md:gap-6 p-4 md:p-6 rounded-2xl md:rounded-3xl border bg-orange-500/5 hover:bg-orange-500/10 transition-all relative border-orange-500/10 group hover:shadow-xl">
+                                            <Link key={task.id} to={cardUrl(task.id)} className="flex gap-4 md:gap-6 p-4 md:p-6 rounded-2xl md:rounded-3xl border bg-orange-500/5 hover:bg-orange-500/10 transition-all relative border-orange-500/10 group hover:shadow-xl">
                                                 <div className="w-1 md:w-2 h-full absolute left-0 top-0 bg-orange-500" />
                                                 <div className="flex-1">
                                                     <div className="flex items-center justify-between mb-2 md:mb-4">
@@ -613,7 +616,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                                                         </div>
                                                     </div>
                                                 </div>
-                                            </div>
+                                            </Link>
                                         ))}
                                     </div>
                                 )}
@@ -817,7 +820,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                                                     <div className="space-y-2 relative">
                                                         <div className="sticky top-0 bg-card/90 backdrop-blur-sm z-10 py-1 font-semibold text-sm text-foreground/80 mt-4 mb-2">📋 {t('hr.calendar.task')}</div>
                                                         {tasks.map((taskItem, idx) => (
-                                                            <div key={`${taskItem.id}-${idx}`} className={cn(
+                                                            <Link key={`${taskItem.id}-${idx}`} to={cardUrl(taskItem.id)} className={cn(
                                                                 "p-3 rounded-xl border flex flex-col gap-1.5",
                                                                 taskItem.isDeadline ? "bg-red-500/5 border-red-500/20 hover:bg-red-500/10" : "bg-orange-500/5 border-orange-500/20 hover:bg-orange-500/10"
                                                             )}>
@@ -839,7 +842,7 @@ export const CalendarWidget: React.FC<CalendarWidgetProps> = ({
                                                                     <Clock className="w-3.5 h-3.5" />
                                                                     {taskItem.isDeadline ? `${t('hr.calendar.deadline')}: ${taskItem.due_date}` : `${t('hr.calendar.form.start')}: ${taskItem.start_date || '...'}`}
                                                                 </div>
-                                                            </div>
+                                                            </Link>
                                                         ))}
                                                     </div>
                                                 )}
