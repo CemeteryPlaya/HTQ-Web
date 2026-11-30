@@ -1,6 +1,7 @@
 /**
  * Телеметрия не уносит секрет из адреса страницы: токен ссылки портала
- * поставщика (`/supplier/<token>`) уходит в логи как `***`.
+ * поставщика (`/supplier/<token>`) и токен ссылки на файл отдела (`/s/f/<token>`,
+ * ручки `shared-files/<token>` и `public/files/<token>`) уходят в логи как `***`.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,6 +16,20 @@ describe('maskSecretUrl', () => {
       .toBe('http://group.localhost:3000/supplier/***?x=1#a');
     expect(maskSecretUrl('https://htq.group/tender/tenders/12')).toBe('https://htq.group/tender/tenders/12');
   });
+
+  it.each([
+    [`https://htq.group/s/f/${TOKEN}`, 'https://htq.group/s/f/***'],
+    [`https://htq.group/s/f/${TOKEN}?x=1#a`, 'https://htq.group/s/f/***?x=1#a'],
+    [`/api/hr/v1/shared-files/${TOKEN}`, '/api/hr/v1/shared-files/***'],
+    [`/api/hr/v1/shared-files/${TOKEN}?mode=inline`, '/api/hr/v1/shared-files/***?mode=inline'],
+    [`https://htq.group/api/hr/v1/public/files/${TOKEN}`, 'https://htq.group/api/hr/v1/public/files/***'],
+    [`/supplier/${TOKEN}`, '/supplier/***'],
+    ['https://htq.group/files?tab=shared', 'https://htq.group/files?tab=shared'],
+    ['/api/hr/v1/department-files/12/shares', '/api/hr/v1/department-files/12/shares'],
+    ['https://htq.group/files?tab=shared&file=12', 'https://htq.group/files?tab=shared&file=12'],
+  ])('%s → %s', (input, expected) => {
+    expect(maskSecretUrl(input)).toBe(expected);
+  });
 });
 
 describe('reportClientError', () => {
@@ -28,5 +43,22 @@ describe('reportClientError', () => {
     const body = String(fetchMock.mock.calls[0][1].body);
     expect(body).not.toContain(TOKEN);
     expect(JSON.parse(body).url).toBe('https://htq.group/supplier/***');
+  });
+
+  it('reportClientError маскирует url, message и stack', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+    reportClientError({
+      message: `Failed GET /api/hr/v1/shared-files/${TOKEN}`,
+      stack: `Error: boom\n    at load (https://htq.group/s/f/${TOKEN}:1:2)`,
+      url: `https://htq.group/s/f/${TOKEN}`,
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = String(fetchMock.mock.calls[0][1].body);
+    expect(body).not.toContain(TOKEN);
+    const parsed = JSON.parse(body);
+    expect(parsed.url).toBe('https://htq.group/s/f/***');
+    expect(parsed.message).toBe('Failed GET /api/hr/v1/shared-files/***');
+    expect(parsed.stack).toContain('/s/f/***');
   });
 });

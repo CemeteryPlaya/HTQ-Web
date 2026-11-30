@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Index from '@/pages/Index';
 
 import { AppErrorBoundary } from '@/app/components/AppErrorBoundary';
+import { AppShellGate } from '@/app/components/AppShellGate';
 import { PageLoader } from '@/app/components/PageLoader';
 import { ScrollToTop } from '@/app/components/ScrollToTop';
 import { UiStyleScope } from '@/components/UiStyleScope';
@@ -170,22 +171,28 @@ const App = () => {
               <DeferredSonner />
               {/* Рядом с приёмником тостов, а не в блоке ниже: уведомления
                   должны приходить на ЛЮБОЙ странице, в том числе на тех, где
-                  нет шапки с колокольчиком (файлы отдела). */}
-              <NotificationsChrome />
+                  нет шапки с колокольчиком (файлы отдела). Кроме страниц без
+                  оболочки (ссылка на файл `/s/f/`): там их запросы через
+                  общий клиент увели бы гостя со старой сессией на /login. */}
+              <AppShellGate>
+                <NotificationsChrome />
+              </AppShellGate>
             </Suspense>
           )}
           <AppRoutes />
           <ServiceUnavailableListener />
-          {hasAccessToken && (
-            <Suspense fallback={null}>
-              <BottomNav />
-              <ConferenceNotifier />
-              {/* Найденный корпоративный ящик, который платформа не смогла
-                  открыть сама, ждёт пароля от сотрудника. Молчит, пока
-                  ждать нечего. */}
-              <MailboxPasswordPrompt variant="banner" />
-            </Suspense>
-          )}
+          <AppShellGate>
+            {hasAccessToken && (
+              <Suspense fallback={null}>
+                <BottomNav />
+                <ConferenceNotifier />
+                {/* Найденный корпоративный ящик, который платформа не смогла
+                    открыть сама, ждёт пароля от сотрудника. Молчит, пока
+                    ждать нечего. */}
+                <MailboxPasswordPrompt variant="banner" />
+              </Suspense>
+            )}
+          </AppShellGate>
         </BrowserRouter>
       </AppErrorBoundary>
     </QueryClientProvider>

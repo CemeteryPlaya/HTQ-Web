@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   createDepartmentFileFolder,
   fetchMyFolders,
@@ -8,9 +9,14 @@ import {
   uploadFile,
   deleteFile,
   downloadFileUrl,
+  fetchDepartmentFileLink,
 } from '@/api/fileManager';
 import type { DepartmentFolder, DepartmentFile, DepartmentFileFolder } from '@/types/fileManager';
 import { BackToProfile } from '@/components/BackToProfile';
+import { FilePreview } from '@/components/files/FilePreview';
+import FilePropertiesDialog from '@/pages/departmentFiles/FilePropertiesDialog';
+import ShareFileDialog from '@/pages/departmentFiles/ShareFileDialog';
+import SharedWithMe from '@/pages/departmentFiles/SharedWithMe';
 import { explainedDetail } from '@/lib/apiError';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -46,6 +52,10 @@ import {
   FolderLock,
   ArrowLeft,
   FolderPlus,
+  Eye,
+  Info,
+  Share2,
+  Inbox,
 } from 'lucide-react';
 
 /* ------------------------------------------------------------------ */
@@ -115,6 +125,9 @@ function formatFileCount(count: number): string {
   return i18next.t('files.fileCount', { count });
 }
 
+/** Вкладки страницы: `?tab=files|shared`, нет или неизвестный — `files`. */
+type PageTab = 'files' | 'shared';
+
 /* ------------------------------------------------------------------ */
 /*  Main Component                                                     */
 /* ------------------------------------------------------------------ */
@@ -137,6 +150,23 @@ const DepartmentFiles: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isDragging, setIsDragging] = useState(false);
+  const [previewFile, setPreviewFile] = useState<DepartmentFile | null>(null);
+  const [propertiesFileId, setPropertiesFileId] = useState<number | null>(null);
+  const [shareFile, setShareFile] = useState<DepartmentFile | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: PageTab = searchParams.get('tab') === 'shared' ? 'shared' : 'files';
+
+  // Смена вкладки — `replace`, прочие параметры адреса сохраняются.
+  const selectTab = useCallback(
+    (next: PageTab) => {
+      if (next === tab && searchParams.get('tab') === next) return;
+      const params = new URLSearchParams(searchParams);
+      params.set('tab', next);
+      if (next === 'files') params.delete('file');
+      setSearchParams(params, { replace: true });
+    },
+    [searchParams, setSearchParams, tab],
+  );
 
   /* ---------- Queries ---------- */
 
@@ -234,6 +264,24 @@ const DepartmentFiles: React.FC = () => {
 
   /* ---------- Handlers ---------- */
 
+  // Байты файла — только по подписанной ссылке на 5 минут (спека волны 2,
+  // G-20): неподписанный адрес из выдачи без JWT отвечал 401.
+  const handleDownload = useCallback(
+    async (file: DepartmentFile) => {
+      try {
+        const { url } = await fetchDepartmentFileLink(file.id, 'attachment');
+        downloadFileUrl(url);
+      } catch (err) {
+        toast({
+          title: t('files.actions.downloadErrorTitle', 'Не удалось скачать файл'),
+          description: explainedDetail(err) || t('files.actions.downloadError', 'Попробуйте ещё раз'),
+          variant: 'destructive',
+        });
+      }
+    },
+    [t, toast],
+  );
+
   const handleUpload = useCallback(() => {
     if (!selectedFolder || !selectedFile) return;
     uploadMutation.mutate({
@@ -304,6 +352,58 @@ const DepartmentFiles: React.FC = () => {
     setSearchQuery('');
   }, [selectedFolder?.id]);
 
+  const tabStrip = (
+    <div
+      role="tablist"
+      aria-label={t('files.tabs.label', 'Разделы файлов')}
+      className="mb-6 inline-flex max-w-full gap-1 overflow-x-auto rounded-xl border border-border/50 bg-background/60 p-1"
+    >
+      {(['files', 'shared'] as const).map((value) => (
+        <button
+          key={value}
+          type="button"
+          role="tab"
+          aria-selected={tab === value}
+          onClick={() => selectTab(value)}
+          className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            tab === value ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          {value === 'files' ? <HardDrive className="h-4 w-4" /> : <Inbox className="h-4 w-4" />}
+          {value === 'files' ? t('files.tabs.files', 'Файлы отдела') : t('files.tabs.shared', 'Мне поделились')}
+        </button>
+      ))}
+    </div>
+  );
+
+  const pageTitle = (
+    <div className="flex items-center gap-3">
+      <div className="p-2.5 rounded-xl bg-gradient-to-br from-primary/20 to-primary/10 shadow-lg shadow-primary/5">
+        <HardDrive className="h-6 w-6 text-primary" />
+      </div>
+      <h1 className="page-title">
+        {t('profile.sidebar.departmentFiles')}
+      </h1>
+    </div>
+  );
+
+  /* ---------- «Мне поделились» ---------- */
+
+  if (tab === 'shared') {
+    return (
+      <div className="min-h-screen bg-page">
+        <div className="max-w-7xl mx-auto px-4 py-6 pb-24 md:pb-6">
+          <div className="mb-6 flex flex-col gap-4">
+            <BackToProfile className="mb-0" keepOnPhone />
+            {pageTitle}
+          </div>
+          {tabStrip}
+          <SharedWithMe />
+        </div>
+      </div>
+    );
+  }
+
   /* ---------- Loading State ---------- */
 
   if (foldersLoading) {
@@ -321,7 +421,9 @@ const DepartmentFiles: React.FC = () => {
 
   if (folders.length === 0) {
     return (
-      <div className="min-h-screen bg-page flex items-center justify-center p-4">
+      <div className="min-h-screen bg-page p-4">
+        <div className="max-w-7xl mx-auto py-2">{tabStrip}</div>
+        <div className="flex items-center justify-center py-10">
         <Card className="max-w-md w-full bg-background/60 backdrop-blur-xl border-border/50 shadow-2xl">
           <CardContent className="flex flex-col items-center gap-4 py-12">
             <div className="p-4 rounded-full bg-muted/50">
@@ -334,6 +436,7 @@ const DepartmentFiles: React.FC = () => {
             <BackToProfile className="mb-0 mt-2" keepOnPhone />
           </CardContent>
         </Card>
+        </div>
       </div>
     );
   }
@@ -356,14 +459,7 @@ const DepartmentFiles: React.FC = () => {
           <BackToProfile className="mb-0" keepOnPhone />
 
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-gradient-to-br from-primary/20 to-primary/10 shadow-lg shadow-primary/5">
-                <HardDrive className="h-6 w-6 text-primary" />
-              </div>
-              <h1 className="page-title">
-                {t('profile.sidebar.departmentFiles')}
-              </h1>
-            </div>
+            {pageTitle}
             {selectedFolder && (
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -385,6 +481,8 @@ const DepartmentFiles: React.FC = () => {
             )}
           </div>
         </div>
+
+        {tabStrip}
 
         {/* ── Folder Tabs (for multi-folder users like admin) ── */}
         {folders.length > 1 && (
@@ -608,9 +706,14 @@ const DepartmentFiles: React.FC = () => {
 
                         {/* File Info */}
                         <div className="flex-1 min-w-0">
-                          <p className="font-medium text-sm text-foreground truncate" title={file.name}>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewFile(file)}
+                            className="block w-full truncate rounded-sm text-left font-medium text-sm text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            title={file.name}
+                          >
                             {file.name}
-                          </p>
+                          </button>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px] text-muted-foreground">
                             <span>{formatBytes(file.file_size)}</span>
                             <span>•</span>
@@ -628,18 +731,47 @@ const DepartmentFiles: React.FC = () => {
                           )}
                         </div>
 
-                        {/* Actions */}
-                        <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                        {/* Actions: видны и без наведения — с клавиатуры и на сенсорном экране */}
+                        <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-200">
                           <Button
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 text-muted-foreground hover:text-primary"
-                            onClick={() => {
-                              if (file.file_url) downloadFileUrl(file.file_url);
-                            }}
-                            title={t('common.download')}
+                            onClick={() => setPreviewFile(file)}
+                            title={t('files.preview.view', 'Просмотр')}
+                            aria-label={t('files.preview.view', 'Просмотр')}
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-primary"
+                            onClick={() => void handleDownload(file)}
+                            title={t('files.actions.download', 'Скачать')}
+                            aria-label={t('files.actions.download', 'Скачать')}
                           >
                             <Download className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-primary"
+                            onClick={() => setShareFile(file)}
+                            title={t('files.share.action', 'Поделиться')}
+                            aria-label={t('files.share.action', 'Поделиться')}
+                          >
+                            <Share2 className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-primary"
+                            onClick={() => setPropertiesFileId(file.id)}
+                            title={t('files.actions.properties', 'Свойства')}
+                            aria-label={t('files.actions.properties', 'Свойства')}
+                          >
+                            <Info className="h-4 w-4" />
                           </Button>
                           <Button
                             variant="ghost"
@@ -649,7 +781,8 @@ const DepartmentFiles: React.FC = () => {
                               setFileToDelete(file);
                               setDeleteDialogOpen(true);
                             }}
-                            title={t('common.delete')}
+                            title={t('files.actions.delete', 'Удалить')}
+                            aria-label={t('files.actions.delete', 'Удалить')}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -818,6 +951,43 @@ const DepartmentFiles: React.FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ── Preview ── */}
+      {previewFile && (
+        <FilePreview
+          open
+          onOpenChange={(open) => {
+            if (!open) setPreviewFile(null);
+          }}
+          name={previewFile.name}
+          mime={previewFile.mime_type}
+          size={previewFile.file_size}
+          loadLink={(mode) => fetchDepartmentFileLink(previewFile.id, mode)}
+        />
+      )}
+
+      {/* ── Properties ── */}
+      {propertiesFileId !== null && (
+        <FilePropertiesDialog
+          fileId={propertiesFileId}
+          open
+          onOpenChange={(open) => {
+            if (!open) setPropertiesFileId(null);
+          }}
+        />
+      )}
+
+      {/* ── Share ── */}
+      {shareFile && (
+        <ShareFileDialog
+          fileId={shareFile.id}
+          fileName={shareFile.name}
+          open
+          onOpenChange={(open) => {
+            if (!open) setShareFile(null);
+          }}
+        />
+      )}
 
       {/* ── Delete Confirmation Dialog ── */}
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

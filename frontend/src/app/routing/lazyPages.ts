@@ -128,6 +128,8 @@ export const lazyPages = {
   // Портал поставщика тендера — публичная страница по ссылке-приглашению.
   SupplierTender: React.lazy(() => import('@/pages/public/SupplierTender')),
   PublicEmployeeView: React.lazy(() => import('@/pages/public/PublicEmployeeView')),
+  // Ссылка на файл отдела (волна 2, п.7б): получатель со входом или без.
+  SharedFile: React.lazy(() => import('@/pages/public/SharedFile')),
   HRCalendar: React.lazy(() => import('@/pages/Calendar')),
   HRProductionCalendar: React.lazy(() => import('@/pages/hr/HRProductionCalendar')),
   HRStaffing: React.lazy(() => import('@/pages/hr/HRStaffing')),

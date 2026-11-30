@@ -35,12 +35,16 @@ export interface UserAction {
 }
 
 /**
- * Секрет в пути — токен ссылки портала поставщика (`/supplier/<token>`): адрес
- * страницы уходит в логи бэкенда, поэтому сегмент токена заменяется на `***`
- * (то же правило, что `htqweb/logmask.py` на сервере).
+ * Секрет в пути — токен ссылки: адрес страницы и текст ошибки уходят в логи
+ * бэкенда, поэтому сегмент токена заменяется на `***` (то же правило, что
+ * `htqweb/logmask.py` на сервере). Сегменты-секреты — после четырёх префиксов:
+ * `/supplier/` (портал поставщика тендера), `/s/f/` (страница ссылки на файл
+ * отдела), `/shared-files/` и `/public/files/` (её ручки).
  */
+const SECRET_SEGMENT = /(\/(?:supplier|s\/f|shared-files|public\/files)\/)[^/?#\s"']+/g;
+
 export function maskSecretUrl(url: string): string {
-  return url.replace(/(\/supplier\/)[^/?#\s]+/g, '$1***');
+  return url.replace(SECRET_SEGMENT, '$1***');
 }
 
 function safeAuthHeader(): Record<string, string> {
@@ -72,8 +76,11 @@ async function post(endpoint: string, payload: Record<string, unknown>): Promise
 }
 
 export function reportClientError(err: ClientErrorReport): void {
+  // Текст ошибки `fetch` и стек могут нести адрес запроса — с токеном в пути.
   void post(CLIENT_ERRORS_ENDPOINT, {
     ...err,
+    message: maskSecretUrl(String(err.message ?? '')),
+    ...(typeof err.stack === 'string' ? { stack: maskSecretUrl(err.stack) } : {}),
     url: err.url ?? window.location.href,
     userAgent: err.userAgent ?? navigator.userAgent,
     timestamp: err.timestamp ?? new Date().toISOString(),
