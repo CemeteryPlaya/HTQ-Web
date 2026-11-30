@@ -87,10 +87,13 @@ export interface ChatRoom {
     updated_at: string;
 }
 
+/** Тело `POST rooms` — серверная `RoomCreateRequest` (`messenger/schemas.py`). */
 export interface CreateRoomPayload {
     room_type: 'direct' | 'group' | 'secret';
-    title?: string;
-    member_user_ids: number[];
+    /** Ids участников БЕЗ вызывающего: сервер добавляет его сам; у direct — ровно один. */
+    participant_ids: number[];
+    name?: string | null;
+    is_e2ee?: boolean;
     /** Optional group avatar (signed messenger-service URL). */
     avatar_url?: string | null;
 }

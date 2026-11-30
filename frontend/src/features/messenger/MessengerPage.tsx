@@ -1452,7 +1452,7 @@ const MessengerPage: React.FC = () => {
                 room_type: data.room_type,
                 participant_ids: participantIds,
                 name: data.title,
-            } as any);
+            });
             // For groups: upload the optional avatar file picked in the form,
             // then PATCH the room with the resulting signed URL. We do this
             // post-create because the attachment storage path is keyed by

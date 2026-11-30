@@ -9,7 +9,7 @@ import type { Checklist, TaskAccessKind } from '@/types/tasks';
 
 import { boardPath } from '../api';
 import type { BoardKey } from '../types';
-import type { AccessRequest, FeedPage, HistoryItem, PersonOption, RequestsInbox } from './types';
+import type { AccessRequest, FeedPage, HistoryItem, PersonCard, PersonOption, RequestsInbox } from './types';
 
 const path = (suffix: string) => apiPath('tasks', suffix);
 
@@ -95,6 +95,10 @@ export const boardNotificationsApi = {
 export const peopleApi = {
   search: async (query: string): Promise<PersonOption[]> =>
     (await api.get<PersonOption[]>(path('people'), { params: { query, limit: '20' } })).data,
+  /** Карточка одного человека (`GET people?ids=<id>`): `null`, если его нет
+   * среди действующих участников компании. */
+  card: async (id: number): Promise<PersonCard | null> =>
+    (await api.get<PersonCard[]>(path('people'), { params: { ids: String(id) } })).data[0] ?? null,
 };
 
 /** Ключи запросов окна карточки (мастер-план §7.2). */
@@ -107,4 +111,6 @@ export const cardKeys = {
   history: (departmentId: number, filters: Record<string, string>) =>
     ['tasks', 'requests', 'history', departmentId, filters] as const,
   people: (query: string) => ['tasks', 'people', query] as const,
+  /** Не под префиксом поиска `['tasks', 'people']`: сброс одного не задевает другой. */
+  personCard: (id: number) => ['tasks', 'person-card', id] as const,
 };

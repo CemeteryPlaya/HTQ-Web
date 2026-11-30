@@ -14,6 +14,7 @@ ServiceDisabled (api_view → 503), а не молчаливый неверны�
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date
 
 from django.db.models import Q
@@ -158,6 +159,26 @@ def list_employees_brief(limit: int = 500) -> list[dict]:
         }
         for row in rows
     ]
+
+
+def people_cards(user_ids: Iterable[int]) -> dict[int, dict]:
+    """Должность и отдел людей по id УЧЁТОК — для карточки человека при
+    наведении на аватар (``tasks/v1/people?ids=``, волна 1 доработок, п.10).
+
+    ``{user_id: {"position_title": str, "department_name": str}}``. Только
+    действующие карточки (не удалены, статус «работает»): уволенный,
+    удалённый и человек без карточки в ответ не попадают. Одна выборка;
+    пустой вход — без запроса к ``Employee``. Кадровых прав вызывающего не
+    проверяет: должность и отдел — то, что видно в оргструктуре любому.
+    """
+    require_service("hr")
+    ids = list(user_ids)
+    if not ids:
+        return {}
+    rows = (Employee.objects.select_related("position", "department")
+            .filter(user_id__in=ids, is_deleted=False, status=EmployeeStatus.ACTIVE))
+    return {e.user_id: {"position_title": e.position.title,
+                        "department_name": e.department.name} for e in rows}
 
 
 def employees_brief(ids: list[int] | None = None, *, query: str = "",

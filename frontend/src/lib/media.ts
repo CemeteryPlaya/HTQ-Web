@@ -80,6 +80,27 @@ export function pickAvatarVariant(displaySize: AvatarSize): MediaVariant {
     return 'thumb_256';
 }
 
+/** Вариант превью для ``px`` CSS-пикселей при DPR 1 — тот же порог, что у
+ * ``pickAvatarVariant``. */
+function avatarVariantFor(px: number): MediaVariant {
+    if (px <= 32) return 'thumb_32';
+    if (px <= 96) return 'thumb_96';
+    return 'thumb_256';
+}
+
+/**
+ * ``src`` и ``srcSet`` аватара размера ``size``: ``src`` — по DPR устройства
+ * (``pickAvatarVariant``), ``srcSet`` — превью для 1x и 2x. Браузер со
+ * ``srcSet`` берёт картинку из него, поэтому 1x обязан покрывать сам размер:
+ * для 48 px это ``thumb_96``, а не растянутый ``thumb_32``.
+ */
+export function avatarSources(fileId: string, size: AvatarSize): { src: string; srcSet: string } {
+    return {
+        src: mediaUrl(fileId, pickAvatarVariant(size)),
+        srcSet: `${mediaUrl(fileId, avatarVariantFor(size))} 1x, ${mediaUrl(fileId, avatarVariantFor(size * 2))} 2x`,
+    };
+}
+
 /**
  * Build a ``srcset`` for an avatar so retina displays pick a sharper variant
  * automatically. Variants that don't exist yet (e.g., right after upload,

@@ -87,3 +87,12 @@ export interface PersonOption {
   email: string;
   username?: string;
 }
+
+/** Карточка человека при наведении на аватар (`GET people?ids=`): к полям
+ * поиска добавлены аватар и кадровые данные. `position`/`department` — `null`
+ * без кадровой карточки, при выключенных кадрах и вне компании. */
+export type PersonCard = PersonOption & {
+  avatar_url: string | null;
+  position: string | null;
+  department: string | null;
+};

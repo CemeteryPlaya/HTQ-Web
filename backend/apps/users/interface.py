@@ -243,6 +243,20 @@ def get_users_brief(user_ids: Iterable[int]) -> list[dict]:
     return [_brief_from_values(row) for row in rows]
 
 
+def avatar_urls(user_ids: Iterable[int]) -> dict[int, str]:
+    """Сохранённые аватары учёток ``{user_id: avatar_url}`` — как есть
+    (канонический ``/api/media/v1/files/<uuid>`` или старая строка), одной
+    выборкой. Пустые и ``NULL`` в ответ не попадают. Подписи нет: scope
+    ``avatar`` публичен, превью по id в пути выбирает фронт (``UserAvatar``).
+    ``get_users_brief`` намеренно не расширен — у него десятки потребителей.
+    """
+    require_service("users")
+    rows = (User.objects.filter(pk__in=list(user_ids))
+            .exclude(avatar_url__isnull=True).exclude(avatar_url="")
+            .values_list("id", "avatar_url"))
+    return dict(rows)
+
+
 def active_user_ids() -> list[int]:
     """Id всех пользователей с ДЕЙСТВУЮЩЕЙ учёткой (``status=ACTIVE``), по id.
 

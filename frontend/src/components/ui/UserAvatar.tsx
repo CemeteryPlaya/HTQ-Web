@@ -3,9 +3,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import {
     AvatarSize,
+    avatarSources,
     extractFileId,
-    mediaUrl,
-    pickAvatarVariant,
     resolveMediaSrc,
 } from "@/lib/media";
 
@@ -57,12 +56,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     let srcSet: string | undefined;
 
     if (id) {
-        const variant = pickAvatarVariant(size);
-        src = mediaUrl(id, variant);
-        srcSet = [
-            `${mediaUrl(id, "thumb_32")} 1x`,
-            `${mediaUrl(id, size <= 32 ? "thumb_96" : "thumb_256")} 2x`,
-        ].join(", ");
+        ({ src, srcSet } = avatarSources(id, size));
     } else {
         src = resolveMediaSrc(url);
     }
