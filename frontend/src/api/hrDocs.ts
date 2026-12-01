@@ -34,6 +34,9 @@ export interface ScheduleLine {
   employee_id: number;
   employee_name: string;
   position_title: string | null;
+  /** Отдел сотрудника (волна 3): диаграмма группирует по нему, а не по имени —
+   *  одноимённые отделы разных веток. Сервер отдаёт всегда; `null` — защита. */
+  department_id: number | null;
   department_name: string | null;
   date_from: string;
   date_to: string;

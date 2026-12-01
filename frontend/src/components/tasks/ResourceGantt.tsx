@@ -3,15 +3,14 @@
 /*  Строки = ресурсы (сотрудники / техника), отрезки = их задачи.      */
 /*  Шкала фиксирована окном [from, to] (планирование, а не факт).      */
 /* ------------------------------------------------------------------ */
-import React, { useMemo, useState } from 'react';
-import {
-  parseISO, isValid, differenceInCalendarDays, addDays, startOfMonth,
-  addMonths, format,
-} from 'date-fns';
+import React, { useMemo } from 'react';
+import { parseISO, isValid, format } from 'date-fns';
 import { ru } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
-import { TopScrollbar } from '@/components/ui/dual-scroll';
 import { User, Truck } from 'lucide-react';
+import {
+  TimelineGrid, buildTimeline, spanPercent, type TimelineGroup, type TimelineRow,
+} from '@/components/gantt/TimelineGrid';
 import { TASK_STATUS_ORDER, statusHex, statusLabel } from '@/lib/tasks/status';
 import type { ResourceRow, ResourceKind } from '@/types/tasks';
 
@@ -36,35 +35,12 @@ function parseDate(s?: string | null): Date | null {
   return isValid(d) ? d : null;
 }
 
-const clamp = (v: number) => Math.max(0, Math.min(100, v));
-
 export const ResourceGantt: React.FC<Props> = ({ resources, rangeFrom, rangeTo, onTaskClick }) => {
   const { t } = useTranslation();
-  const model = useMemo(() => {
-    const start = parseDate(rangeFrom) ?? new Date();
-    let end = parseDate(rangeTo) ?? addDays(start, 30);
-    if (differenceInCalendarDays(end, start) < 1) end = addDays(start, 1);
-    const totalDays = Math.max(1, differenceInCalendarDays(end, start));
-
-    const ticks: { left: number; label: string }[] = [];
-    for (let m = startOfMonth(start); m <= end; m = addMonths(m, 1)) {
-      const offset = differenceInCalendarDays(m, start);
-      if (offset < 0 || offset > totalDays) continue;
-      ticks.push({ left: (offset / totalDays) * 100, label: format(m, 'LLL yyyy', { locale: ru }) });
-    }
-
-    const todayOffset = differenceInCalendarDays(new Date(), start);
-    const todayLeft = todayOffset >= 0 && todayOffset <= totalDays ? (todayOffset / totalDays) * 100 : null;
-
-    const pxPerDay = totalDays <= 31 ? 26 : totalDays <= 92 ? 12 : totalDays <= 366 ? 5 : 2;
-    const timelineWidth = Math.max(560, Math.round(totalDays * pxPerDay));
-
-    return { start, totalDays, ticks, todayLeft, timelineWidth };
-  }, [rangeFrom, rangeTo]);
-
-  // Callback-ref контейнера прокрутки для верхней полосы. Хук — ДО раннего
-  // `return` пустого состояния: иначе «пусто ↔ данные» меняло бы число хуков.
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  // Модель шкалы и геометрия отрезков — общий каркас `TimelineGrid` (волна 3);
+  // вид закреплён `ResourceGanttGeometry.test.tsx`. Хук верхней полосы живёт
+  // в `TimelineGrid`, поэтому «пусто ↔ данные» число хуков здесь не меняет.
+  const model = useMemo(() => buildTimeline(rangeFrom, rangeTo), [rangeFrom, rangeTo]);
 
   if (resources.length === 0) {
     return (
@@ -75,8 +51,40 @@ export const ResourceGantt: React.FC<Props> = ({ resources, rangeFrom, rangeTo, 
     );
   }
 
-  const { start, totalDays, ticks, todayLeft, timelineWidth } = model;
-  let prevKind: ResourceKind | null = null;
+  const ticks = model.ticks.map((tk) => ({ left: tk.left, label: format(tk.date, 'LLL yyyy', { locale: ru }) }));
+  const byId = new Map(resources.map((r) => [r.resource_id, r]));
+
+  const rowOf = (r: ResourceRow): TimelineRow => ({
+    key: r.resource_id,
+    label: (
+      <>
+        <div className="truncate text-sm">{r.resource_name}</div>
+        {typeof r.meta?.department === 'string' && (
+          <div className="truncate text-[11px] text-muted-foreground">{r.meta.department as string}</div>
+        )}
+        {typeof r.meta?.inventory_no === 'string' && (
+          <div className="truncate text-[11px] text-muted-foreground">№ {r.meta.inventory_no as string}</div>
+        )}
+      </>
+    ),
+  });
+
+  // Группа — подряд идущие ресурсы одного вида, заголовок у первой строки.
+  const groups: TimelineGroup[] = [];
+  for (const r of resources) {
+    const last = groups[groups.length - 1];
+    if (last && last.key === r.resource_kind) {
+      last.rows.push(rowOf(r));
+      continue;
+    }
+    const Meta = KIND_META[r.resource_kind];
+    const Icon = Meta.icon;
+    groups.push({
+      key: r.resource_kind,
+      header: <><Icon className="h-3.5 w-3.5" /> {t(Meta.labelKey)}</>,
+      rows: [rowOf(r)],
+    });
+  }
 
   return (
     <div className="w-full">
@@ -94,84 +102,37 @@ export const ResourceGantt: React.FC<Props> = ({ resources, rangeFrom, rangeTo, 
         </span>
       </div>
 
-      <TopScrollbar target={scroller} />
-      <div ref={setScroller} className="overflow-x-auto rounded-lg border">
-        <div style={{ minWidth: LABEL_W + timelineWidth }}>
-          {/* Шапка с месяцами */}
-          <div className="flex border-b bg-muted/40">
-            <div style={{ width: LABEL_W }} className="shrink-0 px-3 py-2 text-xs font-medium text-muted-foreground">
-              {t('tasks.pages.resources.resourceColumn', 'Ресурс')}
+      <TimelineGrid
+        model={model}
+        labelWidth={LABEL_W}
+        labelHeader={t('tasks.pages.resources.resourceColumn', 'Ресурс')}
+        ticks={ticks}
+        groups={groups}
+        renderTrack={(row) => byId.get(row.key)!.allocated_tasks.map((task) => {
+          const s = parseDate(task.start_date);
+          const e = parseDate(task.end_date) ?? s;
+          if (!s || !e) return null;
+          const { left, width } = spanPercent(model, s, e);
+          const color = statusHex(task.status);
+          const tooltip =
+            `${task.key} · ${task.title}\n${statusLabel(task.status, t)}\n` +
+            `${format(s, 'dd.MM.yyyy')} — ${format(e, 'dd.MM.yyyy')}`;
+          return (
+            <div
+              key={task.task_id}
+              onClick={() => onTaskClick?.(task.task_id)}
+              title={tooltip}
+              className="absolute top-1/2 -translate-y-1/2 h-5 rounded-md shadow-sm overflow-hidden cursor-pointer z-[1] flex items-center"
+              style={{ left: `${left}%`, width: `${width}%`, background: color, minWidth: 8 }}
+            >
+              <span className="truncate px-1.5 text-[10px] font-medium text-white/95">{task.key}</span>
+              {/* остаток работы по прогрессу */}
+              <span className="absolute right-0 top-0 h-full bg-black/25"
+                style={{ width: `${(1 - task.progress) * 100}%` }} />
             </div>
-            <div className="relative flex-1 h-9">
-              {ticks.map((tk, i) => (
-                <div key={i} className="absolute top-0 h-full border-l border-border/60 pl-1 pt-2 text-[11px] text-muted-foreground"
-                  style={{ left: `${tk.left}%` }}>
-                  {tk.label}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Строки ресурсов с групповыми заголовками */}
-          {resources.map((r) => {
-            const groupHeader = r.resource_kind !== prevKind;
-            prevKind = r.resource_kind;
-            const Meta = KIND_META[r.resource_kind];
-            const Icon = Meta.icon;
-            return (
-              <div key={r.resource_id}>
-                {groupHeader && (
-                  <div className="flex items-center gap-2 border-b bg-muted/60 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-foreground">
-                    <Icon className="h-3.5 w-3.5" /> {t(Meta.labelKey)}
-                  </div>
-                )}
-                <div className="flex items-center border-b hover:bg-muted/30 transition-colors">
-                  <div style={{ width: LABEL_W }} className="shrink-0 px-3 py-2 min-w-0">
-                    <div className="truncate text-sm">{r.resource_name}</div>
-                    {typeof r.meta?.department === 'string' && (
-                      <div className="truncate text-[11px] text-muted-foreground">{r.meta.department as string}</div>
-                    )}
-                    {typeof r.meta?.inventory_no === 'string' && (
-                      <div className="truncate text-[11px] text-muted-foreground">№ {r.meta.inventory_no as string}</div>
-                    )}
-                  </div>
-                  <div className="relative flex-1 h-9">
-                    {todayLeft !== null && (
-                      <div className="absolute top-0 h-full w-px bg-red-500/60 z-0" style={{ left: `${todayLeft}%` }} />
-                    )}
-                    {r.allocated_tasks.map((task) => {
-                      const s = parseDate(task.start_date);
-                      const e = parseDate(task.end_date) ?? s;
-                      if (!s || !e) return null;
-                      const left = clamp((differenceInCalendarDays(s, start) / totalDays) * 100);
-                      const rawW = (Math.max(1, differenceInCalendarDays(e, start)) / totalDays) * 100;
-                      const width = Math.max(clamp(rawW) - left, 0.6);
-                      const color = statusHex(task.status);
-                      const tooltip =
-                        `${task.key} · ${task.title}\n${statusLabel(task.status, t)}\n` +
-                        `${format(s, 'dd.MM.yyyy')} — ${format(e, 'dd.MM.yyyy')}`;
-                      return (
-                        <div
-                          key={task.task_id}
-                          onClick={() => onTaskClick?.(task.task_id)}
-                          title={tooltip}
-                          className="absolute top-1/2 -translate-y-1/2 h-5 rounded-md shadow-sm overflow-hidden cursor-pointer z-[1] flex items-center"
-                          style={{ left: `${left}%`, width: `${width}%`, background: color, minWidth: 8 }}
-                        >
-                          <span className="truncate px-1.5 text-[10px] font-medium text-white/95">{task.key}</span>
-                          {/* остаток работы по прогрессу */}
-                          <span className="absolute right-0 top-0 h-full bg-black/25"
-                            style={{ width: `${(1 - task.progress) * 100}%` }} />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+          );
+        })}
+      />
     </div>
   );
 };

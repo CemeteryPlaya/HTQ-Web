@@ -13,7 +13,7 @@
  * Бухгалтерия (`PayrollBlock`, этап B): премию и командировку кадровик
  * передаёт в «Начисления» за месяц и может отозвать, пока не начислено.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -37,10 +37,12 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { reportApiError } from '@/lib/apiError';
 import { cn } from '@/lib/utils';
+import type { Employee } from '@/types/hr';
 
 import {
   bodyFromForm, formFromDoc, missingRequired, money, type DocConfig, type FieldDef,
 } from './docConfig';
+import { VacationGantt } from './VacationGantt';
 
 const SELECT = 'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm disabled:opacity-70';
 
@@ -94,12 +96,21 @@ function FieldInput({
   }
 }
 
-/** Строки графика отпусков: кто, с какого по какое, сколько дней. */
+/** Строки графика отпусков: кто, с какого по какое, сколько дней. Вид —
+ *  диаграмма Ганта по отделам (по умолчанию) или прежний список; строка
+ *  добавления видна в обоих, клик по пустому месту диаграммы её заполняет. */
 function ScheduleLines({
-  doc, editable, employees, onChanged,
-}: { doc: HrDoc; editable: boolean; employees: Option[]; onChanged: (doc: HrDoc) => void }) {
+  doc, editable, employees, staff, onChanged,
+}: { doc: HrDoc; editable: boolean; employees: Option[]; staff: Employee[]; onChanged: (doc: HrDoc) => void }) {
   const { t } = useTranslation();
+  const [view, setView] = useState<'gantt' | 'list'>('gantt');
   const [line, setLine] = useState({ employee_id: '', date_from: '', date_to: '' });
+  // Клик по диаграмме: фокус — на «Добавить», когда кнопка уже включена.
+  const [focusAdd, setFocusAdd] = useState(0);
+  const addButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusAdd > 0) addButton.current?.focus();
+  }, [focusAdd]);
   const add = useMutation({
     mutationFn: () => addScheduleLine(doc.id, {
       employee_id: Number(line.employee_id), date_from: line.date_from, date_to: line.date_to,
@@ -113,13 +124,36 @@ function ScheduleLines({
     onError: (err) => reportApiError(err, t('hr.common.unknownError')),
   });
   const lines = doc.lines ?? [];
+  const year = Number(doc.year);
+  const emptyText = (
+    <p className="text-sm text-muted-foreground">{t('hr.docs.noLines', 'Строк пока нет — добавьте отпуска сотрудников.')}</p>
+  );
+  const viewButton = (key: 'gantt' | 'list', label: string) => (
+    <Button type="button" size="sm" variant={view === key ? 'secondary' : 'ghost'} className="h-7 px-2.5"
+      aria-pressed={view === key} onClick={() => setView(key)}>
+      {label}
+    </Button>
+  );
 
   return (
     <section className="grid gap-2 border-t pt-3" aria-label={t('hr.docs.scheduleLines', 'Строки графика')}>
-      <h4 className="text-sm font-semibold">{t('hr.docs.scheduleLines', 'Строки графика')}</h4>
-      {lines.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('hr.docs.noLines', 'Строк пока нет — добавьте отпуска сотрудников.')}</p>
-      ) : (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">{t('hr.docs.scheduleLines', 'Строки графика')}</h4>
+        <div role="group" aria-label={t('hr.docs.vacationGantt.viewLabel', 'Вид графика')}
+          className="inline-flex gap-1 rounded-md border p-0.5">
+          {viewButton('gantt', t('hr.docs.vacationGantt.viewGantt', 'Гант'))}
+          {viewButton('list', t('hr.docs.vacationGantt.viewList', 'Список'))}
+        </div>
+      </div>
+      {view === 'gantt' && Number.isFinite(year) && year > 0 ? (
+        lines.length === 0 && !editable ? emptyText : (
+          <VacationGantt year={year} lines={lines} staff={staff} editable={editable}
+            onAddAt={(employeeId, from, to) => {
+              setLine({ employee_id: String(employeeId), date_from: from, date_to: to });
+              setFocusAdd((n) => n + 1);
+            }} />
+        )
+      ) : lines.length === 0 ? emptyText : (
         <ul className="divide-y rounded-lg border text-sm">
           {lines.map((row) => (
             <li key={row.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
@@ -152,7 +186,8 @@ function ScheduleLines({
             aria-label={t('hr.docs.fields.dateFrom', 'С')} />
           <DateInput value={line.date_to} onChange={(v) => setLine({ ...line, date_to: v })}
             aria-label={t('hr.docs.fields.dateTo', 'По (включительно)')} />
-          <Button type="button" size="sm" disabled={add.isPending || !line.employee_id || !line.date_from || !line.date_to}
+          <Button ref={addButton} type="button" size="sm"
+            disabled={add.isPending || !line.employee_id || !line.date_from || !line.date_to}
             onClick={() => add.mutate()}>
             {t('hr.docs.addLine', 'Добавить')}
           </Button>
@@ -472,11 +507,13 @@ export function HrDocDialog({
       : null;
   // До утверждения и номер, и передача в бухгалтерию ещё впереди — одна строка
   // вместо двух разделов, говорящих одно и то же.
+  // Открытый график отпусков — шире: на нём диаграмма Ганта (волна 3, п.18).
+  const isSchedule = Boolean(doc) && config.key === 'vacation-schedules';
   const bothWait = Boolean(doc && registrationWaits(config, doc, list) && payrollWaits(config, doc, list));
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-2xl" {...(lockHint ? {} : { 'aria-describedby': undefined })}>
+      <DialogContent className={cn('max-w-2xl', isSchedule && 'max-w-5xl')} {...(lockHint ? {} : { 'aria-describedby': undefined })}>
         <DialogHeader>
           <DialogTitle>{doc ? doc.title : t(config.newKey, config.newFallback)}</DialogTitle>
           {/* Подпись — только когда правка закрыта: вид документа и так
@@ -513,8 +550,8 @@ export function HrDocDialog({
             </p>
           )}
 
-          {doc && config.key === 'vacation-schedules' && (
-            <ScheduleLines doc={doc} editable={editable} employees={options.employee}
+          {doc && isSchedule && (
+            <ScheduleLines doc={doc} editable={editable} employees={options.employee} staff={employees.data ?? []}
               onChanged={(updated) => { refresh(updated); onSaved(updated); }} />
           )}
 
