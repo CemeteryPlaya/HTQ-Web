@@ -6,11 +6,18 @@
  * сверху — живая фраза всей автоматизации (U-06); готовый сценарий открывает
  * конструктор уже заполненным (U-04). Проверку при сохранении делает сервер:
  * ошибка 422 показывается у своего шага.
+ *
+ * Шаблон (`?template=<id>`, волна 4, п.12): черновик для этой доски — после
+ * `refs.ready`; чужие ссылки сервер уже вычистил, плашка называет, что убрано,
+ * а места, которые надо заполнить заново, помечены на самих шагах
+ * (`__required`) и держат «Сохранить», пока их не заполнят или явно не
+ * оставят пустыми. Правило рождается только этим сохранением.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Info, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,19 +25,22 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { errorDetail } from '@/lib/apiError';
+import { errorDetail, reportApiError } from '@/lib/apiError';
 import { cn } from '@/lib/utils';
 
 import type { SharedBoardKey } from '../types';
+import { automationApi } from './api';
 import { useSaveAutomation } from './hooks';
 import { AUTOMATION_ICONS, AutomationIcon } from './icons';
 import { Phrase } from './Phrase';
-import { CONDITION_GROUPS, phrasesOf, triggerRole } from './phrases';
+import { CONDITION_GROUPS, marksFromRemoved, phrasesOf, stripMarks, triggerRole } from './phrases';
 import { recipeById, recipeName } from './recipes';
 import { useAutomationRefs, type AutomationRefs } from './refs';
 import { capitalize, incomplete, sentence, sentenceHead, suggestedName } from './render';
 import { StepPicker } from './StepPicker';
-import type { Automation, AutomationCatalog, AutomationDraft, AutomationKind, Step } from './types';
+import type {
+  Automation, AutomationCatalog, AutomationDraft, AutomationKind, RemovedRef, RemovedRefKind, Step, TemplateDraft,
+} from './types';
 
 const K = 'tasks.automation';
 /** Действия, которым нужен «сделавший», — у команд по сроку и расписанию его нет. */
@@ -43,11 +53,13 @@ interface Props {
   automation: Automation | null;
   /** Готовый сценарий новой автоматизации (`?recipe=`, этап S5c). */
   recipeId?: string | null;
+  /** Шаблон новой автоматизации (`?template=`, волна 4); главнее сценария. */
+  templateId?: string | null;
   onDone: () => void;
 }
 
 function initialDraft(kind: AutomationKind, automation: Automation | null, recipeId: string | null | undefined,
-  refs: AutomationRefs, t: TFunction): AutomationDraft {
+  refs: AutomationRefs, t: TFunction, template: TemplateDraft | null): AutomationDraft {
   if (automation) {
     return {
       kind, name: automation.name, icon: automation.icon, enabled: automation.enabled,
@@ -66,6 +78,15 @@ function initialDraft(kind: AutomationKind, automation: Automation | null, recip
   const empty: AutomationDraft = {
     kind, name: '', icon: buttonLike ? 'play' : '', enabled: true, trigger, conditions: [], actions: [],
   };
+  // Шаблон другого вида — пустой черновик раздела: вид определяет раздел, а
+  // не черновик.
+  if (template) {
+    if (template.kind !== kind) return empty;
+    return marksFromRemoved({
+      ...empty, name: template.name, icon: template.icon || empty.icon,
+      trigger: template.trigger, conditions: template.conditions, actions: template.actions,
+    }, template.removed);
+  }
   const recipe = recipeById(recipeId);
   if (!recipe || recipe.kind !== kind) return empty;
   return {
@@ -190,21 +211,63 @@ function LivePreview({ draft, name }: { draft: AutomationDraft; name: string }) 
   );
 }
 
-export function AutomationBuilder(props: Props) {
-  const refs = useAutomationRefs();
-  // Черновик сценария собирается по меткам и шаблонам доски — только после
-  // их загрузки, иначе ссылка осталась бы пустой.
-  if (!refs.ready || !refs.catalog) return <Skeleton className="h-64 w-full" />;
-  return <BuilderForm {...props} catalog={refs.catalog} />;
+/** Порядок видов в плашке «Убрано…». */
+const REMOVED_ORDER: readonly RemovedRefKind[] = ['user', 'label', 'field', 'option', 'template'];
+
+/** Плашка над конструктором: что из шаблона на этой доске не нашлось. */
+function RemovedNotice({ removed }: { removed: readonly RemovedRef[] }) {
+  const { t } = useTranslation();
+  if (removed.length === 0) return null;
+  const parts = REMOVED_ORDER
+    .map((kind) => ({ kind, count: removed.filter((row) => row.ref === kind).length }))
+    .filter((part) => part.count > 0)
+    .map((part) => t(`${K}.templates.removed.${part.kind}`, { count: part.count }));
+  return (
+    <div role="status" aria-label={t(`${K}.templates.removedLabel`)}
+      className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+      <span>{t(`${K}.templates.removedText`, { list: parts.join(', ') })}</span>
+    </div>
+  );
 }
 
-function BuilderForm({ boardKey, kind, automation, recipeId, onDone, catalog }: Props & {
+const TEMPLATE_ID = /^[1-9][0-9]*$/;
+
+export function AutomationBuilder(props: Props) {
+  const { t } = useTranslation();
+  const refs = useAutomationRefs();
+  const templateId = props.templateId && TEMPLATE_ID.test(props.templateId) ? Number(props.templateId) : null;
+  const ready = refs.ready && Boolean(refs.catalog);
+  // Черновик шаблона — по справочникам доски, поэтому только после их загрузки.
+  const templateDraft = useQuery({
+    queryKey: ['tasks', 'automation-template-draft', templateId, props.boardKey.kind, props.boardKey.id],
+    queryFn: () => automationApi.templates.draft(templateId as number, props.boardKey),
+    enabled: ready && templateId !== null,
+    retry: false,
+    gcTime: 0,
+  });
+  const failed = templateDraft.error;
+  useEffect(() => {
+    if (failed) reportApiError(failed, t(`${K}.templates.draftError`));
+  }, [failed, t]);
+  // Черновик сценария собирается по меткам и шаблонам доски — только после
+  // их загрузки, иначе ссылка осталась бы пустой.
+  if (!ready || !refs.catalog) return <Skeleton className="h-64 w-full" />;
+  if (templateId !== null && templateDraft.isPending) return <Skeleton className="h-64 w-full" />;
+  // Ошибка черновика (404, 403, 422 outdated) — тост и пустой черновик раздела.
+  return <BuilderForm {...props} catalog={refs.catalog} template={templateDraft.data ?? null} />;
+}
+
+function BuilderForm({ boardKey, kind, automation, recipeId, onDone, catalog, template }: Props & {
   catalog: AutomationCatalog;
+  template: TemplateDraft | null;
 }) {
   const { t } = useTranslation();
   const refs = useAutomationRefs();
   const save = useSaveAutomation(boardKey);
-  const [draft, setDraft] = useState<AutomationDraft>(() => initialDraft(kind, automation, recipeId, refs, t));
+  const [draft, setDraft] = useState<AutomationDraft>(
+    () => initialDraft(kind, automation, recipeId, refs, t, template));
+  const removed = template && template.kind === kind ? template.removed : [];
   const [nameTouched, setNameTouched] = useState(() => Boolean(automation) || draft.name !== '');
   const [showMissing, setShowMissing] = useState(false);
   const [error, setError] = useState<ServerError | null>(null);
@@ -254,7 +317,8 @@ function BuilderForm({ boardKey, kind, automation, recipeId, onDone, catalog }: 
       setError({ message: missing.length ? missing.join(' ') : t(`${K}.builder.fillFields`), path: null });
       return;
     }
-    const body: AutomationDraft = { ...draft, name: (name || suggestion).trim() };
+    // Пометки обязательных мест — служебные: у моделей каталога extra=forbid.
+    const body: AutomationDraft = stripMarks({ ...draft, name: (name || suggestion).trim() });
     save.mutate({ id: automation?.id ?? null, draft: body }, {
       onSuccess: onDone,
       onError: (failure) => setError(serverError(failure, t(`${K}.errors.save`))),
@@ -268,6 +332,8 @@ function BuilderForm({ boardKey, kind, automation, recipeId, onDone, catalog }: 
       <h2 className="text-lg font-semibold">
         {automation ? t(`${K}.builder.editTitle`, { name: automation.name }) : t(`${K}.create.${kind}`)}
       </h2>
+
+      <RemovedNotice removed={removed} />
 
       <LivePreview draft={draft} name={name} />
 

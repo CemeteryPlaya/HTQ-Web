@@ -10,11 +10,54 @@ import { boardPath } from '../api';
 import type { PersonOption } from '../card/types';
 import type { SharedBoardKey } from '../types';
 import type {
-  Automation, AutomationCatalog, AutomationDraft, AutomationKind, AutomationPatch,
-  BoardButtonResult, PresetReport, RunsPage, SuggestionsPayload,
+  Automation, AutomationCatalog, AutomationDraft, AutomationKind, AutomationPatch, AutomationTemplate,
+  BoardButtonResult, PresetReport, RunsPage, SharedTemplate, SuggestionsPayload, TemplateDraft,
 } from './types';
 
 const path = (suffix: string) => apiPath('tasks', suffix);
+
+/** Ключ доски для черновика шаблона — строкой `department:<id>|project:<id>`,
+ * как у `key` экрана автоматизации. Личной доски у страницы нет — `personal`
+ * не шлётся никогда. */
+export const boardParam = (key: SharedBoardKey) => `${key.kind}:${key.id}`;
+
+/**
+ * Шаблоны автоматизации (волна 4, п.12): «Мои шаблоны», ссылка коллеге и
+ * черновик для доски. Сырой токен ссылки живёт только в адресе страницы и в
+ * пути запроса — в хранилище браузера и в консоль он не попадает.
+ */
+const templatesApi = {
+  list: async (): Promise<AutomationTemplate[]> =>
+    (await api.get<AutomationTemplate[]>(path('automation-templates'))).data,
+
+  /** Личная копия правила: администратором доски быть не нужно. */
+  fromRule: async (ruleId: number, name?: string): Promise<AutomationTemplate> =>
+    (await api.post<AutomationTemplate>(path(`boards/automation/${ruleId}/to-template`),
+      name ? { name } : {})).data,
+
+  remove: async (id: number): Promise<void> => {
+    await api.delete(path(`automation-templates/${id}`));
+  },
+
+  /** Новая ссылка закрывает прежнюю; сервер отдаёт только относительный `path`. */
+  share: async (id: number): Promise<{ path: string }> =>
+    (await api.post<{ path: string }>(path(`automation-templates/${id}/share`))).data,
+
+  unshare: async (id: number): Promise<void> => {
+    await api.delete(path(`automation-templates/${id}/share`));
+  },
+
+  shared: async (token: string): Promise<SharedTemplate> =>
+    (await api.get<SharedTemplate>(path(`automation-templates/shared/${token}`))).data,
+
+  copyShared: async (token: string): Promise<AutomationTemplate> =>
+    (await api.post<AutomationTemplate>(path(`automation-templates/shared/${token}/copy`))).data,
+
+  /** Черновик для доски: чужие ссылки вычищены, `removed` — что убрано. */
+  draft: async (id: number, key: SharedBoardKey): Promise<TemplateDraft> =>
+    (await api.get<TemplateDraft>(path(`automation-templates/${id}/draft`),
+      { params: { board: boardParam(key) } })).data,
+};
 
 export const automationApi = {
   catalog: async (): Promise<AutomationCatalog> =>
@@ -69,6 +112,8 @@ export const automationApi = {
   applyPreset: async (key: SharedBoardKey, dryRun: boolean): Promise<PresetReport> =>
     (await api.post<PresetReport>(path(`${boardPath(key)}/preset`),
       { preset: 'htq_process', dry_run: dryRun })).data,
+
+  templates: templatesApi,
 };
 
 export const automationKeys = {
@@ -78,4 +123,6 @@ export const automationKeys = {
     ['tasks', 'automation-runs', key.kind, key.id, filters.rule ?? null, Boolean(filters.problems)] as const,
   runsPrefix: (key: SharedBoardKey) => ['tasks', 'automation-runs', key.kind, key.id] as const,
   suggestions: (key: SharedBoardKey) => ['tasks', 'automation-suggestions', key.kind, key.id] as const,
+  templates: () => ['tasks', 'automation-templates'] as const,
+  sharedTemplate: (token: string) => ['tasks', 'automation-template-shared', token] as const,
 };

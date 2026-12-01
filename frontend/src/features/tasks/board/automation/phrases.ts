@@ -13,7 +13,7 @@
  */
 import type { BoardFieldType, TaskStatus } from '@/types/tasks';
 
-import type { AutomationKind, Step } from './types';
+import type { AutomationDraft, AutomationKind, RemovedRef, Step } from './types';
 
 export type Role = 'trigger' | 'kind' | 'condition' | 'action';
 export type Params = Record<string, unknown>;
@@ -403,9 +403,88 @@ function isEmpty(value: unknown): boolean {
   return false;
 }
 
-/** Обязательные видимые места без значения — шаг ещё не дописан. */
+/**
+ * Пометка «место надо заполнить заново» живёт на самом шаге — служебный
+ * список имён параметров `__required` (волна 4, п.12). Черновик шаблона для
+ * доски вычищает чужие ссылки, а там, где пусто — законное значение с другим
+ * смыслом («любая метка», «без шаблона»), отличить «выбрали пусто» от
+ * «вычистили» может только конструктор. Список на шаге, а не путями: шаги
+ * удаляются фильтром и переставляются — пометка едет вместе с объектом шага.
+ * Перед отправкой её снимает `stripMarks` (у моделей каталога `extra=forbid`).
+ */
+export const REQUIRED_MARK = '__required';
+
+/** Имена помеченных мест шага. */
+export function marksOf(params: Params): string[] {
+  const value = params[REQUIRED_MARK];
+  return Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : [];
+}
+
+export function isMarked(params: Params, name: string): boolean {
+  return marksOf(params).includes(name);
+}
+
+/** Шаг без пометки места `name`; опустевший список уходит вместе с ключом. */
+export function unmark(step: Step, name: string): Step {
+  const rest = marksOf(step).filter((item) => item !== name);
+  const next: Step = { ...step };
+  if (rest.length) next[REQUIRED_MARK] = rest; else delete next[REQUIRED_MARK];
+  return next;
+}
+
+function withoutMark(step: Step): Step {
+  if (!(REQUIRED_MARK in step)) return step;
+  const next: Step = { ...step };
+  delete next[REQUIRED_MARK];
+  return next;
+}
+
+/** Копия черновика без пометок во всех шагах — так он уходит на сервер. */
+export function stripMarks<T extends Pick<AutomationDraft, 'trigger' | 'conditions' | 'actions'>>(draft: T): T {
+  return {
+    ...draft,
+    trigger: withoutMark(draft.trigger),
+    conditions: draft.conditions.map(withoutMark),
+    actions: draft.actions.map(withoutMark),
+  };
+}
+
+function mark(step: Step, name: string): Step {
+  const names = marksOf(step);
+  return names.includes(name) ? step : { ...step, [REQUIRED_MARK]: [...names, name] };
+}
+
+/**
+ * Строки `removed` с `required: true` → пометки на шагах черновика, сразу при
+ * загрузке: пути `removed` верны только для черновика, каким его отдал сервер.
+ * `required: false` (из списка убрали не всех) место не держит.
+ */
+export function marksFromRemoved<T extends Pick<AutomationDraft, 'trigger' | 'conditions' | 'actions'>>(
+  draft: T, removed: readonly RemovedRef[],
+): T {
+  let { trigger } = draft;
+  const conditions = [...draft.conditions];
+  const actions = [...draft.actions];
+  for (const row of removed) {
+    if (!row.required) continue;
+    const parts = row.path.split('.');
+    if (parts[0] === 'trigger' && parts.length === 2) {
+      trigger = mark(trigger, parts[1]);
+    } else if ((parts[0] === 'conditions' || parts[0] === 'actions') && parts.length === 3) {
+      const list = parts[0] === 'conditions' ? conditions : actions;
+      const index = Number(parts[1]);
+      if (Number.isInteger(index) && list[index]) list[index] = mark(list[index], parts[2]);
+    }
+  }
+  return { ...draft, trigger, conditions, actions };
+}
+
+/** Обязательные видимые места без значения — шаг ещё не дописан. Помеченное
+ * место (`__required`) обязательно, даже если у слота `optional`. */
 export function missingSlots(spec: PhraseSpec, params: Params): Slot[] {
+  const marked = new Set(marksOf(params));
   return visibleSlots(spec, params).filter((slot) => {
+    if (marked.has(slot.name)) return isEmpty(params[slot.name]);
     if (slot.optional || slot.kind === 'choice' || slot.kind === 'scope') return false;
     if (slot.kind === 'dueOffset') return false;
     if (slot.kind === 'fieldOp') return isEmpty(params[slot.name]);

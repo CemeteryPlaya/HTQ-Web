@@ -3,7 +3,7 @@
  * Шаг — `{type, …параметры}` по каталогу `GET automation/catalog`; проверку
  * при сохранении делает сервер (`services/automation/catalog.py`).
  */
-import type { TaskStatus } from '@/types/tasks';
+import type { BoardFieldType, TaskStatus } from '@/types/tasks';
 
 export type AutomationKind = 'rule' | 'card_button' | 'board_button' | 'due' | 'schedule';
 
@@ -140,4 +140,72 @@ export interface BoardButtonResult {
   cards: number;
   done: number;
   skipped: number;
+}
+
+/* ── Шаблоны автоматизации (волна 4, п.12) ─────────────────────────────── */
+
+/** Вид ссылки, которую черновик для доски убрал как чужую. */
+export type RemovedRefKind = 'user' | 'label' | 'field' | 'option' | 'template';
+
+/**
+ * Строка `removed` черновика: что убрано и откуда. `path` — `trigger.<п>`,
+ * `conditions.<i>.<п>` или `actions.<i>.<п>` черновика, каким его отдал
+ * сервер; `required` — место надо заполнить заново (одиночное стало пустым
+ * или список опустел). Конструктор переводит такие строки в пометки на самих
+ * шагах (`__required`) сразу при загрузке и дальше путями не пользуется.
+ */
+export interface RemovedRef {
+  path: string;
+  ref: RemovedRefKind;
+  id: number | string;
+  required: boolean;
+}
+
+/** Снимок имён для превью шаблона: доски-источника получатель может не видеть. */
+export interface RefNames {
+  fields: Record<string, { name: string; type: BoardFieldType; options: Array<{ id: string; name: string }> }>;
+  templates: Record<string, string>;
+}
+
+/** Личный шаблон автоматизации («Мои шаблоны»). Хеш ссылки не отдаётся. */
+export interface AutomationTemplate {
+  id: number;
+  name: string;
+  kind: AutomationKind;
+  icon: string;
+  trigger: Step;
+  conditions: Step[];
+  actions: Step[];
+  ref_names: RefNames;
+  source_rule_id: number | null;
+  shared: boolean;
+  shared_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Шаблон по общей ссылке (`automation-templates/shared/<token>`). */
+export interface SharedTemplate {
+  name: string;
+  kind: AutomationKind;
+  icon: string;
+  trigger: Step;
+  conditions: Step[];
+  actions: Step[];
+  ref_names: RefNames;
+  /** `null` — имя автора не разрешилось (учётка удалена или `users` недоступен). */
+  owner_name: string | null;
+  is_own: boolean;
+}
+
+/** Черновик шаблона для доски: чужие ссылки вычищены, в базу ничего не пишется. */
+export interface TemplateDraft {
+  kind: AutomationKind;
+  name: string;
+  icon: string;
+  trigger: Step;
+  conditions: Step[];
+  actions: Step[];
+  enabled: boolean;
+  removed: RemovedRef[];
 }

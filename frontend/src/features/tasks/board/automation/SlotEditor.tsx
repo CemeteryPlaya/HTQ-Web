@@ -3,9 +3,14 @@
  * метка, человек, люди, своё поле, его операция и значение, шаблон чек-листа,
  * число, текст, время, дни недели, вариант, «над чем» кнопки доски и срок.
  * Меняет шаг целиком: выбор поля сбрасывает операцию и значение.
+ *
+ * У необязательного места, помеченного черновиком шаблона (`__required`,
+ * волна 4, п.12), рядом — кнопка «Оставить: <пусто>»: пусто там законно, но
+ * выбрать его надо сознательно — она ставит пустое значение и снимает пометку.
  */
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Braces, Plus, X } from 'lucide-react';
 
@@ -24,7 +29,7 @@ import { cn } from '@/lib/utils';
 
 import { cardKeys, peopleApi } from '../card/api';
 import type { PersonOption } from '../card/types';
-import { fieldTypesFor, type Params, type PhraseSpec, type Slot } from './phrases';
+import { fieldTypesFor, isMarked, unmark, type Params, type PhraseSpec, type Slot } from './phrases';
 import { useAutomationRefs, type AutomationRefs } from './refs';
 import { choiceLabel, fieldOpLabel, personName, weekdayLabel } from './render';
 import type { Step } from './types';
@@ -87,7 +92,32 @@ function NoOptions({ text }: { text: string }) {
   return <span className="rounded border border-dashed px-2 py-0.5 text-xs text-muted-foreground">{text}</span>;
 }
 
-export function SlotEditor({ spec, slot, step, onChange, invalid }: Props) {
+/** Подпись пустого варианта места для «Оставить: …». */
+function keepEmptyLabel(t: TFunction, slot: Slot): string {
+  if (slot.kind === 'labels') return t(`${K}.keepEmpty.labels`);
+  if (slot.kind === 'people') return t(`${K}.keepEmpty.people`);
+  return slot.any ? t(`${K}.${slot.any}`) : t(`${K}.placeholder`);
+}
+
+export function SlotEditor(props: Props) {
+  const { t } = useTranslation();
+  const { slot, step, onChange } = props;
+  // Пометка на месте без `optional` значит одно — выбрать заново; пустого
+  // варианта у такого места нет.
+  if (!slot.optional || !isMarked(step, slot.name)) return <SlotInput {...props} />;
+  const empty = slot.kind === 'labels' || slot.kind === 'people' ? [] : null;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <SlotInput {...props} />
+      <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs"
+        onClick={() => onChange(unmark({ ...step, [slot.name]: empty }, slot.name))}>
+        {t(`${K}.keepEmpty.button`, { value: keepEmptyLabel(t, slot) })}
+      </Button>
+    </span>
+  );
+}
+
+function SlotInput({ spec, slot, step, onChange, invalid }: Props) {
   const { t } = useTranslation();
   const refs = useAutomationRefs();
   const value = step[slot.name];

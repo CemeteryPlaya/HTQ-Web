@@ -37,11 +37,14 @@ export interface UserAction {
 /**
  * Секрет в пути — токен ссылки: адрес страницы и текст ошибки уходят в логи
  * бэкенда, поэтому сегмент токена заменяется на `***` (то же правило, что
- * `htqweb/logmask.py` на сервере). Сегменты-секреты — после четырёх префиксов:
+ * `htqweb/logmask.py` на сервере). Сегменты-секреты — после шести префиксов:
  * `/supplier/` (портал поставщика тендера), `/s/f/` (страница ссылки на файл
- * отдела), `/shared-files/` и `/public/files/` (её ручки).
+ * отдела), `/shared-files/` и `/public/files/` (её ручки),
+ * `/tasks/automation/shared/` (страница общего шаблона автоматизации) и
+ * `/automation-templates/shared/` (её ручки; хвост `/copy` остаётся виден).
+ * Маска — и в консоли общего клиента (`api/client.ts`).
  */
-const SECRET_SEGMENT = /(\/(?:supplier|s\/f|shared-files|public\/files)\/)[^/?#\s"']+/g;
+const SECRET_SEGMENT = /(\/(?:supplier|s\/f|shared-files|public\/files|tasks\/automation\/shared|automation-templates\/shared)\/)[^/?#\s"']+/g;
 
 export function maskSecretUrl(url: string): string {
   return url.replace(SECRET_SEGMENT, '$1***');

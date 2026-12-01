@@ -2,10 +2,15 @@
  * Список автоматизаций одного вида: значок, название, фраза «когда …, если …:
  * …», плашка «сломана». Администратор доски включает и выключает, правит,
  * копирует, удаляет и переставляет; остальные только читают (решение U-03).
+ * «Сохранить как шаблон» — у каждого смотрящего (волна 4, п.12): шаблон —
+ * личная копия, администратором доски для неё быть не нужно.
  */
 import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { AlertTriangle, ArrowDown, ArrowUp, BookmarkPlus, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -13,9 +18,17 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { reportApiError } from '@/lib/apiError';
 
+import { automationUrl } from '../boardRoutes';
 import type { SharedBoardKey } from '../types';
+import { automationApi, automationKeys } from './api';
 import { useAutomationActions } from './hooks';
 import { AutomationIcon } from './icons';
 import { useAutomationRefs } from './refs';
@@ -23,6 +36,54 @@ import { sentence } from './render';
 import type { Automation, AutomationKind } from './types';
 
 const K = 'tasks.automation';
+
+/** Окно «Сохранить как шаблон»: имя по умолчанию — имя автоматизации. */
+function SaveAsTemplateDialog({ boardKey, automation, onClose }: {
+  boardKey: SharedBoardKey;
+  automation: Automation | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [name, setName] = useState(automation?.name ?? '');
+  const save = useMutation({
+    mutationFn: () => automationApi.templates.fromRule(automation!.id, name.trim()),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: automationKeys.templates() });
+      toast.success(t(`${K}.templates.saved`), {
+        action: {
+          label: t(`${K}.templates.openSection`),
+          onClick: () => navigate(automationUrl(boardKey, 'templates')),
+        },
+      });
+      onClose();
+    },
+    onError: (error) => reportApiError(error, t(`${K}.templates.saveError`)),
+  });
+  return (
+    <Dialog open={automation !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t(`${K}.templates.saveAsTitle`)}</DialogTitle>
+          <DialogDescription>{t(`${K}.templates.saveAsHint`)}</DialogDescription>
+        </DialogHeader>
+        <form className="space-y-2" onSubmit={(event) => {
+          event.preventDefault();
+          if (name.trim()) save.mutate();
+        }}>
+          <Label htmlFor="automation-template-name">{t(`${K}.templates.name`)}</Label>
+          <Input id="automation-template-name" maxLength={200} value={name}
+            onChange={(event) => setName(event.target.value)} />
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose}>{t(`${K}.cancel`)}</Button>
+            <Button type="submit" disabled={!name.trim() || save.isPending}>{t(`${K}.templates.saveButton`)}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 interface Props {
   boardKey: SharedBoardKey;
@@ -38,6 +99,7 @@ export function AutomationList({ boardKey, kind, items, canEdit, onCreate, onEdi
   const refs = useAutomationRefs();
   const actions = useAutomationActions(boardKey);
   const [deleting, setDeleting] = useState<Automation | null>(null);
+  const [saving, setSaving] = useState<Automation | null>(null);
 
   const move = (index: number, step: -1 | 1) => {
     const target = index + step;
@@ -95,6 +157,10 @@ export function AutomationList({ boardKey, kind, items, canEdit, onCreate, onEdi
                   </p>
                 )}
               </div>
+              <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0"
+                aria-label={t(`${K}.templates.saveAs`, { name: item.name })}
+                title={t(`${K}.templates.saveAsTitle`)}
+                onClick={() => setSaving(item)}><BookmarkPlus className="h-4 w-4" /></Button>
               {canEdit && (
                 <div className="flex shrink-0 items-center gap-1">
                   <Switch checked={item.enabled} disabled={Boolean(item.broken_reason) && !item.enabled}
@@ -125,6 +191,10 @@ export function AutomationList({ boardKey, kind, items, canEdit, onCreate, onEdi
         ))}
       </ul>
       {!canEdit && <p className="text-xs text-muted-foreground">{t(`${K}.readOnly`)}</p>}
+
+      {/* key: имя по умолчанию — заново у каждой автоматизации. */}
+      <SaveAsTemplateDialog key={saving?.id ?? 'none'} boardKey={boardKey} automation={saving}
+        onClose={() => setSaving(null)} />
 
       <AlertDialog open={deleting !== null} onOpenChange={(open) => { if (!open) setDeleting(null); }}>
         <AlertDialogContent>

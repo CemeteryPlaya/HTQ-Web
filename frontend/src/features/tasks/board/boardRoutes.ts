@@ -19,9 +19,10 @@ export function cardUrl(taskId: number): string {
   return `/tasks/board?card=${taskId}`;
 }
 
-/** Разделы страницы автоматизации доски (этап S5, решение U-01). */
+/** Разделы страницы автоматизации доски (этап S5, решение U-01; «Мои
+ * шаблоны» — волна 4, п.12). */
 export type AutomationSection =
-  | 'rules' | 'card-buttons' | 'board-buttons' | 'due' | 'schedule' | 'log' | 'suggestions';
+  | 'rules' | 'card-buttons' | 'board-buttons' | 'due' | 'schedule' | 'log' | 'suggestions' | 'templates';
 
 /** Страница автоматизации доски отдела или проекта; у личной её нет. */
 export function automationUrl(key: Exclude<BoardKey, { kind: 'personal' }>,

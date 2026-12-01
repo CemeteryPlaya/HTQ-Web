@@ -147,6 +147,7 @@ export const lazyPages = {
   // Канбан-доски (этап S1): личная, отдела, проекта — одна страница.
   TasksBoard: React.lazy(() => import('@/features/tasks/board/BoardsPage')),
   TasksAutomation: React.lazy(() => import('@/features/tasks/board/automation/AutomationPage')),
+  TasksSharedTemplate: React.lazy(() => import('@/features/tasks/board/automation/SharedTemplatePage')),
   // `/tasks` — последняя открытая доска (этап S6a).
   TasksHome: React.lazy(() => import('@/features/tasks/board/TasksHome')),
 

@@ -30,6 +30,18 @@ describe('maskSecretUrl', () => {
   ])('%s → %s', (input, expected) => {
     expect(maskSecretUrl(input)).toBe(expected);
   });
+
+  // Ссылка на шаблон автоматизации (волна 4, п.12; спека §2.6 п.6, AC-17).
+  it('маскирует токен шаблона в адресе страницы и API, хвост /copy и query остаются; адрес раздела «Мои шаблоны» не меняется', () => {
+    expect(maskSecretUrl('https://htq.group/tasks/automation/shared/AbC?x=1'))
+      .toBe('https://htq.group/tasks/automation/shared/***?x=1');
+    expect(maskSecretUrl('https://htq.group/api/tasks/v1/automation-templates/shared/AbC/copy'))
+      .toBe('https://htq.group/api/tasks/v1/automation-templates/shared/***/copy');
+    expect(maskSecretUrl('/tasks/board/department/3/automation/templates'))
+      .toBe('/tasks/board/department/3/automation/templates');
+    expect(maskSecretUrl('/api/tasks/v1/automation-templates/5/share'))
+      .toBe('/api/tasks/v1/automation-templates/5/share');
+  });
 });
 
 describe('reportClientError', () => {

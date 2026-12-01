@@ -20,6 +20,7 @@ import {
 } from '@/lib/auth/profileStorage';
 import { apiPath } from '@/api/endpoints';
 import { emitServiceDisabled } from '@/lib/serviceUnavailableBus';
+import { maskSecretUrl } from '@/lib/telemetry';
 import i18next from '@/i18n';
 import { toast } from 'sonner';
 
@@ -248,7 +249,7 @@ client.interceptors.response.use(
         error.response?.data,
         i18next.t('common.errors.serverError', { status }),
       );
-      console.error(`[api] Ошибка ${status} на ${url}:`, serverMsg);
+      console.error(`[api] Ошибка ${status} на ${maskSecretUrl(url)}:`, serverMsg);
       return Promise.reject(Object.assign(new Error(serverMsg), { status, isServerError: true }));
     }
 
@@ -336,7 +337,7 @@ client.interceptors.response.use(
         };
         return await client(retryConfig);
       } catch {
-        console.warn('[api] 403 после обновления токена — реальный запрет доступа', url);
+        console.warn('[api] 403 после обновления токена — реальный запрет доступа', maskSecretUrl(url));
       }
     }
 

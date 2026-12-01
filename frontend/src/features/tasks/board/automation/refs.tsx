@@ -48,13 +48,25 @@ const RefsContext = createContext<AutomationRefs>(EMPTY_REFS);
 
 export const useAutomationRefs = () => useContext(RefsContext);
 
-/** Люди, на которых ссылаются шаги: `user_id` и `user_ids`. */
-export function personIds(automations: Automation[]): number[] {
+/** Места людей каталога: одно число (слот `person`) и списки (слот
+ * `people`). Полноту сторожит тест по `PHRASES` (волна 4, AC-4а): новое место
+ * людей без строки здесь вышло бы во фразе `#id`. */
+export const PERSON_PARAMS = ['user_id'] as const;
+export const PEOPLE_PARAMS = ['user_ids', 'assignee_ids'] as const;
+
+/** Шаги автоматизации — у правила доски и у шаблона одни и те же. */
+export type StepsHolder = Pick<Automation, 'trigger' | 'conditions' | 'actions'>;
+
+/** Люди, на которых ссылаются шаги, — по всем местам людей каталога. */
+export function personIds(automations: ReadonlyArray<StepsHolder>): number[] {
   const ids = new Set<number>();
   const scan = (step: Step) => {
-    if (typeof step.user_id === 'number') ids.add(step.user_id);
-    if (Array.isArray(step.user_ids)) {
-      for (const id of step.user_ids) if (typeof id === 'number') ids.add(id);
+    for (const name of PERSON_PARAMS) {
+      if (typeof step[name] === 'number') ids.add(step[name] as number);
+    }
+    for (const name of PEOPLE_PARAMS) {
+      const list = step[name];
+      if (Array.isArray(list)) for (const id of list) if (typeof id === 'number') ids.add(id);
     }
   };
   for (const automation of automations) {
@@ -73,9 +85,12 @@ export function useCatalog() {
   });
 }
 
-export function AutomationRefsProvider({ boardKey, automations, children }: {
+export function AutomationRefsProvider({ boardKey, automations, extraSteps, children }: {
   boardKey: SharedBoardKey;
   automations: Automation[];
+  /** Ещё шаги, чьих людей назвать во фразах, — шаблоны «Моих шаблонов»:
+   * имена грузятся тем же одним запросом `people?ids=`. */
+  extraSteps?: ReadonlyArray<StepsHolder>;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -83,7 +98,7 @@ export function AutomationRefsProvider({ boardKey, automations, children }: {
   const { data: fields = [], isPending: fieldsPending } = useBoardFieldDefs(boardKey);
   const { data: labels = [], isPending: labelsPending } = useQuery({ queryKey: ['hr-labels'], queryFn: fetchLabels });
   const { data: catalog } = useCatalog();
-  const ids = useMemo(() => personIds(automations), [automations]);
+  const ids = useMemo(() => personIds([...automations, ...(extraSteps ?? [])]), [automations, extraSteps]);
   const { data: known = [] } = useQuery({
     queryKey: ['tasks', 'people', 'ids', ids.join(',')],
     queryFn: () => automationApi.people(ids),
