@@ -523,6 +523,13 @@ urlpatterns = [
     path("holding/headcount/", views.holding_headcount),
 ]
 
+# Поиск заведённых на кандидата приказов о приёме (волна 3, п.17) — литерал до
+# цикла типов: ``orders/<int:id>`` слово и так не матчит, но литералы раньше.
+urlpatterns += [
+    path("orders/hire-candidates", views.hire_order_candidates),
+    path("orders/hire-candidates/", views.hire_order_candidates),
+]
+
 # ── кадровые документы (личное дело, этап 4) ─────────────────────────────────
 # Одни ручки на семь типов; тип уходит во вьюху аргументом ``doc``
 # (``services/hr_documents_service.SPECS``).

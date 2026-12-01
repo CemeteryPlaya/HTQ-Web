@@ -1087,6 +1087,29 @@ class EmployeeCardT2Patch(BaseModel):
     personal: CardPersonal | None = None
 
 
+# ── приказ о приёме при создании карточки (волна 3, п.17, спека §2.3) ───────
+
+class HireOrderLink(BaseModel):
+    """Связать карточку с приказом, заведённым раньше на кандидата."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    link_id: int
+
+
+class HireOrderCreate(BaseModel):
+    """Завести новый приказ о приёме (так же ведёт себя отсутствие выбора)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    create: Literal[True]
+
+
+#: Ровно одно из двух: ``{link_id}`` или ``{create: true}``; ``{}``, оба ключа,
+#: ``{create: false}`` и лишний ключ — 422.
+HireOrderChoice = HireOrderLink | HireOrderCreate
+
+
 class EmployeeCreateRequest(EmployeeCreate):
     """Тело ``POST /employees/`` — колонки Employee + опциональный блок Т-2.
 
@@ -1102,6 +1125,9 @@ class EmployeeCreateRequest(EmployeeCreate):
     # той же транзакции (``views._create_employee``). Без флага черновик цел:
     # создание из рекрутинга (с ``prefill``) чужой незаконченный ввод не трогает.
     discard_draft: bool = False
+    # Волна 3, п.17: приказ о приёме новой карточки. ``None`` — то же, что
+    # ``{create: true}``; у статуса ``terminated`` приказа нет вовсе.
+    hire_order: HireOrderChoice | None = None
 
 
 # ── черновик нового сотрудника (волна 3, п.16, спека §2.2) ───────────────────

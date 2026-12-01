@@ -91,6 +91,7 @@ __all__ = [
     "rework_process",
     "get_process",
     "get_process_for",
+    "latest_process_states",
     "lock_process_for",
     "final_option",
     "approval_state_of",
@@ -271,6 +272,29 @@ def get_process_for(subject_type: str, subject_id: int | str, *,
                        subject_id=registry.storage_key(subject_type, subject_id))
                .order_by("-created_at", "-id").first())
     return None if process is None else serialize_process(process, enrich=enrich)
+
+
+def latest_process_states(subject_type: str, subject_ids) -> dict[str, str]:
+    """Состояние последнего процесса каждого объекта пачкой — одним запросом.
+
+    ``{каноническая строка subject_id: state}``; объекты без процессов в
+    ответ не попадают, пустой вход — ``{}`` без запроса. Нужна предметной
+    аппке там, где колонки объекта мало: отзыв возвращает объект в
+    ``draft``, и отличить отозванный черновик от неотправленного можно
+    только по процессу (``ProcessState.CANCELLED``) — так поиск приказов о
+    приёме отсеивает отозванные (кадры, волна 3).
+    """
+    require_service("signoff")
+
+    keys = [registry.storage_key(subject_type, subject_id) for subject_id in subject_ids]
+    if not keys:
+        return {}
+    rows = (ApprovalProcess.objects
+            .filter(subject_type=subject_type, subject_id__in=keys)
+            .order_by("subject_id", "-created_at", "-id")
+            .distinct("subject_id")
+            .values_list("subject_id", "state"))
+    return dict(rows)
 
 
 def final_option(subject_type: str, subject_id: int | str) -> dict | None:

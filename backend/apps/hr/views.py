@@ -78,6 +78,7 @@ from .services import document_service as doc_svc
 from .services import employee_card_service as card_svc
 from .services import employee_card_t2_service as card_t2_svc
 from .services import employee_draft_service as employee_draft_svc
+from .services import hire_order_service as hire_order_svc
 from .services import employee_groups_service as groups_svc
 from .services import employee_prefill_service as prefill_svc
 from .services import employee_service as emp_svc
@@ -1099,7 +1100,30 @@ def _create_employee(request, data: schemas.EmployeeCreateRequest):
         return json_error("Senior HR access required", 403)
 
     core = schemas.EmployeeCreate.model_validate(
-        data.model_dump(exclude={"card_t2", "discard_draft"}))
+        data.model_dump(exclude={"card_t2", "discard_draft", "hire_order"}))
+
+    # Приказ о приёме (волна 3, п.17) — эффект создания карточки, а не
+    # ``create_employee``: импорт из учёток и сиды его не заводят (G-19). У
+    # уволенного приказа нет, и присланный ``link_id`` тогда не проверяется.
+    wants_order = core.status != "terminated"
+    choice = data.hire_order
+    link_id = (choice.link_id if wants_order and isinstance(choice, schemas.HireOrderLink)
+               else None)
+    orders_ctx = None
+    if link_id is not None:
+        # Связь меняет строку чужого документа — нужны view и edit на приказах.
+        # Невидимый приказ не выдаём: без view — как несуществующий.
+        orders_flags = access.flags_for(hr_docs_svc.SPECS["orders"].node)
+        if "view" not in orders_flags:
+            return JsonResponse({"detail": hire_order_svc.UNAVAILABLE_TEXT,
+                                 "code": hire_order_svc.HireOrderUnavailable.code}, status=409)
+        if "edit" not in orders_flags:
+            return JsonResponse({"detail": hire_order_svc.FORBIDDEN_TEXT,
+                                 "code": "hire_order_forbidden"}, status=403)
+        orders_ctx = _hr_docs_ctx(access)
+
+    order_id = None
+    linked = needs_submit = False
     try:
         with transaction.atomic():
             employee = emp_svc.create_employee(core, changed_by_id=request.token.user_id)
@@ -1108,6 +1132,16 @@ def _create_employee(request, data: schemas.EmployeeCreateRequest):
             # отказ создания откатывает и удаление (волна 3, п.16).
             if data.discard_draft:
                 employee_draft_svc.discard_for(request.token.user_id)
+            if link_id is not None:
+                result = hire_order_svc.link(link_id, employee, orders_ctx)
+                order_id, linked, needs_submit = result.order.pk, True, result.needs_submit
+            elif wants_order:
+                order_id, needs_submit = hire_order_svc.create_for(employee).pk, True
+    # Первой веткой: отказ связи — 409 с кодом, и выход из atomic() откатывает
+    # карточку и удаление черновика. Ниже стоят широкие PermissionError/ValueError,
+    # поэтому исключения связи им не наследуют.
+    except hire_order_svc.HireOrderError as exc:
+        return JsonResponse({"detail": exc.detail, "code": exc.code}, status=exc.status)
     except emp_svc.DepartmentNotFound:
         return json_error("Department not found", 422)
     except emp_svc.PositionNotFound:
@@ -1129,7 +1163,17 @@ def _create_employee(request, data: schemas.EmployeeCreateRequest):
         return json_error(str(exc), 403)
     except ValueError as exc:
         return json_error(str(exc), 422)
-    return svc.serialize_employee(employee)
+
+    # Отправка — после транзакции, синхронно: результат нужен в ответе, а без
+    # ATOMIC_REQUESTS код после блока выполняется ровно после коммита. Отказ
+    # отправки карточку, приказ и связь не откатывает.
+    error = (hire_order_svc.submit(order_id, actor_id=request.token.user_id)
+             if order_id is not None and needs_submit else None)
+    return {
+        **svc.serialize_employee(employee),
+        "hire_order": (hire_order_svc.outcome(order_id, linked=linked, error=error)
+                       if order_id is not None else None),
+    }
 
 
 def employees_collection(request):
@@ -3376,6 +3420,27 @@ def _hr_docs_ctx(access: rbac.NodeAccess) -> hr_docs_svc.Ctx:
     salary = access.flags_for(SALARY_NODE)
     return hr_docs_svc.Ctx(department_id=department_id, sees_salary="view" in salary,
                            edits_salary="edit" in salary)
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="read")
+def hire_order_candidates(request):
+    """Приказы о приёме, заведённые на кандидата без карточки, под ФИО новой
+    карточки (волна 3, п.17): мастер предлагает связать вместо второго приказа.
+    Без ``view`` на приказах — пусто без запросов к ним; ``can_link`` — у
+    держателя ``edit`` (связь меняет строку приказа)."""
+    if (denied := _no_company_response(request, detail=_COMPANY_ONLY)) is not None:
+        return denied
+    access = rbac.resolve(request)
+    flags = access.flags_for(hr_docs_svc.SPECS["orders"].node)
+    if "view" not in flags:
+        return {"items": []}
+    items = hire_order_svc.find_candidates(
+        _hr_docs_ctx(access),
+        last_name=request.GET.get("last_name", ""),
+        first_name=request.GET.get("first_name", ""),
+        middle_name=request.GET.get("middle_name", ""),
+        can_link="edit" in flags)
+    return {"items": items}
 
 
 def _hr_doc_access(request, doc: str, flag: str):
