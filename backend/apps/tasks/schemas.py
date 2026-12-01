@@ -1779,6 +1779,21 @@ class DailyReportResponse(BaseModel):
     updated_at: datetime
 
 
+class ProjectDailyReportRow(DailyReportResponse):
+    """Строка выработки проекта (волна 4, п.13): отчёт плюс задача, объект и
+    блок. ``task_visible`` — видит ли вызывающий задачу строки; у невидимой
+    ``comment`` — ``None``: свободный текст отчёта — переписка по задаче, а не
+    данные объекта (количество, численность и автор остаются)."""
+
+    comment: str | None = None
+    task_summary: str
+    task_visible: bool
+    site_id: int | None = None
+    site_name: str | None = None
+    site_block_id: int | None = None
+    site_block_name: str | None = None
+
+
 class DailyReportBoardVolume(BaseModel):
     """Плановый объём строки сводки вместе с фактом НА ОТЧЁТНУЮ ДАТУ."""
 

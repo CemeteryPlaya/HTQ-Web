@@ -165,6 +165,8 @@ urlpatterns = [
     # Численность проекта: доска на дату + лента/заведение отчётов.
     path("projects/<int:project_id>/staff-board", views.project_staff_board),
     path("projects/<int:project_id>/staff-board/", views.project_staff_board),
+    path("projects/<int:project_id>/daily-reports", views.project_daily_reports),
+    path("projects/<int:project_id>/daily-reports/", views.project_daily_reports),
     path("projects/<int:project_id>/staff-reports",
          views.project_staff_reports),
     path("projects/<int:project_id>/staff-reports/",

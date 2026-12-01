@@ -1109,6 +1109,66 @@ def _list_project_staff_reports(request, project_id: int):
                     date_to=date_to))]
 
 
+PROJECT_REPORTS_MAX_DAYS = 93
+
+
+def _project_report_row(report, base: dict, visible: bool) -> dict:
+    """Добавочные поля строки выработки — из уже загруженного ``report.task``
+    (объект и блок подтянуты ``select_related`` в ``list_reports``)."""
+    task = report.task
+    return {
+        **base,
+        "comment": base["comment"] if visible else None,
+        "task_summary": task.summary,
+        "task_visible": visible,
+        "site_id": task.site_id,
+        "site_name": task.site.name if task.site_id else None,
+        "site_block_id": task.site_block_id,
+        "site_block_name": task.site_block.name if task.site_block_id else None,
+    }
+
+
+@api_view(methods=("GET",), module="tasks", level="read")
+def project_daily_reports(request, project_id: int):
+    """Выработка проекта за день или период (волна 4, п.13).
+
+    Круг смотрящих — как у численности (``_staff_project``), и видит он ВСЕ
+    отчёты задач проекта: столбец «ежедневка» численности уже суммирует их
+    без видимости задач. ``task_visible`` — по ``visibility_q`` одним
+    ``visible_ids``; у невидимой задачи ``comment`` обнуляется (соседняя лента
+    роудмапа скрывает такие отчёты именно из-за него). Период — не больше 93
+    дней включительно; без параметров — сегодня.
+    """
+    denied = company_guard.no_company_response(request)
+    if denied is not None:
+        return denied
+    project = _staff_project(request, project_id)
+    try:
+        date_from = _date_param(request, "date_from")
+        date_to = _date_param(request, "date_to")
+    except _ParamError as exc:
+        return exc.response
+    if date_from is None and date_to is None:
+        date_from = date_to = timezone.localdate()
+    elif date_from is None:
+        date_from = date_to
+    elif date_to is None:
+        date_to = date_from
+    if date_from > date_to:
+        return json_error("Начало периода позже его конца", 422)
+    if (date_to - date_from).days + 1 > PROJECT_REPORTS_MAX_DAYS:
+        return json_error(f"Период — не больше {PROJECT_REPORTS_MAX_DAYS} дней", 422)
+    reports = daily_report_service.list_reports(
+        project_id=project.id, date_from=date_from, date_to=date_to)
+    visible = task_service.visible_ids({r.task_id for r in reports},
+                                       task_scope.for_request(request))
+    by_id = {r.id: r for r in reports}
+    return [schemas.ProjectDailyReportRow.model_validate(
+                _project_report_row(by_id[base["id"]], base,
+                                    by_id[base["id"]].task_id in visible))
+            for base in daily_report_service.build_reports(reports)]
+
+
 @api_view(methods=("POST",), body=schemas.ProjectStaffReportCreate, status=201, module="tasks", level="write")
 def _create_project_staff_report(request, project_id: int,
                                  data: schemas.ProjectStaffReportCreate):

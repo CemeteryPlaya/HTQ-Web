@@ -55,14 +55,21 @@ def get_report(report_id: int) -> DailyReport:
 
 
 def list_reports(*, task_id: int | None = None, roadmap_id: int | None = None,
+                 project_id: int | None = None,
                  date_from: dt.date | None = None,
                  date_to: dt.date | None = None) -> list[DailyReport]:
+    """``project_id`` (волна 4, п.13) — отчёты не удалённых задач проекта, с
+    объектом и блоком задачи одной выборкой: выработка проекта печатает их в
+    каждой строке. Без него выборка прежняя."""
     qs = (DailyReport.objects.filter(is_deleted=False)
           .select_related("task", "volume_type"))
     if task_id is not None:
         qs = qs.filter(task_id=task_id)
     if roadmap_id is not None:
         qs = qs.filter(task__roadmap_id=roadmap_id)
+    if project_id is not None:
+        qs = (qs.filter(task__project_id=project_id, task__is_deleted=False)
+              .select_related("task__site", "task__site_block"))
     if date_from is not None:
         qs = qs.filter(work_date__gte=date_from)
     if date_to is not None:
