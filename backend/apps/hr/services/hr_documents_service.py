@@ -392,6 +392,9 @@ def _trip_title(trip: BusinessTrip) -> str:
 def line_out(line: VacationScheduleLine) -> dict:
     return {
         "id": line.pk, **_employee_out(line.employee),
+        # Отдел по номеру, а не по имени: одноимённые отделы бывают, а диаграмма
+        # графика группирует строки и ищет пересечения по отделу (волна 3, п.18).
+        "department_id": line.employee.department_id,
         "date_from": _iso(line.date_from), "date_to": _iso(line.date_to),
         "days": _days(line.date_from, line.date_to),
     }
@@ -601,6 +604,14 @@ def _queryset(spec: DocSpec, ctx: Ctx):
         return qs if ctx.department_id is None else qs.filter(department_id=ctx.department_id)
     qs = qs.filter(employee__is_deleted=False)
     return qs if ctx.department_id is None else qs.filter(employee__department_id=ctx.department_id)
+
+
+def visible(spec: DocSpec, ctx: Ctx):
+    """Документы типа, видимые вызывающему: тот же набор и та же область, что
+    у реестра (у приказов — по отделу приказа), с ``select_related`` из
+    ``spec.related``. Публичный вход для соседних сервисов ``hr`` (поиск
+    приказов о приёме, волна 3)."""
+    return _queryset(spec, ctx)
 
 
 def _date_lookup(spec: DocSpec) -> str:

@@ -218,3 +218,112 @@ def test_vacation_schedule_lines_are_deleted_with_the_schedule(org):
     schedule_id = schedule.id
     schedule.delete()
     assert not VacationScheduleLine.objects.filter(schedule_id=schedule_id).exists()
+
+
+# ── отдел у строки графика (волна 3, п.18, спека §2.1) ──────────────────────
+
+def _lead_headers(slug: str, email: str) -> dict:
+    """Держатель ``hr-lead`` в компании запроса: правит график отпусков."""
+    from apps.access.models import Role, RoleAssignment, ScopeKind
+    from apps.hr.tests.conftest import make_user
+    from htqweb.authn.jwt import issue_token_pair
+
+    user = make_user(email)
+    RoleAssignment.objects.create(
+        company_slug=slug, user_id=user.id, role=Role.objects.get(code="hr-lead"),
+        scope_kind=ScopeKind.COMPANY, scope_id=None)
+    token = issue_token_pair(user, company_slug=slug)["access"]
+    return {"HTTP_X_HTQ_COMPANY": slug, "HTTP_AUTHORIZATION": f"Bearer {token}"}
+
+
+@pytest.mark.django_db
+def test_schedule_line_carries_department_id(company_row, org):
+    """AC-1: строка графика в ``GET vacation-schedules/<id>`` и в ответе
+    ``POST …/lines`` несёт ``department_id`` отдела сотрудника."""
+    import json
+
+    from django.test import Client
+
+    headers = _lead_headers(company_row, "vs-dep-lead@htq.test")
+    schedule = _schedule(year=2031)
+    _line(schedule, org["employee_a"], dt.date(2031, 7, 1), dt.date(2031, 7, 14))
+
+    got = Client().get(f"/api/hr/v1/vacation-schedules/{schedule.pk}", **headers)
+    assert got.status_code == 200, got.content
+    lines = got.json()["lines"]
+    assert [row["department_id"] for row in lines] == [org["employee_a"].department_id]
+
+    posted = Client().post(
+        f"/api/hr/v1/vacation-schedules/{schedule.pk}/lines",
+        data=json.dumps({"employee_id": org["employee_b"].pk, "date_from": "2031-08-03",
+                         "date_to": "2031-08-09"}),
+        content_type="application/json", **headers)
+    assert posted.status_code == 201, posted.content
+    by_employee = {row["employee_id"]: row for row in posted.json()["lines"]}
+    assert by_employee[org["employee_b"].pk]["department_id"] == org["employee_b"].department_id
+    assert by_employee[org["employee_a"].pk]["department_id"] == org["employee_a"].department_id
+
+
+@pytest.mark.django_db
+def test_same_name_departments_distinct_ids(org):
+    """AC-2: у одноимённых отделов разные ``department_id`` при одинаковом
+    ``department_name``. ``Department.name`` уникален в схеме компании, поэтому
+    одно имя обоим отделам дают в памяти, без ``save()``, и проверяют саму
+    функцию ``line_out``."""
+    from apps.hr.services.hr_documents_service import line_out
+
+    north = Department.objects.create(name="Склад (север)", path="vs-north")
+    south = Department.objects.create(name="Склад (юг)", path="vs-south")
+    position = org["position"]
+    first = Employee.objects.create(first_name="Арман", last_name="Северов",
+                                    email="vs-north@htq.kz", department=north,
+                                    position=position, hire_date="2024-01-10")
+    second = Employee.objects.create(first_name="Бекзат", last_name="Южанов",
+                                     email="vs-south@htq.kz", department=south,
+                                     position=position, hire_date="2024-01-10")
+    schedule = _schedule(year=2032)
+    _line(schedule, first, dt.date(2032, 7, 1), dt.date(2032, 7, 14))
+    _line(schedule, second, dt.date(2032, 7, 1), dt.date(2032, 7, 14))
+
+    lines = list(VacationScheduleLine.objects.filter(schedule=schedule)
+                 .select_related("employee__department", "employee__position").order_by("pk"))
+    for line in lines:
+        line.employee.department.name = "Склад"
+    rows = [line_out(line) for line in lines]
+    assert {row["department_name"] for row in rows} == {"Склад"}
+    assert [row["department_id"] for row in rows] == [north.pk, south.pk]
+    assert rows[0]["department_id"] != rows[1]["department_id"]
+
+
+@pytest.mark.django_db
+def test_employee_out_keys_unchanged(company_row, org):
+    """AC-3: ``_employee_out`` прежний — ключ ``department_id`` есть только
+    у строки графика, а не у документов, у которых нет своего отдела."""
+    import json
+
+    from django.test import Client
+
+    from apps.hr.services.hr_documents_service import _employee_out
+
+    expected = {"employee_id", "employee_name", "personnel_number", "position_title",
+                "department_name"}
+    assert set(_employee_out(org["employee_a"])) == expected
+    assert set(_employee_out(None)) == expected
+
+    headers = _lead_headers(company_row, "vs-keys-lead@htq.test")
+    employee = org["employee_a"].pk
+    bodies = {
+        "bonuses": {"employee_id": employee, "kind": "kpi", "amount": "1000.00",
+                    "period": "2031-Q1"},
+        "awards": {"employee_id": employee, "kind": "certificate", "title": "Грамота",
+                   "awarded_at": "2031-02-01", "basis": "Приказ № 1"},
+        "reprimands": {"employee_id": employee, "severity": "remark",
+                       "event_date": "2031-02-02", "reason": "Опоздание"},
+    }
+    for doc, body in bodies.items():
+        created = Client().post(f"/api/hr/v1/{doc}", data=json.dumps(body),
+                                content_type="application/json", **headers)
+        assert created.status_code == 201, (doc, created.content)
+        got = Client().get(f"/api/hr/v1/{doc}/{created.json()['id']}", **headers)
+        assert got.status_code == 200, (doc, got.content)
+        assert "department_id" not in got.json(), doc
