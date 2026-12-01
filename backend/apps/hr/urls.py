@@ -98,6 +98,10 @@ urlpatterns = [
 
     path("employees/me/card", views.my_employee_card),
     path("employees/me/card/", views.my_employee_card),
+    # Черновик нового сотрудника (волна 3, п.16): только свой, литерал до
+    # ``employees/<int:id>/``.
+    path("employees/draft", views.employee_draft),
+    path("employees/draft/", views.employee_draft),
 
     # ── сверка идентичности Сотрудник <-> Аккаунт ────────────────────────
     # Литеральный identity-approver — ДО <int:id>, иначе резолвер увёл бы его

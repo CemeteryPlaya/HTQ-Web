@@ -232,6 +232,31 @@ class Employee(HrBase):
         return f"{self.last_name} {self.first_name}"
 
 
+class EmployeeDraft(HrBase):
+    """Незаконченный ввод нового сотрудника (волна 3, п.16; миграция 0050).
+
+    Живёт только на сервере: в нём ФИО, почта, оклад, ИИН и паспорт, и в
+    браузерное хранилище они не попадают. Один черновик на автора в компании
+    (таблица тенантная — компанию задаёт схема); автор — ``TokenPayload.user_id``
+    голым числом, без межаппного FK. ``step`` — канонический номер шага
+    мастера 1–7, не зависящий от того, какие шаги видны автору. ``data`` —
+    ``{"form": {...}, "card_t2": {...}}`` по белому списку
+    ``schemas.EmployeeDraftIn``; секции Т-2 — только при ``view`` и ``edit``
+    их узла (``employee_draft_service``).
+    """
+
+    user_id = models.IntegerField(unique=True)
+    step = models.PositiveSmallIntegerField(default=1)
+    data = models.JSONField(default=dict)
+
+    class Meta:
+        verbose_name = "Черновик нового сотрудника"
+        verbose_name_plural = "Черновики новых сотрудников"
+
+    def __str__(self) -> str:
+        return f"<EmployeeDraft(user_id={self.user_id}, step={self.step})>"
+
+
 class LevelThreshold(HrBase):
     """Настраиваемое отображение диапазонов веса в уровни иерархии."""
 

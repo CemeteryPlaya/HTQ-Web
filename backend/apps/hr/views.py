@@ -77,6 +77,7 @@ from .services import department_service as svc
 from .services import document_service as doc_svc
 from .services import employee_card_service as card_svc
 from .services import employee_card_t2_service as card_t2_svc
+from .services import employee_draft_service as employee_draft_svc
 from .services import employee_groups_service as groups_svc
 from .services import employee_prefill_service as prefill_svc
 from .services import employee_service as emp_svc
@@ -1097,11 +1098,16 @@ def _create_employee(request, data: schemas.EmployeeCreateRequest):
     if not access.has(EMPLOYEES_CREATE):
         return json_error("Senior HR access required", 403)
 
-    core = schemas.EmployeeCreate.model_validate(data.model_dump(exclude={"card_t2"}))
+    core = schemas.EmployeeCreate.model_validate(
+        data.model_dump(exclude={"card_t2", "discard_draft"}))
     try:
         with transaction.atomic():
             employee = emp_svc.create_employee(core, changed_by_id=request.token.user_id)
             _apply_card_t2(employee.id, data.card_t2, access)
+            # Черновик автора исчезает только вместе с успешной карточкой:
+            # отказ создания откатывает и удаление (волна 3, п.16).
+            if data.discard_draft:
+                employee_draft_svc.discard_for(request.token.user_id)
     except emp_svc.DepartmentNotFound:
         return json_error("Department not found", 422)
     except emp_svc.PositionNotFound:
@@ -1131,6 +1137,74 @@ def employees_collection(request):
         return _list_employees(request)
     if request.method == "POST":
         return _create_employee(request)
+    return json_error("Method Not Allowed", 405)
+
+
+# ── /employees/draft — черновик нового сотрудника (волна 3, п.16) ──────────
+#
+# Только свой черновик (автор — из токена), только держателю права создания
+# сотрудников. Порядок в каждой ручке: (1) контекст компании — до любого SQL
+# к ``hr_*`` и до разбора тела, поэтому ``api_view(body=…)`` не объявлен (он
+# разобрал бы тело раньше и ответил 422 там, где положен 403); (2) право
+# создания; (3) у PUT — предел тела по сырым байтам и разбор схемой.
+
+DRAFT_BODY_LIMIT = 262144  # 256 КиБ сырых байт тела
+_COMPANY_ONLY = "Доступно только на адресе компании"
+_DRAFT_FORBIDDEN = "Черновик сотрудника доступен тому, кто создаёт сотрудников"
+
+
+def _draft_access(request):
+    """``(access, None)`` или ``(None, 403)`` без права создания сотрудников."""
+    access = rbac.resolve(request)
+    if not access.has(EMPLOYEES_CREATE):
+        return None, json_error(_DRAFT_FORBIDDEN, 403)
+    return access, None
+
+
+@api_view(methods=("GET",), auth="jwt", module="hr", level="write")
+def _get_employee_draft(request):
+    if (denied := _no_company_response(request, detail=_COMPANY_ONLY)) is not None:
+        return denied
+    access, denied = _draft_access(request)
+    if denied is not None:
+        return denied
+    return {"draft": employee_draft_svc.get_draft(request.token.user_id, access)}
+
+
+@api_view(methods=("PUT",), auth="jwt", module="hr", level="write")
+def _put_employee_draft(request):
+    if (denied := _no_company_response(request, detail=_COMPANY_ONLY)) is not None:
+        return denied
+    access, denied = _draft_access(request)
+    if denied is not None:
+        return denied
+    if len(request.body) > DRAFT_BODY_LIMIT:
+        return json_error("Черновик слишком большой", 422)
+    try:
+        payload = schemas.EmployeeDraftIn.model_validate_json(request.body or b"{}")
+    except ValidationError as exc:
+        return JsonResponse({"detail": validation_detail(exc)}, status=422)
+    return {"draft": employee_draft_svc.save_draft(request.token.user_id, payload, access)}
+
+
+@api_view(methods=("DELETE",), auth="jwt", module="hr", level="write")
+def _delete_employee_draft(request):
+    if (denied := _no_company_response(request, detail=_COMPANY_ONLY)) is not None:
+        return denied
+    _access, denied = _draft_access(request)
+    if denied is not None:
+        return denied
+    employee_draft_svc.delete_draft(request.token.user_id)
+    return HttpResponse(status=204)
+
+
+def employee_draft(request):
+    if request.method == "GET":
+        return _get_employee_draft(request)
+    if request.method == "PUT":
+        return _put_employee_draft(request)
+    if request.method == "DELETE":
+        return _delete_employee_draft(request)
     return json_error("Method Not Allowed", 405)
 
 
@@ -4131,7 +4205,9 @@ def department_files_collection(request):
 
 # ── /department-files/{id}/ ──────────────────────────────────────────────
 
-def _no_company_response(request) -> JsonResponse | None:
+def _no_company_response(request, *,
+                         detail: str = "Файлы отдела доступны только на адресе компании",
+                         ) -> JsonResponse | None:
     """403 ``company_required`` для новых ручек файлов отдела без контекста
     компании, иначе ``None`` (волна 2, G-21).
 
@@ -4142,11 +4218,14 @@ def _no_company_response(request) -> JsonResponse | None:
     любого запроса к БД. В тестовой базе таблицы лежат в ``public``, и
     порядок проверяет ``CaptureQueriesContext`` (ни одного SQL с ``"hr_``).
     Прежние ручки файлов отдела (список, загрузка, папки, поиск, удаление)
-    её не зовут: их контракт волна не меняет."""
+    её не зовут: их контракт волна не меняет.
+
+    ``detail`` — текст отказа: по умолчанию прежний текст ручек волны 2,
+    ручки волны 3 (черновик сотрудника, поиск приказов о приёме) передают
+    свой «Доступно только на адресе компании»."""
     if getattr(request, "company", None) is None:
         return JsonResponse(
-            {"detail": "Файлы отдела доступны только на адресе компании",
-             "code": "company_required"},
+            {"detail": detail, "code": "company_required"},
             status=403,
         )
     return None

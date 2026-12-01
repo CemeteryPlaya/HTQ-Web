@@ -1098,6 +1098,104 @@ class EmployeeCreateRequest(EmployeeCreate):
     """
 
     card_t2: EmployeeCardT2Patch | None = None
+    # Волна 3, п.16: удалить черновик автора вместе с успешной карточкой — в
+    # той же транзакции (``views._create_employee``). Без флага черновик цел:
+    # создание из рекрутинга (с ``prefill``) чужой незаконченный ввод не трогает.
+    discard_draft: bool = False
+
+
+# ── черновик нового сотрудника (волна 3, п.16, спека §2.2) ───────────────────
+#
+# Пределы щедрее колонок: незаконченный ввод не должен ронять автосохранение
+# (лишнее отобьёт создание), и с запасом меньше предела тела 256 КиБ —
+# 12 × 500 + 10000 + 18 × 2000 символов, не больше 4 байт каждый в UTF-8.
+# Значения не проверяются как деньги и даты: черновик бывает незаконченным.
+
+_DRAFT_FIELD = 500
+_DRAFT_NOTES = 10000
+_DRAFT_SECTION_FIELD = 2000
+
+_DraftText = Annotated[str | None, Field(max_length=_DRAFT_FIELD)]
+_DraftSectionText = Annotated[str | None, Field(max_length=_DRAFT_SECTION_FIELD)]
+
+
+class EmployeeDraftForm(BaseModel):
+    """Поля формы мастера — белый список; пароль новой учётки сюда не входит."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user: _DraftText = None
+    last_name: _DraftText = None
+    first_name: _DraftText = None
+    middle_name: _DraftText = None
+    email: _DraftText = None
+    phone: _DraftText = None
+    department: _DraftText = None
+    position: _DraftText = None
+    date_hired: _DraftText = None
+    status: _DraftText = None
+    notes: str | None = Field(default=None, max_length=_DRAFT_NOTES)
+    avatar_url: _DraftText = None
+    personnel_number: _DraftText = None
+
+
+class EmployeeDraftFinancial(BaseModel):
+    """Секция «Финансы» Т-2 — ровно поля ``employee_card_t2_service._SECTIONS``
+    (сторож ``test_draft_sections_mirror_card_t2``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    salary: _DraftSectionText = None
+    bonus: _DraftSectionText = None
+    bank_account: _DraftSectionText = None
+
+
+class EmployeeDraftPersonal(BaseModel):
+    """Секция «Личные данные» Т-2 — ровно поля ``_SECTIONS``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    passport_data: _DraftSectionText = None
+    inn: _DraftSectionText = None
+    birth_date: _DraftSectionText = None
+    birth_place: _DraftSectionText = None
+    citizenship: _DraftSectionText = None
+    gender: _DraftSectionText = None
+    marital_status: _DraftSectionText = None
+    registration_address: _DraftSectionText = None
+    residence_address: _DraftSectionText = None
+    id_doc_kind: _DraftSectionText = None
+    id_doc_number: _DraftSectionText = None
+    id_doc_issued_by: _DraftSectionText = None
+    id_doc_issued_at: _DraftSectionText = None
+    id_doc_valid_to: _DraftSectionText = None
+    citizenship_kind: _DraftSectionText = None
+
+
+class EmployeeDraftCardT2(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    financial: EmployeeDraftFinancial | None = None
+    personal: EmployeeDraftPersonal | None = None
+
+
+class EmployeeDraftData(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    form: EmployeeDraftForm
+    card_t2: EmployeeDraftCardT2 | None = None
+
+
+class EmployeeDraftIn(BaseModel):
+    """Тело ``PUT /employees/draft``: ``data`` заменяет прежнее целиком."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Канонический номер шага мастера: 1 учётная запись, 2 ФИО и контакты,
+    #: 3 отдел и должность, 4 приём, 5 финансы, 6 личные данные Т-2,
+    #: 7 проверка — не зависит от того, какие шаги видны автору.
+    step: int = Field(ge=1, le=7)
+    data: EmployeeDraftData
 
 
 class EmployeeUpdateRequest(EmployeeUpdate):
