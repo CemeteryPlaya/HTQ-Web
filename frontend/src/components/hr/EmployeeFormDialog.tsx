@@ -9,6 +9,7 @@ import {
   createEmployeeUser,
   createEmployeeWithCard,
   createPosition,
+  deleteEmployeeDraft,
   fetchCardT2,
   fetchDepartments,
   fetchEmployeeUsers,
@@ -46,6 +47,16 @@ import EmployeePrefillDialog from '@/components/hr/EmployeePrefillDialog';
 import NewAccountCredentials from '@/components/hr/NewAccountCredentials';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Label } from '@/components/ui/label';
+import { EMPLOYEE_DRAFT_FORM_KEYS } from '@/types/hr';
+import { WizardProgress } from '@/components/hr/employeeWizard/WizardProgress';
+import {
+  CANONICAL_STEPS, REVIEW_STEP, STATUS_TO_BACKEND, blankForm, creationNames, draftData,
+  editableT2Sections, formFromDraft, nearestVisibleStep, t2FromDraft, validateStep, visibleSteps,
+  type EmployeeForm, type Translate,
+} from '@/components/hr/employeeWizard/steps';
+import {
+  DRAFT_QUERY_KEY, useEmployeeDraft, type DraftSession,
+} from '@/components/hr/employeeWizard/useEmployeeDraft';
 
 /**
  * Кнопка «Создать …» в комбобоксе — СРАЗУ под строкой поиска.
@@ -114,36 +125,7 @@ const blankNewUser = () => ({
   first_name: '', last_name: '', patronymic: '', email: '',
 });
 
-/** Frontend-friendly status values mapped to the backend's allowed pattern. */
-const STATUS_TO_BACKEND: Record<string, 'active' | 'inactive' | 'terminated'> = {
-  active: 'active',
-  on_leave: 'inactive',
-  inactive: 'inactive',
-  dismissed: 'terminated',
-  terminated: 'terminated',
-};
-
-/** Пустая форма. Функция, а не константа: объект уходит в состояние, и
- *  общая ссылка на всех трёх сбросах рано или поздно кого-нибудь укусит. */
-const blankForm = () => ({
-  user: 'none',
-  position: 'none',
-  department: 'none',
-  phone: '',
-  date_hired: '',
-  date_dismissed: '',
-  status: 'active',
-  notes: '',
-  // ФИО и почта — собственные поля карточки. Раньше их брали из выбранной
-  // учётки в момент отправки, и завести сотрудника без учётки было нельзя
-  // в принципе.
-  last_name: '',
-  first_name: '',
-  middle_name: '',
-  email: '',
-  avatar_url: '',
-  personnel_number: '',
-});
+// Статусы для бэкенда и пустая форма — в `employeeWizard/steps.ts` (общие с мастером).
 
 /** Данные для новой карточки — например, принятого кандидата (рекрутинг). */
 export interface EmployeePrefill {
@@ -166,7 +148,18 @@ interface Props {
   prefill?: EmployeePrefill | null;
   /** Только в режиме создания: карточка заведена (связать её с кандидатом). */
   onCreated?: (employee: { id: number }) => void;
+  /**
+   * Только в режиме создания: сессия черновика (её читает `HREmployees`).
+   * Читается один раз на открытие. Нет пропа — черновик не ведётся вовсе
+   * (рекрутинг с `prefill`, любой другой вызов диалога).
+   */
+  draft?: DraftSession;
 }
+
+/** Отпечаток данных черновика: поля белого списка и Т-2 целиком (права на
+ *  секции в него не входят — их загрузка не правка). */
+const draftFingerprint = (form: EmployeeForm, t2: T2FormState) =>
+  JSON.stringify([EMPLOYEE_DRAFT_FORM_KEYS.map((key) => form[key]), t2]);
 
 const formFromPrefill = (prefill: EmployeePrefill | null | undefined) => (prefill ? {
   last_name: prefill.last_name ?? '',
@@ -179,7 +172,7 @@ const formFromPrefill = (prefill: EmployeePrefill | null | undefined) => (prefil
   date_hired: prefill.hire_date ?? '',
 } : {});
 
-export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCreated }: Props) {
+export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCreated, draft }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -200,25 +193,29 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
   const canTransferEmployee = permissions.can('hr.employees.transfer', 'edit');
   const canListUserOptions = permissions.can('hr.accounts', 'view');
   const canManageUserOptions = permissions.can('hr.accounts', 'create');
+  // Мастер создания без права создания шагов не показывает и ничего не
+  // запрашивает (спека волны 3 §2.5 п.10): запросы выключаются `enabled`,
+  // а не условным вызовом хуков.
+  const fetchAllowed = open && (Boolean(employee) || canCreateEmployee);
 
   // Запросы включаются только когда диалог открыт, чтобы не дёргать API на
   // каждом рендере страницы-списка.
   const { data: departments } = useQuery({
     queryKey: ['hr-departments'],
     queryFn: fetchDepartments,
-    enabled: open,
+    enabled: fetchAllowed,
   });
 
   const { data: positions } = useQuery({
     queryKey: ['hr-positions'],
     queryFn: fetchPositions,
-    enabled: open,
+    enabled: fetchAllowed,
   });
 
   const { data: users } = useQuery({
     queryKey: ['hr-employee-users'],
     queryFn: () => fetchEmployeeUsers(),
-    enabled: open && canListUserOptions,
+    enabled: fetchAllowed && canListUserOptions,
   });
 
   const [form, setForm] = useState(blankForm());
@@ -236,6 +233,44 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
   const [t2Errors, setT2Errors] = useState<Record<string, string>>({});
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [shareOpen, setShareOpen] = useState(false);
+
+  // ─── Мастер создания (волна 3, п.16) ───────────────────────────────────
+  // Шаг — канонический номер 1…7 (`steps.ts`); видимый номер считает
+  // `WizardProgress`. Сессия черновика читается один раз на открытие.
+  const [step, setStep] = useState(1);
+  const [furthest, setFurthest] = useState(1);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // Ждём `settle()` перед созданием или удалением черновика.
+  const [settling, setSettling] = useState(false);
+  const [sessionKind, setSessionKind] = useState<'ready' | 'unavailable' | 'none'>('none');
+  const sessionKindRef = useRef<'ready' | 'unavailable' | 'none'>('none');
+  // Создание прошло: закрытие идёт мимо сохранения черновика.
+  const createdRef = useRef(false);
+  // Отпечаток формы для автосохранения: правкой считается только изменение
+  // после того, как форма засеяна на открытии.
+  const baselineRef = useRef<string | null>(null);
+  const pendingBaselineRef = useRef<string | null>(null);
+  const formRef = useRef(form);
+  formRef.current = form;
+  const tr: Translate = useCallback(
+    (key, defaultValue, values) => String(t(key, { defaultValue, ...(values ?? {}) })),
+    [t],
+  );
+  const wizardSections = editableT2Sections(permissions);
+  const wizardSteps = visibleSteps(wizardSections);
+  const currentStep = nearestVisibleStep(step, wizardSteps);
+  const wizardSectionsRef = useRef(wizardSections);
+  wizardSectionsRef.current = wizardSections;
+  const currentStepRef = useRef(currentStep);
+  currentStepRef.current = currentStep;
+  const draftWriter = useEmployeeDraft({
+    session: employee ? undefined : draft,
+    open: open && !employee,
+    snapshot: () => ({
+      step: currentStepRef.current,
+      data: draftData(formRef.current, t2FormRef.current, wizardSectionsRef.current),
+    }),
+  });
 
   // Последние значения t2Form/t2Initial без попадания в зависимости эффекта
   // ниже — иначе setT2Form/setT2Initial внутри самого эффекта переисполняли
@@ -369,7 +404,27 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
     setFieldErrors({});
     if (!employee) {
       initialFormRef.current = null;
-      setForm({ ...blankForm(), ...formFromPrefill(prefill) });
+      // Черновик — снимок на момент открытия; новый проп `draft` у открытого
+      // мастера ничего не меняет до закрытия.
+      sessionKindRef.current = draft?.kind ?? 'none';
+      setSessionKind(sessionKindRef.current);
+      const saved = draft?.kind === 'ready' ? draft.initial : null;
+      const nextForm: EmployeeForm = saved
+        ? formFromDraft(saved.data)
+        : { ...blankForm(), ...formFromPrefill(prefill) };
+      const nextT2 = t2FromDraft(saved?.data);
+      setForm(nextForm);
+      // Эталон Т-2 при создании — пустой: в тело уходят заполненные секции,
+      // а посев секций не затрёт восстановленные из черновика значения.
+      setT2Form(nextT2);
+      setT2Initial(emptyT2Form());
+      const startStep = saved && saved.step >= 1 && saved.step <= REVIEW_STEP ? saved.step : 1;
+      setStep(startStep);
+      setFurthest(startStep);
+      setConfirmDiscard(false);
+      createdRef.current = false;
+      baselineRef.current = null;
+      pendingBaselineRef.current = draftFingerprint(nextForm, nextT2);
       return;
     }
     // Backend EmployeeOut использует user_id / вложенные position+department /
@@ -397,7 +452,23 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
     };
     initialFormRef.current = filled;
     setForm(filled);
-  }, [open, employee]); // eslint-disable-line react-hooks/exhaustive-deps -- prefill читается при открытии
+  }, [open, employee]); // eslint-disable-line react-hooks/exhaustive-deps -- prefill и draft читаются при открытии
+
+  // Автосохранение: любая правка формы или Т-2 после посева — `markDirty`.
+  useEffect(() => {
+    if (!open || employee) return;
+    const fp = draftFingerprint(form, t2Form);
+    if (pendingBaselineRef.current !== null) {
+      // Посев открытия ещё не применился — ждём его, не считая правкой.
+      if (fp !== pendingBaselineRef.current) return;
+      pendingBaselineRef.current = null;
+      baselineRef.current = fp;
+      return;
+    }
+    if (fp === baselineRef.current) return;
+    baselineRef.current = fp;
+    draftWriter.markDirty();
+  }, [open, employee, form, t2Form]); // eslint-disable-line react-hooks/exhaustive-deps -- markDirty стабилен
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -448,11 +519,14 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
       // формы: их туда либо ввели руками, либо перенесли из источника
       // (учётка, коллега, почтовый ящик) — форме незачем знать, откуда.
       const selected = users?.find((u) => String(u.id) === form.user);
+      // ФИО — одна строка на тело и поиск приказа о приёме (обрезанные по
+      // краям; имя на шаге 2 обязательно, «Unknown» — только запасной путь).
+      const names = creationNames(form, selected);
 
       const payload: Record<string, unknown> = {
-        first_name: form.first_name || selected?.first_name || 'Unknown',
-        last_name: form.last_name || selected?.last_name || '',
-        middle_name: form.middle_name || undefined,
+        first_name: names.first_name || 'Unknown',
+        last_name: names.last_name,
+        middle_name: names.middle_name || undefined,
         email: form.email || selected?.email,
         phone: form.phone || undefined,
         avatar_url: form.avatar_url || undefined,
@@ -467,11 +541,9 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
       // платформе ещё нет, — привязать её можно позже.
       if (selected) payload.user_id = selected.id;
       if (cardT2) payload.card_t2 = cardT2;
-      // eslint-disable-next-line no-console
-      console.debug(
-        '[hr.employees] create payload',
-        cardT2 ? { ...payload, card_t2: Object.keys(cardT2) } : payload,
-      );
+      // Черновик удаляется вместе с успешной карточкой, в той же транзакции
+      // сервера. Тело создания в консоль не печатается (персональные данные).
+      if (sessionKindRef.current === 'ready') payload.discard_draft = true;
       return createEmployeeWithCard(payload);
     },
     onSuccess: (saved) => {
@@ -500,6 +572,11 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
       queryClient.invalidateQueries({ queryKey: ['hr-employees'] });
       queryClient.invalidateQueries({ queryKey: ['hr-employee-users'] });
       if (editing) queryClient.invalidateQueries({ queryKey: ['hr-card-t2', editing.id] });
+      if (!editing) {
+        // Закрытие после успеха — мимо сохранения черновика.
+        createdRef.current = true;
+        if (sessionKindRef.current === 'ready') queryClient.invalidateQueries({ queryKey: DRAFT_QUERY_KEY });
+      }
       const createdId = (saved as { id?: number } | undefined)?.id;
       if (!editing && onCreated && createdId) onCreated({ id: createdId });
       onOpenChange(false);
@@ -509,8 +586,13 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
     },
     onError: (err: any) => {
       const data = err?.response?.data;
+      // Только статус и строковый код: тело ответа несёт введённые значения
+      // («Invalid decimal for salary: '<введённое>'», `input` у Pydantic).
       // eslint-disable-next-line no-console
-      console.warn('[hr.employees] save error', err?.response?.status, data);
+      console.warn('[hr.employees] save error', err?.response?.status,
+        typeof data?.code === 'string' ? data.code : undefined);
+      // Ошибка создания — автосохранение черновика снова пишет.
+      if (!editing) draftWriter.resume();
 
       const detail = typeof data?.detail === 'string' ? data.detail : null;
 
@@ -544,6 +626,8 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
         : undefined;
       if (badSection && badField) {
         const badNumberMsg = t('hr.pages.employees.cardT2.badNumber', 'Введите число, например 450000 или 450000.50');
+        // Мастер открывает шаг этой секции, иначе ошибку не видно.
+        if (!editing) setStep(badSection === 'financial' ? 5 : 6);
         setOpenSections((prev) => ({ ...prev, [badSection]: true }));
         setT2Errors((prev) => ({ ...prev, [`${badSection}.${badField}`]: badNumberMsg }));
         setFieldErrors({});
@@ -812,535 +896,881 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
     },
   });
 
+  // ─── Мастер: переходы, создание, закрытие ────────────────────────────────
+  const selectedUser = users?.find((u) => String(u.id) === form.user) ?? null;
+
+  const showStepErrors = (errs: Record<string, string>) => {
+    const fields: Record<string, string> = {};
+    const sectionErrors: Record<string, string> = {};
+    for (const [key, text] of Object.entries(errs)) {
+      if (key.includes('.')) sectionErrors[key] = text;
+      else fields[key] = text;
+    }
+    setFieldErrors(fields);
+    setT2Errors(sectionErrors);
+    setFormError(t('hr.pages.employees.errors.fillRequired', 'Заполните обязательные поля'));
+  };
+  const clearStepErrors = () => {
+    setFieldErrors({});
+    setT2Errors({});
+    setFormError(null);
+  };
+
+  /** Переход на шаг (кнопка шага, «Далее», «Назад») — без проверки; черновик
+   *  пишется сразу, если есть правки или он уже на сервере. */
+  const goToStep = (target: number) => {
+    clearStepErrors();
+    setStep(target);
+    setFurthest((prev) => Math.max(prev, target));
+    void draftWriter.flushNow(target);
+  };
+  const goNext = () => {
+    const errs = validateStep(currentStep, form, t2Form, selectedUser, tr);
+    if (Object.keys(errs).length > 0) {
+      showStepErrors(errs);
+      return;
+    }
+    const next = wizardSteps[wizardSteps.indexOf(currentStep) + 1];
+    if (next !== undefined) goToStep(next);
+  };
+  const goBack = () => {
+    const prev = wizardSteps[wizardSteps.indexOf(currentStep) - 1];
+    if (prev !== undefined) goToStep(prev);
+  };
+
+  /** «Создать»: все видимые шаги — первый с ошибкой открывается; затем
+   *  автосохранение замораживается (PUT в полёте дожидается) и уходит POST. */
+  const handleCreate = async () => {
+    for (const n of wizardSteps) {
+      const errs = validateStep(n, form, t2Form, selectedUser, tr);
+      if (Object.keys(errs).length > 0) {
+        setStep(n);
+        showStepErrors(errs);
+        return;
+      }
+    }
+    clearStepErrors();
+    setSettling(true);
+    try {
+      await draftWriter.settle();
+    } finally {
+      setSettling(false);
+    }
+    saveMutation.mutate();
+  };
+
+  const closeWizard = () => {
+    setConfirmDiscard(false);
+    onOpenChange(false);
+  };
+  /** Закрытие пользователем («Свернуть», крестик, Esc, клик мимо, «Оставить»):
+   *  незаписанное сохраняется сразу, черновик остаётся. */
+  const collapseWizard = () => {
+    if (!createdRef.current) void draftWriter.flushDirty();
+    closeWizard();
+  };
+  const cancelWizard = () => {
+    if (sessionKind === 'ready' && (draftWriter.onServer || draftWriter.dirty)) {
+      setConfirmDiscard(true);
+      return;
+    }
+    closeWizard();
+  };
+  const discardDraft = async () => {
+    setSettling(true);
+    await draftWriter.settle();
+    try {
+      await deleteEmployeeDraft();
+      queryClient.invalidateQueries({ queryKey: DRAFT_QUERY_KEY });
+      closeWizard();
+    } catch {
+      toast.error(t('hr.pages.employees.draft.deleteFailed', 'Не удалось удалить черновик'));
+      draftWriter.resume();
+    } finally {
+      setSettling(false);
+    }
+  };
+
+  // ─── Блоки полей ─────────────────────────────────────────────────────────
+  // Одни и те же блоки рендерят и правка (подряд, как раньше), и шаги мастера.
+
+  const prefillButtonRow = (
+    <div className="flex justify-end">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="gap-2"
+        onClick={() => setPrefillOpen(true)}
+        disabled={editing ? !canWriteBasic : !canCreateEmployee}
+      >
+        <Sparkles className="h-4 w-4" />
+        {t('hr.pages.employees.prefill.open', 'Подтянуть данные')}
+      </Button>
+    </div>
+  );
+
+  const userField = editing ? (
+    <label className="grid gap-2 text-sm">
+      {t('hr.pages.employees.fields.user')}
+      <Input
+        value={editing.user_id
+          ? `${users?.find((u) => u.id === editing.user_id)?.full_name || `#${editing.user_id}`}`
+          : t('hr.pages.employees.prefill.noAccount', 'Учётная запись не привязана')}
+        readOnly
+      />
+    </label>
+  ) : (
+    <label className="grid gap-2 text-sm">
+      {t('hr.pages.employees.fields.user')}
+      <Popover open={userPopoverOpen} onOpenChange={setUserPopoverOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            role="combobox"
+            aria-expanded={userPopoverOpen}
+            className="w-full justify-between font-normal"
+          >
+            {form.user && form.user !== 'none'
+              ? users?.find((u) => String(u.id) === form.user)?.full_name || t('hr.pages.employees.placeholders.selectUser')
+              : t('hr.pages.employees.placeholders.selectUser')}
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[400px] p-0" align="start">
+          <Command>
+            <CommandInput placeholder={t('hr.pages.employees.searchUser')} />
+            {canManageUserOptions && (
+              <ComboboxCreateAction
+                icon={UserPlus}
+                label={t('hr.pages.employees.createUser')}
+                onClick={() => {
+                  setUserPopoverOpen(false);
+                  // Чистим форму на открытии: иначе пароль от
+                  // прошлой отменённой попытки достался бы
+                  // следующему пользователю.
+                  setNewUserForm(blankNewUser());
+                  setEmailEdited(false);
+                  setCreateUserOpen(true);
+                }}
+              />
+            )}
+            <CommandList>
+              <CommandEmpty>{t('hr.pages.employees.noUserFound')}</CommandEmpty>
+              <CommandGroup>
+                <CommandItem
+                  value="none"
+                  onSelect={() => {
+                    setForm({ ...form, user: 'none' });
+                    setUserPopoverOpen(false);
+                  }}
+                >
+                  <Check className={cn("mr-2 h-4 w-4", form.user === 'none' ? "opacity-100" : "opacity-0")} />
+                  {t('hr.pages.employees.placeholders.selectUser')}
+                </CommandItem>
+                {users?.map((u) => (
+                  <CommandItem
+                    key={u.id}
+                    value={`${u.full_name} ${u.email}`}
+                    onSelect={() => {
+                      // Выбор учётки — это и есть «подтянуть»:
+                      // раньше отсюда уезжали только имя,
+                      // фамилия и почта, хотя телефон и отчество
+                      // в учётке уже были. Пустое поле учётки не
+                      // затирает введённое руками.
+                      //
+                      // Здесь — только то, что несёт СТРОКА
+                      // СПИСКА, чтобы форма не мигала в ожидании
+                      // запроса. «О себе» и аватар в списке не
+                      // приезжают (он бывает на сотни строк) —
+                      // их досевает prefillFromAccount ниже.
+                      setForm({
+                        ...form,
+                        user: String(u.id),
+                        first_name: u.first_name || form.first_name,
+                        last_name: u.last_name || form.last_name,
+                        middle_name: u.patronymic || form.middle_name,
+                        email: u.email || form.email,
+                        phone: u.phone || form.phone,
+                      });
+                      setUserPopoverOpen(false);
+                      prefillFromAccount(u.id);
+                    }}
+                  >
+                    <Check className={cn("mr-2 h-4 w-4", form.user === String(u.id) ? "opacity-100" : "opacity-0")} />
+                    {u.full_name} ({u.email})
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </label>
+  );
+
+  const statusField = (
+    <label className="grid gap-2 text-sm">
+      {t('hr.pages.employees.fields.status')}
+      {/* При создании статус — часть новой карточки: тот же признак,
+          что у отдела и должности (T10-B финальной волны блока I). */}
+      <Select value={form.status} onValueChange={(value) => setForm({ ...form, status: value })} disabled={editing ? !canWriteBasic : !canCreateEmployee}>
+        <SelectTrigger>
+          <SelectValue placeholder={t('hr.pages.employees.placeholders.selectStatus')} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="active">{t('hr.pages.employees.status.active')}</SelectItem>
+          <SelectItem value="inactive">{t('hr.pages.employees.status.inactive', 'Неактивен')}</SelectItem>
+          {/* Увольнение — это перевод, а не правка карточки: бэкенд
+              (apps/hr/views.py::_update_employee) требует
+              EMPLOYEES_TRANSFER для status ∈ {terminated, suspended,
+              rejected}, поэтому пункт закрыт тем же признаком, что
+              отдел и должность (`disabled`, как принято в этом
+              диалоге для недоступных полей), а не общим
+              `canWriteBasic` — иначе middle выбирал бы «уволен» и
+              получал 403. При создании транспорт другой
+              (`EMPLOYEES_CREATE`, без проверки статуса), там пункт
+              открыт как раньше. */}
+          <SelectItem value="terminated" disabled={editing ? !canTransferEmployee : false}>
+            {t('hr.pages.employees.status.terminated', 'Уволен')}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </label>
+  );
+
+  /* ФИО и почта — собственные поля карточки. Раньше их брали из
+     выбранной учётки в момент отправки, и завести сотрудника без
+     учётки было нельзя в принципе. */
+  const namesRow = (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <label className="grid gap-2 text-sm">
+        {t('hr.pages.employees.fields.lastName')}
+        <Input
+          value={form.last_name}
+          maxLength={HR_LIMITS.personName}
+          readOnly={!canWriteBasic}
+          onChange={(e) => setForm({ ...form, last_name: e.target.value })}
+        />
+        {fieldErrors.last_name && (
+          <span className="text-xs text-destructive">{fieldErrors.last_name}</span>
+        )}
+      </label>
+      <label className="grid gap-2 text-sm">
+        {t('hr.pages.employees.fields.firstName')}
+        <Input
+          value={form.first_name}
+          maxLength={HR_LIMITS.personName}
+          readOnly={!canWriteBasic}
+          onChange={(e) => setForm({ ...form, first_name: e.target.value })}
+        />
+        {fieldErrors.first_name && (
+          <span className="text-xs text-destructive">{fieldErrors.first_name}</span>
+        )}
+      </label>
+      <label className="grid gap-2 text-sm">
+        {t('hr.pages.employees.fields.patronymic')}
+        <Input
+          value={form.middle_name}
+          maxLength={HR_LIMITS.personName}
+          readOnly={!canWriteBasic}
+          onChange={(e) => setForm({ ...form, middle_name: e.target.value })}
+        />
+      </label>
+    </div>
+  );
+
+  const emailField = (
+    <label className="grid gap-2 text-sm">
+      {t('hr.pages.employees.fields.email')}
+      <Input
+        type="email"
+        value={form.email}
+        maxLength={HR_LIMITS.email}
+        readOnly={!canWriteBasic}
+        onChange={(e) => setForm({ ...form, email: e.target.value })}
+      />
+      {fieldErrors.email && (
+        <span className="text-xs text-destructive">{fieldErrors.email}</span>
+      )}
+    </label>
+  );
+
+  /* Подсказка о совпадении. Появляется, только когда набрано
+     что-то опознающее (почта, телефон или ФИО целиком) — см.
+     matchQueryIsAnswerable. */
+  const matchNotice = canCreateEmployee && (
+    <EmployeeMatchNotice
+      email={form.email}
+      phone={form.phone}
+      firstName={form.first_name}
+      lastName={form.last_name}
+      patronymic={form.middle_name}
+      excludeEmployeeId={editing?.id ?? null}
+      onOpenEmployee={(employee) => navigate(`/hr/employees/${employee.id}`)}
+      onUseUser={() => setPrefillOpen(true)}
+    />
+  );
+
+  const departmentField = (
+    <label className="grid gap-2 text-sm">
+      {t('hr.pages.employees.fields.department')}
+      <Popover open={departmentPopoverOpen} onOpenChange={setDepartmentPopoverOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            role="combobox"
+            aria-expanded={departmentPopoverOpen}
+            className="w-full justify-between font-normal"
+            disabled={editing ? !canTransferEmployee : !canCreateEmployee}
+          >
+            <span className="truncate">
+              {form.department && form.department !== 'none'
+                ? departments?.find((d) => String(d.id) === form.department)?.name
+                  || t('hr.pages.employees.placeholders.selectDepartment')
+                : t('hr.pages.employees.placeholders.selectDepartment')}
+            </span>
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[--radix-popover-trigger-width] min-w-[320px] p-0" align="start">
+          <Command>
+            <CommandInput placeholder={t('hr.pages.employees.searchDepartment', 'Поиск отдела…')} />
+            {(editing ? canTransferEmployee : canCreateEmployee) && (
+              <ComboboxCreateAction
+                icon={Plus}
+                label={t('hr.pages.employees.createDepartment', 'Создать новый отдел')}
+                onClick={startCreateDepartment}
+              />
+            )}
+            <CommandList>
+              <CommandEmpty>{t('hr.pages.employees.noDepartmentFound', 'Отдел не найден')}</CommandEmpty>
+              <CommandGroup>
+                <CommandItem
+                  value="none"
+                  onSelect={() => {
+                    setForm({ ...form, department: 'none' });
+                    setDepartmentPopoverOpen(false);
+                  }}
+                >
+                  <Check className={cn('mr-2 h-4 w-4', form.department === 'none' ? 'opacity-100' : 'opacity-0')} />
+                  {t('hr.common.noDepartment')}
+                </CommandItem>
+                {departments?.map((dept) => (
+                  <CommandItem
+                    key={dept.id}
+                    value={dept.name}
+                    onSelect={() => {
+                      setForm({ ...form, department: String(dept.id) });
+                      setDepartmentPopoverOpen(false);
+                    }}
+                  >
+                    <Check className={cn('mr-2 h-4 w-4', form.department === String(dept.id) ? 'opacity-100' : 'opacity-0')} />
+                    <span className="flex-1 truncate">{dept.name}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {fieldErrors.department && (
+        <span className="text-xs text-destructive">{fieldErrors.department}</span>
+      )}
+    </label>
+  );
+
+  const positionField = (
+    <label className="grid gap-2 text-sm">
+      {t('hr.pages.employees.fields.position')}
+      <Popover open={positionPopoverOpen} onOpenChange={setPositionPopoverOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            role="combobox"
+            aria-expanded={positionPopoverOpen}
+            className="w-full justify-between font-normal"
+            disabled={editing ? !canTransferEmployee : !canCreateEmployee}
+          >
+            <span className="flex items-center gap-2 truncate">
+              {form.position && form.position !== 'none' ? (
+                <>
+                  <span className="truncate">
+                    {positions?.find((p) => String(p.id) === form.position)?.title
+                      || t('hr.pages.employees.placeholders.selectPosition')}
+                  </span>
+                  {positions?.find((p) => String(p.id) === form.position)?.is_system && (
+                    <Lock className="h-3 w-3 shrink-0 text-muted-foreground" />
+                  )}
+                </>
+              ) : (
+                t('hr.pages.employees.placeholders.selectPosition')
+              )}
+            </span>
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[--radix-popover-trigger-width] min-w-[320px] p-0" align="start">
+          <Command>
+            <CommandInput placeholder={t('hr.pages.employees.searchPosition', 'Поиск должности…')} />
+            {(editing ? canTransferEmployee : canCreateEmployee) && (
+              <ComboboxCreateAction
+                icon={Plus}
+                label={t('hr.pages.employees.createPosition', 'Создать новую должность')}
+                onClick={startCreatePosition}
+              />
+            )}
+            <CommandList>
+              <CommandEmpty>{t('hr.pages.employees.noPositionFound', 'Должность не найдена')}</CommandEmpty>
+              <CommandGroup>
+                <CommandItem
+                  value="none"
+                  onSelect={() => {
+                    setForm({ ...form, position: 'none' });
+                    setPositionPopoverOpen(false);
+                  }}
+                >
+                  <Check className={cn('mr-2 h-4 w-4', form.position === 'none' ? 'opacity-100' : 'opacity-0')} />
+                  {t('hr.common.noPosition')}
+                </CommandItem>
+                {positions?.map((pos) => (
+                  <CommandItem
+                    key={pos.id}
+                    value={`${pos.title} ${pos.department_name ?? ''}`}
+                    onSelect={() => {
+                      setForm({ ...form, position: String(pos.id) });
+                      setPositionPopoverOpen(false);
+                    }}
+                  >
+                    <Check className={cn('mr-2 h-4 w-4', form.position === String(pos.id) ? 'opacity-100' : 'opacity-0')} />
+                    <span className="flex-1 truncate">{pos.title}</span>
+                    {pos.is_system && (
+                      <span
+                        className="ml-2 inline-flex items-center gap-1 rounded border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                        title="Системная должность — нельзя удалить или переименовать"
+                      >
+                        <Lock className="h-3 w-3" /> сист.
+                      </span>
+                    )}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {fieldErrors.position && (
+        <span className="text-xs text-destructive">{fieldErrors.position}</span>
+      )}
+    </label>
+  );
+
+  const phoneField = (
+    <label className="grid gap-2 text-sm">
+      {t('hr.pages.employees.fields.phone')}
+      <PhoneInput value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
+      {prefilled.phone && (
+        <span className="text-xs text-muted-foreground">
+          {t('hr.pages.employees.fromAccount', 'Подставлено из аккаунта')}
+        </span>
+      )}
+    </label>
+  );
+
+  const dateHiredField = (
+    <label className="grid gap-2 text-sm">
+      {t('hr.pages.employees.fields.dateHired')}
+      <DateInput value={form.date_hired} onChange={(value) => setForm({ ...form, date_hired: value })} />
+      {fieldErrors.date_hired && (
+        <span className="text-xs text-destructive">{fieldErrors.date_hired}</span>
+      )}
+    </label>
+  );
+
+  const dateDismissedField = (
+    <label className="grid gap-2 text-sm">
+      {t('hr.pages.employees.fields.dateDismissed')}
+      {fieldErrors.date_dismissed && (
+        <span className="text-xs text-destructive">{fieldErrors.date_dismissed}</span>
+      )}
+      <DateInput value={form.date_dismissed} readOnly={!canTransferEmployee} onChange={(value) => setForm({ ...form, date_dismissed: value })} />
+    </label>
+  );
+
+  /* Табельный номер (личное дело, этап 3): уникален в компании,
+     занятый — 409 с понятным текстом от сервера. */
+  const personnelNumberField = (
+    <label className="grid gap-2 text-sm">
+      {t('hr.pages.employees.fields.personnelNumber', 'Табельный номер')}
+      {fieldErrors.personnel_number && (
+        <span className="text-xs text-destructive">{fieldErrors.personnel_number}</span>
+      )}
+      <Input
+        value={form.personnel_number}
+        maxLength={32}
+        readOnly={!canWriteBasic}
+        onChange={(e) => setForm({ ...form, personnel_number: e.target.value })}
+      />
+    </label>
+  );
+
+  const notesField = (
+    <label className="grid gap-2 text-sm">
+      {t('hr.pages.employees.fields.notes')}
+      <Textarea value={form.notes} readOnly={!canWriteBasic} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+      {prefilled.notes && (
+        <span className="text-xs text-muted-foreground">
+          {t('hr.pages.employees.fromAccount', 'Подставлено из аккаунта')}
+        </span>
+      )}
+    </label>
+  );
+
+  const t2Fields = (section: CardT2Section) => {
+    const canEdit = editableSections.includes(section);
+    return SECTION_FIELDS[section].map((f) => {
+      const errorKey = `${section}.${f.name}`;
+      return (
+        <div key={f.name} className="grid gap-1.5">
+          <Label htmlFor={`t2-${section}-${f.name}`} className="text-sm">
+            {t(f.labelKey, f.labelFallback)}
+          </Label>
+          <T2FieldInput
+            id={`t2-${section}-${f.name}`}
+            field={f}
+            readOnly={!canEdit}
+            value={t2Form[section][f.name] ?? ''}
+            onChange={(value) =>
+              setT2Form((prev) => ({
+                ...prev,
+                [section]: { ...prev[section], [f.name]: value },
+              }))
+            }
+            invalid={Boolean(t2Errors[errorKey])}
+          />
+          {t2Errors[errorKey] && (
+            <p className="text-xs text-destructive">{t2Errors[errorKey]}</p>
+          )}
+        </div>
+      );
+    });
+  };
+
+  const formErrorBanner = formError && (
+    <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+      {formError}
+    </div>
+  );
+
+  // ─── Правка: прежняя форма целиком ──────────────────────────────────────
+  const editLayout = editing && (
+    <div className="grid gap-4">
+      {/* Прав на правку нет — поля молча становятся read-only, а кнопка
+          «Сохранить» остаётся живой и приводит к 403. Говорим об этом
+          сразу: ссылки нет намеренно, права выдаёт кадровая служба. */}
+      <PrerequisiteNotice
+        items={[{
+          when: !canWriteBasic,
+          text: t(
+            'hr.pages.employees.readOnlyNotice',
+            'Карточка открыта только для просмотра — правка полей требует прав кадровой службы',
+          ),
+        }]}
+      />
+      {/* «Подтянуть данные» доступно и при создании, и при
+          редактировании: в режиме правки это единственный способ
+          привязать учётку к уже заведённой карточке (PATCH поле
+          user_id не принимает). */}
+      {prefillButtonRow}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {userField}
+        {statusField}
+      </div>
+
+      {namesRow}
+
+      {emailField}
+
+      {matchNotice}
+
+      {/* Отдел идёт ПЕРЕД должностью: должность принадлежит отделу,
+          и выбранный отдел подставляется в форму создания должности —
+          обратный порядок заставлял бы возвращаться назад. */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {departmentField}
+        {positionField}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {phoneField}
+        {dateHiredField}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {dateDismissedField}
+        {personnelNumberField}
+      </div>
+
+      {notesField}
+
+      {visibleSections.map((section) => {
+        const title = SECTION_TITLE[section];
+        const sectionError = Object.entries(t2Errors)
+          .find(([key]) => key.startsWith(`${section}.`))?.[1];
+        return (
+          <Collapsible
+            key={section}
+            open={openSections[section] ?? false}
+            onOpenChange={(o) => setOpenSections((prev) => ({ ...prev, [section]: o }))}
+            className="rounded-lg border"
+          >
+            <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-4 py-3 text-sm font-medium hover:bg-muted/40">
+              <span>{t(title.key, title.fallback)}</span>
+              <span className="flex items-center gap-2">
+                {!t2Loaded && (
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {t('hr.pages.employees.cardT2.loading', 'Загрузка…')}
+                  </span>
+                )}
+                {sectionError && (
+                  <span className="text-xs font-normal text-destructive">
+                    {t('hr.pages.employees.cardT2.sectionHasError', 'Проверьте поля')}
+                  </span>
+                )}
+                <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
+              </span>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="grid grid-cols-1 gap-3 border-t p-4 md:grid-cols-2">
+              {t2Fields(section)}
+            </CollapsibleContent>
+          </Collapsible>
+        );
+      })}
+
+      {formErrorBanner}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          type="button"
+          onClick={() => {
+            onOpenChange(false);
+            navigate(`/hr/employees/${editing.id}`);
+          }}
+          className="gap-1.5"
+        >
+          <IdCard className="h-4 w-4" />
+          {t('hr.pages.employees.openCard', 'Открыть карточку')}
+        </Button>
+        <Button
+          variant="outline"
+          type="button"
+          onClick={() => setShareOpen(true)}
+          className="gap-1.5"
+        >
+          <Share2 className="h-4 w-4" />
+          {t('hr.pages.employees.actions.share', 'Поделиться')}
+        </Button>
+        <div className="ml-auto flex gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {t('hr.common.cancel', 'Отмена')}
+          </Button>
+          <Button onClick={handleSave} disabled={saveMutation.isPending}>
+            {saveMutation.isPending ? t('hr.common.saving', 'Сохранение...') : t('hr.common.save', 'Сохранить')}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // ─── Создание: мастер ────────────────────────────────────────────────────
+  const statusLabel = (status: string) => (
+    STATUS_TO_BACKEND[status] === 'terminated' ? t('hr.pages.employees.status.terminated', 'Уволен')
+      : STATUS_TO_BACKEND[status] === 'inactive' ? t('hr.pages.employees.status.inactive', 'Неактивен')
+        : t('hr.pages.employees.status.active')
+  );
+  const reviewRow = (label: string, value: string | null | undefined) => (
+    <div className="grid grid-cols-1 gap-0.5 py-1.5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words">{value || '—'}</dd>
+    </div>
+  );
+  const reviewNames = creationNames(form, selectedUser);
+  const reviewStep = (
+    <div className="grid gap-3">
+      <p className="text-sm text-muted-foreground">
+        {t('hr.pages.employees.wizard.review.hint', 'Проверьте данные и нажмите «Создать».')}
+      </p>
+      <dl className="divide-y rounded-lg border px-3 text-sm">
+        {reviewRow(t('hr.pages.employees.fields.user'), selectedUser?.full_name
+          ?? t('hr.pages.employees.wizard.review.noAccount', 'Без учётной записи'))}
+        {reviewRow(t('hr.pages.employees.fields.lastName'), reviewNames.last_name)}
+        {reviewRow(t('hr.pages.employees.fields.firstName'), reviewNames.first_name)}
+        {reviewRow(t('hr.pages.employees.fields.patronymic'), reviewNames.middle_name)}
+        {reviewRow(t('hr.pages.employees.fields.email'), form.email)}
+        {reviewRow(t('hr.pages.employees.fields.phone'), form.phone)}
+        {reviewRow(t('hr.pages.employees.fields.department'),
+          departments?.find((d) => String(d.id) === form.department)?.name)}
+        {reviewRow(t('hr.pages.employees.fields.position'),
+          positions?.find((p) => String(p.id) === form.position)?.title)}
+        {reviewRow(t('hr.pages.employees.fields.status'), statusLabel(form.status))}
+        {reviewRow(t('hr.pages.employees.fields.dateHired'), form.date_hired
+          ? form.date_hired.split('-').reverse().join('.') : '')}
+        {reviewRow(t('hr.pages.employees.fields.personnelNumber', 'Табельный номер'), form.personnel_number.trim())}
+        {wizardSections.map((section) => {
+          const count = SECTION_FIELDS[section].filter((f) => (t2Form[section][f.name] ?? '').trim() !== '').length;
+          const title = SECTION_TITLE[section];
+          return (
+            <div key={section}>
+              {reviewRow(t(title.key, title.fallback), count > 0
+                ? t('hr.pages.employees.wizard.review.sectionFilled', 'Заполнено полей: {{count}}', { count })
+                : t('hr.pages.employees.wizard.review.sectionEmpty', 'Не заполнено'))}
+            </div>
+          );
+        })}
+      </dl>
+    </div>
+  );
+
+  const stepBody = (n: number) => {
+    switch (n) {
+      case 1:
+        return (
+          <div className="grid gap-4">
+            {prefillButtonRow}
+            {userField}
+            <p className="text-xs text-muted-foreground">
+              {t('hr.pages.employees.wizard.accountHint', 'Учётная запись необязательна — её можно привязать позже.')}
+            </p>
+          </div>
+        );
+      case 2:
+        return (
+          <div className="grid gap-4">
+            {namesRow}
+            {emailField}
+            {phoneField}
+            {notesField}
+            {matchNotice}
+          </div>
+        );
+      case 3:
+        return (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {departmentField}
+            {positionField}
+          </div>
+        );
+      case 4:
+        return (
+          <div className="grid gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {statusField}
+              {dateHiredField}
+            </div>
+            {personnelNumberField}
+          </div>
+        );
+      case 5:
+      case 6: {
+        const section: CardT2Section = n === 5 ? 'financial' : 'personal';
+        const title = SECTION_TITLE[section];
+        return (
+          <section className="grid gap-3" aria-label={t(title.key, title.fallback)}>
+            <h3 className="text-sm font-medium">{t(title.key, title.fallback)}</h3>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{t2Fields(section)}</div>
+          </section>
+        );
+      }
+      default:
+        return reviewStep;
+    }
+  };
+
+  const wizardBusy = settling || saveMutation.isPending;
+  const isFirstStep = wizardSteps.indexOf(currentStep) <= 0;
+  const createLayout = editing ? null : permissions.isLoading ? (
+    <p className="py-6 text-center text-sm text-muted-foreground">
+      {t('hr.pages.employees.wizard.loading', 'Загрузка…')}
+    </p>
+  ) : !canCreateEmployee ? (
+    <div className="grid gap-4">
+      <p className="text-sm text-muted-foreground">
+        {t('hr.pages.employees.wizard.noRight', 'Создавать карточки сотрудников может тот, у кого есть право создания')}
+      </p>
+      <div className="flex justify-end">
+        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          {t('hr.pages.employees.wizard.close', 'Закрыть')}
+        </Button>
+      </div>
+    </div>
+  ) : (
+    <div className="grid gap-4">
+      <WizardProgress steps={wizardSteps} current={currentStep} furthest={furthest}
+        onGo={goToStep} disabled={wizardBusy} />
+      {sessionKind === 'unavailable' && (
+        <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+          {t('hr.pages.employees.wizard.draftUnavailable',
+            'Черновик сейчас недоступен: введённое не сохранится, если закрыть окно')}
+        </p>
+      )}
+      {stepBody(currentStep)}
+      {formErrorBanner}
+      {confirmDiscard ? (
+        <div role="alert" className="grid gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+          <p className="font-medium">{t('hr.pages.employees.wizard.discardTitle', 'Удалить черновик?')}</p>
+          <p className="text-muted-foreground">
+            {t('hr.pages.employees.wizard.discardHint', 'Введённое в мастере пропадёт и с этого, и с других устройств.')}
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" onClick={collapseWizard} disabled={settling}>
+              {t('hr.pages.employees.wizard.keep', 'Оставить')}
+            </Button>
+            <Button type="button" variant="destructive" onClick={() => { void discardDraft(); }} disabled={settling}>
+              {t('hr.pages.employees.wizard.discard', 'Удалить')}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" onClick={cancelWizard} disabled={wizardBusy}>
+            {t('hr.common.cancel', 'Отмена')}
+          </Button>
+          {sessionKind === 'ready' && (
+            <Button type="button" variant="ghost" onClick={collapseWizard} disabled={wizardBusy}>
+              {t('hr.pages.employees.wizard.collapse', 'Свернуть')}
+            </Button>
+          )}
+          <div className="ml-auto flex gap-2">
+            {!isFirstStep && (
+              <Button type="button" variant="outline" onClick={goBack} disabled={wizardBusy}>
+                {t('hr.pages.employees.wizard.back', 'Назад')}
+              </Button>
+            )}
+            {currentStep === REVIEW_STEP ? (
+              <Button type="button" onClick={() => { void handleCreate(); }} disabled={wizardBusy}>
+                {saveMutation.isPending
+                  ? t('hr.pages.employees.wizard.creating', 'Создание…')
+                  : t('hr.pages.employees.wizard.create', 'Создать')}
+              </Button>
+            ) : (
+              <Button type="button" onClick={goNext} disabled={wizardBusy}>
+                {t('hr.pages.employees.wizard.next', 'Далее')}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={editing ? onOpenChange : (next) => { if (!next) collapseWizard(); }}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? t('hr.pages.employees.edit') : t('hr.pages.employees.new')}</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-4">
-            {/* Прав на правку нет — поля молча становятся read-only, а кнопка
-                «Сохранить» остаётся живой и приводит к 403. Говорим об этом
-                сразу: ссылки нет намеренно, права выдаёт кадровая служба. */}
-            <PrerequisiteNotice
-              items={[{
-                when: editing ? !canWriteBasic : !canCreateEmployee,
-                text: t(
-                  'hr.pages.employees.readOnlyNotice',
-                  'Карточка открыта только для просмотра — правка полей требует прав кадровой службы',
-                ),
-              }]}
-            />
-            {/* «Подтянуть данные» доступно и при создании, и при
-                редактировании: в режиме правки это единственный способ
-                привязать учётку к уже заведённой карточке (PATCH поле
-                user_id не принимает). */}
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-2"
-                onClick={() => setPrefillOpen(true)}
-                disabled={editing ? !canWriteBasic : !canCreateEmployee}
-              >
-                <Sparkles className="h-4 w-4" />
-                {t('hr.pages.employees.prefill.open', 'Подтянуть данные')}
-              </Button>
-            </div>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {editing ? (
-                <label className="grid gap-2 text-sm">
-                  {t('hr.pages.employees.fields.user')}
-                  <Input
-                    value={editing.user_id
-                      ? `${users?.find((u) => u.id === editing.user_id)?.full_name || `#${editing.user_id}`}`
-                      : t('hr.pages.employees.prefill.noAccount', 'Учётная запись не привязана')}
-                    readOnly
-                  />
-                </label>
-              ) : (
-                <label className="grid gap-2 text-sm">
-                  {t('hr.pages.employees.fields.user')}
-                  <Popover open={userPopoverOpen} onOpenChange={setUserPopoverOpen}>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        role="combobox"
-                        aria-expanded={userPopoverOpen}
-                        className="w-full justify-between font-normal"
-                      >
-                        {form.user && form.user !== 'none'
-                          ? users?.find((u) => String(u.id) === form.user)?.full_name || t('hr.pages.employees.placeholders.selectUser')
-                          : t('hr.pages.employees.placeholders.selectUser')}
-                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-[400px] p-0" align="start">
-                      <Command>
-                        <CommandInput placeholder={t('hr.pages.employees.searchUser')} />
-                        {canManageUserOptions && (
-                          <ComboboxCreateAction
-                            icon={UserPlus}
-                            label={t('hr.pages.employees.createUser')}
-                            onClick={() => {
-                              setUserPopoverOpen(false);
-                              // Чистим форму на открытии: иначе пароль от
-                              // прошлой отменённой попытки достался бы
-                              // следующему пользователю.
-                              setNewUserForm(blankNewUser());
-                              setEmailEdited(false);
-                              setCreateUserOpen(true);
-                            }}
-                          />
-                        )}
-                        <CommandList>
-                          <CommandEmpty>{t('hr.pages.employees.noUserFound')}</CommandEmpty>
-                          <CommandGroup>
-                            <CommandItem
-                              value="none"
-                              onSelect={() => {
-                                setForm({ ...form, user: 'none' });
-                                setUserPopoverOpen(false);
-                              }}
-                            >
-                              <Check className={cn("mr-2 h-4 w-4", form.user === 'none' ? "opacity-100" : "opacity-0")} />
-                              {t('hr.pages.employees.placeholders.selectUser')}
-                            </CommandItem>
-                            {users?.map((u) => (
-                              <CommandItem
-                                key={u.id}
-                                value={`${u.full_name} ${u.email}`}
-                                onSelect={() => {
-                                  // Выбор учётки — это и есть «подтянуть»:
-                                  // раньше отсюда уезжали только имя,
-                                  // фамилия и почта, хотя телефон и отчество
-                                  // в учётке уже были. Пустое поле учётки не
-                                  // затирает введённое руками.
-                                  //
-                                  // Здесь — только то, что несёт СТРОКА
-                                  // СПИСКА, чтобы форма не мигала в ожидании
-                                  // запроса. «О себе» и аватар в списке не
-                                  // приезжают (он бывает на сотни строк) —
-                                  // их досевает prefillFromAccount ниже.
-                                  setForm({
-                                    ...form,
-                                    user: String(u.id),
-                                    first_name: u.first_name || form.first_name,
-                                    last_name: u.last_name || form.last_name,
-                                    middle_name: u.patronymic || form.middle_name,
-                                    email: u.email || form.email,
-                                    phone: u.phone || form.phone,
-                                  });
-                                  setUserPopoverOpen(false);
-                                  prefillFromAccount(u.id);
-                                }}
-                              >
-                                <Check className={cn("mr-2 h-4 w-4", form.user === String(u.id) ? "opacity-100" : "opacity-0")} />
-                                {u.full_name} ({u.email})
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </CommandList>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
-                </label>
-              )}
-              <label className="grid gap-2 text-sm">
-                {t('hr.pages.employees.fields.status')}
-                {/* При создании статус — часть новой карточки: тот же признак,
-                    что у отдела и должности (T10-B финальной волны блока I). */}
-                <Select value={form.status} onValueChange={(value) => setForm({ ...form, status: value })} disabled={editing ? !canWriteBasic : !canCreateEmployee}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={t('hr.pages.employees.placeholders.selectStatus')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="active">{t('hr.pages.employees.status.active')}</SelectItem>
-                    <SelectItem value="inactive">{t('hr.pages.employees.status.inactive', 'Неактивен')}</SelectItem>
-                    {/* Увольнение — это перевод, а не правка карточки: бэкенд
-                        (apps/hr/views.py::_update_employee) требует
-                        EMPLOYEES_TRANSFER для status ∈ {terminated, suspended,
-                        rejected}, поэтому пункт закрыт тем же признаком, что
-                        отдел и должность (`disabled`, как принято в этом
-                        диалоге для недоступных полей), а не общим
-                        `canWriteBasic` — иначе middle выбирал бы «уволен» и
-                        получал 403. При создании транспорт другой
-                        (`EMPLOYEES_CREATE`, без проверки статуса), там пункт
-                        открыт как раньше. */}
-                    <SelectItem value="terminated" disabled={editing ? !canTransferEmployee : false}>
-                      {t('hr.pages.employees.status.terminated', 'Уволен')}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </label>
-            </div>
-
-            {/* ФИО и почта — собственные поля карточки. Раньше их брали из
-                выбранной учётки в момент отправки, и завести сотрудника без
-                учётки было нельзя в принципе. */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <label className="grid gap-2 text-sm">
-                {t('hr.pages.employees.fields.lastName')}
-                <Input
-                  value={form.last_name}
-                  maxLength={HR_LIMITS.personName}
-                  readOnly={!canWriteBasic}
-                  onChange={(e) => setForm({ ...form, last_name: e.target.value })}
-                />
-                {fieldErrors.last_name && (
-                  <span className="text-xs text-destructive">{fieldErrors.last_name}</span>
-                )}
-              </label>
-              <label className="grid gap-2 text-sm">
-                {t('hr.pages.employees.fields.firstName')}
-                <Input
-                  value={form.first_name}
-                  maxLength={HR_LIMITS.personName}
-                  readOnly={!canWriteBasic}
-                  onChange={(e) => setForm({ ...form, first_name: e.target.value })}
-                />
-              </label>
-              <label className="grid gap-2 text-sm">
-                {t('hr.pages.employees.fields.patronymic')}
-                <Input
-                  value={form.middle_name}
-                  maxLength={HR_LIMITS.personName}
-                  readOnly={!canWriteBasic}
-                  onChange={(e) => setForm({ ...form, middle_name: e.target.value })}
-                />
-              </label>
-            </div>
-
-            <label className="grid gap-2 text-sm">
-              {t('hr.pages.employees.fields.email')}
-              <Input
-                type="email"
-                value={form.email}
-                maxLength={HR_LIMITS.email}
-                readOnly={!canWriteBasic}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-              />
-              {fieldErrors.email && (
-                <span className="text-xs text-destructive">{fieldErrors.email}</span>
-              )}
-            </label>
-
-            {/* Подсказка о совпадении. Появляется, только когда набрано
-                что-то опознающее (почта, телефон или ФИО целиком) — см.
-                matchQueryIsAnswerable. */}
-            {canCreateEmployee && (
-              <EmployeeMatchNotice
-                email={form.email}
-                phone={form.phone}
-                firstName={form.first_name}
-                lastName={form.last_name}
-                patronymic={form.middle_name}
-                excludeEmployeeId={editing?.id ?? null}
-                onOpenEmployee={(employee) => navigate(`/hr/employees/${employee.id}`)}
-                onUseUser={() => setPrefillOpen(true)}
-              />
-            )}
-
-            {/* Отдел идёт ПЕРЕД должностью: должность принадлежит отделу,
-                и выбранный отдел подставляется в форму создания должности —
-                обратный порядок заставлял бы возвращаться назад. */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <label className="grid gap-2 text-sm">
-                {t('hr.pages.employees.fields.department')}
-                <Popover open={departmentPopoverOpen} onOpenChange={setDepartmentPopoverOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      role="combobox"
-                      aria-expanded={departmentPopoverOpen}
-                      className="w-full justify-between font-normal"
-                      disabled={editing ? !canTransferEmployee : !canCreateEmployee}
-                    >
-                      <span className="truncate">
-                        {form.department && form.department !== 'none'
-                          ? departments?.find((d) => String(d.id) === form.department)?.name
-                            || t('hr.pages.employees.placeholders.selectDepartment')
-                          : t('hr.pages.employees.placeholders.selectDepartment')}
-                      </span>
-                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[--radix-popover-trigger-width] min-w-[320px] p-0" align="start">
-                    <Command>
-                      <CommandInput placeholder={t('hr.pages.employees.searchDepartment', 'Поиск отдела…')} />
-                      {(editing ? canTransferEmployee : canCreateEmployee) && (
-                        <ComboboxCreateAction
-                          icon={Plus}
-                          label={t('hr.pages.employees.createDepartment', 'Создать новый отдел')}
-                          onClick={startCreateDepartment}
-                        />
-                      )}
-                      <CommandList>
-                        <CommandEmpty>{t('hr.pages.employees.noDepartmentFound', 'Отдел не найден')}</CommandEmpty>
-                        <CommandGroup>
-                          <CommandItem
-                            value="none"
-                            onSelect={() => {
-                              setForm({ ...form, department: 'none' });
-                              setDepartmentPopoverOpen(false);
-                            }}
-                          >
-                            <Check className={cn('mr-2 h-4 w-4', form.department === 'none' ? 'opacity-100' : 'opacity-0')} />
-                            {t('hr.common.noDepartment')}
-                          </CommandItem>
-                          {departments?.map((dept) => (
-                            <CommandItem
-                              key={dept.id}
-                              value={dept.name}
-                              onSelect={() => {
-                                setForm({ ...form, department: String(dept.id) });
-                                setDepartmentPopoverOpen(false);
-                              }}
-                            >
-                              <Check className={cn('mr-2 h-4 w-4', form.department === String(dept.id) ? 'opacity-100' : 'opacity-0')} />
-                              <span className="flex-1 truncate">{dept.name}</span>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </label>
-              <label className="grid gap-2 text-sm">
-                {t('hr.pages.employees.fields.position')}
-                <Popover open={positionPopoverOpen} onOpenChange={setPositionPopoverOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      role="combobox"
-                      aria-expanded={positionPopoverOpen}
-                      className="w-full justify-between font-normal"
-                      disabled={editing ? !canTransferEmployee : !canCreateEmployee}
-                    >
-                      <span className="flex items-center gap-2 truncate">
-                        {form.position && form.position !== 'none' ? (
-                          <>
-                            <span className="truncate">
-                              {positions?.find((p) => String(p.id) === form.position)?.title
-                                || t('hr.pages.employees.placeholders.selectPosition')}
-                            </span>
-                            {positions?.find((p) => String(p.id) === form.position)?.is_system && (
-                              <Lock className="h-3 w-3 shrink-0 text-muted-foreground" />
-                            )}
-                          </>
-                        ) : (
-                          t('hr.pages.employees.placeholders.selectPosition')
-                        )}
-                      </span>
-                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[--radix-popover-trigger-width] min-w-[320px] p-0" align="start">
-                    <Command>
-                      <CommandInput placeholder={t('hr.pages.employees.searchPosition', 'Поиск должности…')} />
-                      {(editing ? canTransferEmployee : canCreateEmployee) && (
-                        <ComboboxCreateAction
-                          icon={Plus}
-                          label={t('hr.pages.employees.createPosition', 'Создать новую должность')}
-                          onClick={startCreatePosition}
-                        />
-                      )}
-                      <CommandList>
-                        <CommandEmpty>{t('hr.pages.employees.noPositionFound', 'Должность не найдена')}</CommandEmpty>
-                        <CommandGroup>
-                          <CommandItem
-                            value="none"
-                            onSelect={() => {
-                              setForm({ ...form, position: 'none' });
-                              setPositionPopoverOpen(false);
-                            }}
-                          >
-                            <Check className={cn('mr-2 h-4 w-4', form.position === 'none' ? 'opacity-100' : 'opacity-0')} />
-                            {t('hr.common.noPosition')}
-                          </CommandItem>
-                          {positions?.map((pos) => (
-                            <CommandItem
-                              key={pos.id}
-                              value={`${pos.title} ${pos.department_name ?? ''}`}
-                              onSelect={() => {
-                                setForm({ ...form, position: String(pos.id) });
-                                setPositionPopoverOpen(false);
-                              }}
-                            >
-                              <Check className={cn('mr-2 h-4 w-4', form.position === String(pos.id) ? 'opacity-100' : 'opacity-0')} />
-                              <span className="flex-1 truncate">{pos.title}</span>
-                              {pos.is_system && (
-                                <span
-                                  className="ml-2 inline-flex items-center gap-1 rounded border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                                  title="Системная должность — нельзя удалить или переименовать"
-                                >
-                                  <Lock className="h-3 w-3" /> сист.
-                                </span>
-                              )}
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <label className="grid gap-2 text-sm">
-                {t('hr.pages.employees.fields.phone')}
-                <PhoneInput value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
-                {prefilled.phone && (
-                  <span className="text-xs text-muted-foreground">
-                    {t('hr.pages.employees.fromAccount', 'Подставлено из аккаунта')}
-                  </span>
-                )}
-              </label>
-              <label className="grid gap-2 text-sm">
-                {t('hr.pages.employees.fields.dateHired')}
-                <DateInput value={form.date_hired} onChange={(value) => setForm({ ...form, date_hired: value })} />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <label className="grid gap-2 text-sm">
-                {t('hr.pages.employees.fields.dateDismissed')}
-                {fieldErrors.date_dismissed && (
-                  <span className="text-xs text-destructive">{fieldErrors.date_dismissed}</span>
-                )}
-                <DateInput value={form.date_dismissed} readOnly={!canTransferEmployee} onChange={(value) => setForm({ ...form, date_dismissed: value })} />
-              </label>
-              {/* Табельный номер (личное дело, этап 3): уникален в компании,
-                  занятый — 409 с понятным текстом от сервера. */}
-              <label className="grid gap-2 text-sm">
-                {t('hr.pages.employees.fields.personnelNumber', 'Табельный номер')}
-                {fieldErrors.personnel_number && (
-                  <span className="text-xs text-destructive">{fieldErrors.personnel_number}</span>
-                )}
-                <Input
-                  value={form.personnel_number}
-                  maxLength={32}
-                  readOnly={!canWriteBasic}
-                  onChange={(e) => setForm({ ...form, personnel_number: e.target.value })}
-                />
-              </label>
-            </div>
-
-            <label className="grid gap-2 text-sm">
-              {t('hr.pages.employees.fields.notes')}
-              <Textarea value={form.notes} readOnly={!canWriteBasic} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-              {prefilled.notes && (
-                <span className="text-xs text-muted-foreground">
-                  {t('hr.pages.employees.fromAccount', 'Подставлено из аккаунта')}
-                </span>
-              )}
-            </label>
-
-            {visibleSections.map((section) => {
-              const canEdit = editableSections.includes(section);
-              const title = SECTION_TITLE[section];
-              const sectionError = Object.entries(t2Errors)
-                .find(([key]) => key.startsWith(`${section}.`))?.[1];
-              return (
-                <Collapsible
-                  key={section}
-                  open={openSections[section] ?? false}
-                  onOpenChange={(o) => setOpenSections((prev) => ({ ...prev, [section]: o }))}
-                  className="rounded-lg border"
-                >
-                  <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-4 py-3 text-sm font-medium hover:bg-muted/40">
-                    <span>{t(title.key, title.fallback)}</span>
-                    <span className="flex items-center gap-2">
-                      {!t2Loaded && (
-                        <span className="text-xs font-normal text-muted-foreground">
-                          {t('hr.pages.employees.cardT2.loading', 'Загрузка…')}
-                        </span>
-                      )}
-                      {sectionError && (
-                        <span className="text-xs font-normal text-destructive">
-                          {t('hr.pages.employees.cardT2.sectionHasError', 'Проверьте поля')}
-                        </span>
-                      )}
-                      <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
-                    </span>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="grid grid-cols-1 gap-3 border-t p-4 md:grid-cols-2">
-                    {SECTION_FIELDS[section].map((f) => {
-                      const errorKey = `${section}.${f.name}`;
-                      return (
-                        <div key={f.name} className="grid gap-1.5">
-                          <Label htmlFor={`t2-${section}-${f.name}`} className="text-sm">
-                            {t(f.labelKey, f.labelFallback)}
-                          </Label>
-                          <T2FieldInput
-                            id={`t2-${section}-${f.name}`}
-                            field={f}
-                            readOnly={!canEdit}
-                            value={t2Form[section][f.name] ?? ''}
-                            onChange={(value) =>
-                              setT2Form((prev) => ({
-                                ...prev,
-                                [section]: { ...prev[section], [f.name]: value },
-                              }))
-                            }
-                            invalid={Boolean(t2Errors[errorKey])}
-                          />
-                          {t2Errors[errorKey] && (
-                            <p className="text-xs text-destructive">{t2Errors[errorKey]}</p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </CollapsibleContent>
-                </Collapsible>
-              );
-            })}
-
-            {formError && (
-              <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {formError}
-              </div>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-              {editing && (
-                <>
-                  <Button
-                    variant="outline"
-                    type="button"
-                    onClick={() => {
-                      onOpenChange(false);
-                      navigate(`/hr/employees/${editing.id}`);
-                    }}
-                    className="gap-1.5"
-                  >
-                    <IdCard className="h-4 w-4" />
-                    {t('hr.pages.employees.openCard', 'Открыть карточку')}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    type="button"
-                    onClick={() => setShareOpen(true)}
-                    className="gap-1.5"
-                  >
-                    <Share2 className="h-4 w-4" />
-                    {t('hr.pages.employees.actions.share', 'Поделиться')}
-                  </Button>
-                </>
-              )}
-              <div className="ml-auto flex gap-2">
-                <Button variant="outline" onClick={() => onOpenChange(false)}>
-                  {t('hr.common.cancel', 'Отмена')}
-                </Button>
-                <Button onClick={handleSave} disabled={saveMutation.isPending}>
-                  {saveMutation.isPending ? t('hr.common.saving', 'Сохранение...') : t('hr.common.save', 'Сохранить')}
-                </Button>
-              </div>
-            </div>
-          </div>
+          {editing ? editLayout : createLayout}
         </DialogContent>
       </Dialog>
 

@@ -359,3 +359,60 @@ export interface HRActionLog {
   created_at: string;
 }
 
+
+/* ---------- Мастер создания сотрудника: черновик и приказ о приёме (волна 3) ---------- */
+
+/** Поля формы, которые хранит черновик (`backend/apps/hr/schemas.py::EmployeeDraftForm`).
+ *  Дата увольнения в мастере не показывается и в черновик не попадает. */
+export const EMPLOYEE_DRAFT_FORM_KEYS = [
+  'user', 'last_name', 'first_name', 'middle_name', 'email', 'phone', 'department', 'position',
+  'date_hired', 'status', 'notes', 'avatar_url', 'personnel_number',
+] as const;
+export type DraftFormKey = typeof EMPLOYEE_DRAFT_FORM_KEYS[number];
+
+export interface EmployeeDraftData {
+  form: Record<DraftFormKey, string | null>;
+  /** Только секции, которые вызывающий видит и правит; пустое — `null`. */
+  card_t2?: {
+    financial?: Record<string, string | null>;
+    personal?: Record<string, string | null>;
+  };
+}
+
+/** Черновик на сервере (`GET employees/draft`). `step` — канонический номер 1…7. */
+export interface EmployeeDraftOut {
+  step: number;
+  data: EmployeeDraftData;
+  updated_at: string;
+}
+
+/** Заведённый приказ о приёме на кандидата без карточки (`GET orders/hire-candidates`).
+ *  Оклада в ответе нет намеренно. */
+export interface HireCandidate {
+  id: number;
+  candidate_name: string;
+  effective_date: string | null;
+  created_at: string;
+  approval_state: 'draft' | 'pending' | 'approved' | 'rejected' | 'rework';
+  /** Метка регистрации «№ 12-к от 20.11.2026» или `null` — номера нет. */
+  registration: { label: string; [key: string]: unknown } | null;
+  position_id: number | null;
+  position_name: string | null;
+  department_id: number | null;
+  department_title: string | null;
+  /** У вызывающего есть `edit` на `hr.orders` — связать он вправе. */
+  can_link: boolean;
+}
+
+/** Что стало с приказом о приёме при создании карточки (`hire_order` ответа `POST employees/`). */
+export interface HireOrderResult {
+  id: number;
+  state: 'draft' | 'pending' | 'approved' | 'rejected' | 'rework';
+  linked: boolean;
+  history_written: boolean;
+  registration: { label: string } | null;
+  error?: { code: string; detail: string };
+}
+
+/** Ответ создания карточки: сотрудник и итог приказа о приёме (`null` — приказа нет). */
+export type EmployeeCreateResult = Employee & { hire_order?: HireOrderResult | null };

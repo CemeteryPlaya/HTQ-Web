@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { format, isValid, parseISO } from 'date-fns';
+import { toast } from 'sonner';
 import {
   IdCard,
   MoreHorizontal,
@@ -18,10 +20,20 @@ import EmployeeBulkImportDialog from '@/components/hr/EmployeeBulkImportDialog';
 import { Employee, relationLabel } from '@/components/hr/employeeCommon';
 import {
   deleteEmployee,
+  deleteEmployeeDraft,
   fetchDepartments,
+  fetchEmployeeDraft,
   fetchEmployees,
   fetchPositions,
 } from '@/api/hr';
+import { editableT2Sections, nearestVisibleStep, visibleSteps } from '@/components/hr/employeeWizard/steps';
+import {
+  DRAFT_QUERY_KEY, DRAFT_SAVE_KEY, type DraftSession,
+} from '@/components/hr/employeeWizard/useEmployeeDraft';
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import type { EmployeeDraftOut } from '@/types/hr';
 import HRLayout from '@/components/hr/HRLayout';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -37,6 +49,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { reportApiError } from '@/lib/apiError';
 import { usePermissions } from '@/hooks/usePermissions';
 
 const STATUS_BADGE: Record<string, { className: string; dot: string }> = {
@@ -132,6 +145,63 @@ const HREmployees = () => {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Employee | null>(null);
 
+  // ─── Черновик нового сотрудника (волна 3, п.16; спека §2.5 п.5–6) ─────────
+  // Черновик читает только эта страница и передаёт мастеру СНИМОК сессии на
+  // момент открытия (`session`), а не данные кэша: после каждого PUT кэш
+  // сбрасывается и черновик перечитывается, пока мастер открыт.
+  const draftQuery = useQuery({
+    queryKey: DRAFT_QUERY_KEY,
+    queryFn: fetchEmployeeDraft,
+    enabled: canCreateEmployee,
+    retry: false,
+  });
+  const savingDraft = useIsMutating({ mutationKey: DRAFT_SAVE_KEY }) > 0;
+  // Пока черновик сохраняется или перечитывается, кнопки плашки и выбора
+  // выключены: «Удалить» обогнал бы запоздалый PUT, «Продолжить» открыл бы
+  // устаревший черновик.
+  const draftBusy = savingDraft || draftQuery.isFetching;
+  const savedDraft: EmployeeDraftOut | null = draftQuery.isSuccess ? draftQuery.data.draft : null;
+  const [session, setSession] = useState<DraftSession | null>(null);
+  const [draftChoiceOpen, setDraftChoiceOpen] = useState(false);
+  const wizardSteps = visibleSteps(editableT2Sections(permissions));
+  const draftStepNumber = savedDraft
+    ? wizardSteps.indexOf(nearestVisibleStep(savedDraft.step, wizardSteps)) + 1
+    : 0;
+  const draftWhen = (() => {
+    const at = savedDraft?.updated_at ? parseISO(savedDraft.updated_at) : null;
+    return at && isValid(at) ? format(at, 'dd.MM.yyyy HH:mm') : '';
+  })();
+
+  const openWizard = (next: DraftSession) => {
+    setDraftChoiceOpen(false);
+    setSession(next);
+    setEditing(null);
+    setDialogOpen(true);
+  };
+  const discardDraftMutation = useMutation({
+    mutationFn: deleteEmployeeDraft,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: DRAFT_QUERY_KEY }),
+  });
+  /** «Начать заново»: удалить черновик, после успеха — пустой мастер. */
+  const startOver = () => discardDraftMutation.mutate(undefined, {
+    onSuccess: () => {
+      queryClient.setQueryData(DRAFT_QUERY_KEY, { draft: null });
+      openWizard({ kind: 'ready', initial: null });
+    },
+    onError: (err) => reportApiError(err, t('hr.pages.employees.draft.deleteFailed', 'Не удалось удалить черновик')),
+  });
+  /** «Удалить» на плашке списка. */
+  const deleteDraft = () => discardDraftMutation.mutate(undefined, {
+    onSuccess: () => {
+      queryClient.setQueryData(DRAFT_QUERY_KEY, { draft: null });
+      toast.success(t('hr.pages.employees.draft.deleted', 'Черновик удалён'));
+    },
+    onError: (err) => reportApiError(err, t('hr.pages.employees.draft.deleteFailed', 'Не удалось удалить черновик')),
+  });
+  const continueDraft = () => {
+    if (savedDraft) openWizard({ kind: 'ready', initial: savedDraft });
+  };
+
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
       await deleteEmployee(id);
@@ -142,7 +212,24 @@ const HREmployees = () => {
     },
   });
 
-  const startCreate = () => { setEditing(null); setDialogOpen(true); };
+  /** «Добавить сотрудника» и `?action=new`: мастер открывается только после
+   *  ответа о черновике и пока черновик не сохраняется и не перечитывается —
+   *  иначе свёрнутый черновик, чей PUT ещё в полёте, затёр бы пустой мастер
+   *  (в кэше до перечитывания — `{draft: null}`). Чтение упало — мастер без
+   *  черновика. */
+  const draftUnknown = draftQuery.isPending || draftBusy;
+  const startCreate = () => {
+    if (draftUnknown) return;
+    if (draftQuery.isError) {
+      openWizard({ kind: 'unavailable' });
+      return;
+    }
+    if (savedDraft) {
+      setDraftChoiceOpen(true);
+      return;
+    }
+    openWizard({ kind: 'ready', initial: null });
+  };
   const startEdit = (emp: Employee) => { setEditing(emp); setDialogOpen(true); };
 
   // Диплинк `/hr/employees?edit=<id>` — им пользуется кнопка «Редактировать»
@@ -169,15 +256,18 @@ const HREmployees = () => {
   // сотрудника» на панели быстрых действий (HRQuickActionsBar). Параметр
   // снимаем сразу, как и `edit`, чтобы возврат «назад» не открывал форму
   // повторно. Проверка права здесь обязательна: ссылку можно набрать руками.
+  // Мастер ждёт ответа о черновике (и конца его записи): до него параметр
+  // остаётся в адресе.
   useEffect(() => {
-    if (searchParams.get('action') !== 'new' || !canCreateEmployee) return;
+    if (searchParams.get('action') !== 'new' || !canCreateEmployee || draftUnknown) return;
     startCreate();
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete('action');
       return next;
     }, { replace: true });
-  }, [searchParams, setSearchParams, canCreateEmployee]);
+    // startCreate пересоздаётся каждый рендер — как у `edit` выше.
+  }, [searchParams, setSearchParams, canCreateEmployee, draftUnknown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const statusLabels: Record<string, string> = {
     active: t('hr.pages.employees.status.active'),
@@ -260,12 +350,31 @@ const HREmployees = () => {
             </Button>
           )}
           {canCreateEmployee && (
-            <Button onClick={startCreate} className="h-9 shrink-0">
+            <Button onClick={startCreate} className="h-9 shrink-0" disabled={draftUnknown}>
               <UserPlus className="mr-2 h-4 w-4" />
-              {t('hr.pages.employees.add')}
+              {draftUnknown
+                ? t('hr.pages.employees.draft.checking', 'Проверяем черновик…')
+                : t('hr.pages.employees.add')}
             </Button>
           )}
         </div>
+
+        {canCreateEmployee && savedDraft && (
+          <div role="status" className="flex flex-col gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <span>
+              {t('hr.pages.employees.draft.banner', 'Есть незавершённый черновик сотрудника (изменён {{when}})',
+                { when: draftWhen })}
+            </span>
+            <div className="flex shrink-0 gap-2">
+              <Button size="sm" onClick={continueDraft} disabled={draftBusy || discardDraftMutation.isPending}>
+                {t('hr.pages.employees.draft.continue', 'Продолжить')}
+              </Button>
+              <Button size="sm" variant="outline" onClick={deleteDraft} disabled={draftBusy || discardDraftMutation.isPending}>
+                {t('hr.pages.employees.draft.delete', 'Удалить')}
+              </Button>
+            </div>
+          </div>
+        )}
 
         <div className="bg-card rounded-3xl border shadow-2xs overflow-hidden">
           <Table className="text-sm">
@@ -431,11 +540,37 @@ const HREmployees = () => {
       <EmployeeFormDialog
         open={dialogOpen}
         employee={editing}
+        draft={editing ? undefined : session ?? undefined}
         onOpenChange={(next) => {
           setDialogOpen(next);
-          if (!next) setEditing(null);
+          if (!next) {
+            setEditing(null);
+            setSession(null);
+          }
         }}
       />
+
+      {/* Выбор «Продолжить черновик / Начать заново» перед мастером. */}
+      <Dialog open={draftChoiceOpen} onOpenChange={setDraftChoiceOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('hr.pages.employees.draft.chooseTitle', 'Незавершённый черновик')}</DialogTitle>
+            <DialogDescription>
+              {t('hr.pages.employees.draft.chooseHint',
+                'Продолжите с того места, где остановились, или начните заново — черновик тогда удалится.')}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Button onClick={continueDraft} disabled={draftBusy || discardDraftMutation.isPending || !savedDraft}>
+              {t('hr.pages.employees.draft.continueDraft', 'Продолжить черновик (шаг {{step}}, изменён {{when}})',
+                { step: draftStepNumber, when: draftWhen })}
+            </Button>
+            <Button variant="outline" onClick={startOver} disabled={draftBusy || discardDraftMutation.isPending}>
+              {t('hr.pages.employees.draft.startOver', 'Начать заново')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <EmployeeBulkImportDialog
         open={bulkImportOpen}

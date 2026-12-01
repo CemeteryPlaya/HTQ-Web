@@ -8,6 +8,7 @@ import type {
   Vacancy, Application,
   PrefillSourceRef, PrefillPreview, MailboxSource, MatchSuggestions,
   BulkImportResult,
+  EmployeeCreateResult, EmployeeDraftData, EmployeeDraftOut, HireCandidate,
 } from '@/types/hr';
 
 const HR = `${API_ENDPOINTS.hr}/`;
@@ -245,9 +246,38 @@ export const updateEmployee = async (id: number, data: Partial<Employee>): Promi
  * Здесь payload собирает вызывающий — ровно в форме бэкендовой
  * `EmployeeCreateRequest`.
  */
-export const createEmployeeWithCard = async (payload: Record<string, unknown>): Promise<Employee> => {
+/** Создание карточки. Ответ несёт и `hire_order` — что стало с приказом о
+ *  приёме (`normalizeEmployee` копирует все ключи ответа). */
+export const createEmployeeWithCard = async (payload: Record<string, unknown>): Promise<EmployeeCreateResult> => {
   const res = await api.post(`${HR}employees/`, payload);
-  return normalizeEmployee(res.data);
+  return normalizeEmployee(res.data) as EmployeeCreateResult;
+};
+
+/* ---------- Черновик нового сотрудника (волна 3, п.16) ---------- */
+/* Один черновик на автора в компании; ИИН и оклад живут только на сервере и в
+ * памяти открытого окна, в браузерное хранилище не попадают. */
+export const fetchEmployeeDraft = async (): Promise<{ draft: EmployeeDraftOut | null }> => {
+  const res = await api.get(`${HR}employees/draft`);
+  return { draft: (res.data?.draft ?? null) as EmployeeDraftOut | null };
+};
+
+export const saveEmployeeDraft = async (
+  body: { step: number; data: EmployeeDraftData },
+): Promise<{ draft: EmployeeDraftOut | null }> => {
+  const res = await api.put(`${HR}employees/draft`, body);
+  return { draft: (res.data?.draft ?? null) as EmployeeDraftOut | null };
+};
+
+export const deleteEmployeeDraft = async (): Promise<void> => {
+  await api.delete(`${HR}employees/draft`);
+};
+
+/* ---------- Приказы о приёме на кандидата без карточки (волна 3, п.17) ---------- */
+export const fetchHireCandidates = async (
+  names: { last_name: string; first_name: string; middle_name: string },
+): Promise<HireCandidate[]> => {
+  const res = await api.get(`${HR}orders/hire-candidates`, { params: names });
+  return Array.isArray(res.data?.items) ? (res.data.items as HireCandidate[]) : [];
 };
 
 export const updateEmployeeWithCard = async (

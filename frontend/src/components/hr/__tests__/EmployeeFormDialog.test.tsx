@@ -11,6 +11,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 import { EmployeeFormDialog } from '@/components/hr/EmployeeFormDialog';
+import {
+  clickCreateWhenEnabled, clickBack, clickNext, fillHireDate, pickFromCombobox,
+} from '@/components/hr/employeeWizard/__tests__/helpers';
 
 // Права — `usePermissions().can(node, flag)` (задача 10 блока I). Секции
 // Т-2 сидят на узлах `hr.employees.salary` (финансы) и
@@ -58,6 +61,11 @@ vi.mock('@/api/hr', () => ({
     first_name: 'Иван', last_name: 'Иванов', patronymic: 'Петрович',
     phone: '+7 705 111-22-33', bio: 'Инженер ПТО', avatar_url: '',
   })),
+  // Черновик мастера создания (волна 3) и поиск приказа о приёме.
+  fetchEmployeeDraft: vi.fn(async () => ({ draft: null })),
+  saveEmployeeDraft: vi.fn(async () => ({ draft: null })),
+  deleteEmployeeDraft: vi.fn(async () => undefined),
+  fetchHireCandidates: vi.fn(async () => []),
 }));
 
 vi.mock('@/components/hr/ShareEmployeeDialog', () => ({
@@ -227,37 +235,39 @@ describe('EmployeeFormDialog — секции Т-2', () => {
     // Это и есть headline user story фичи — завести сотрудника вместе с Т-2
     // за один заход. Без этого теста регрессия, уронившая card_t2 из ветки
     // создания, осталась бы зелёной на фронте (её ловит только бэкенд).
+    // Волна 3: создание — мастер, шаги 1→7.
     renderDialog(null);
 
-    // В режиме создания role="combobox" получают 4 элемента: Пользователь,
-    // Статус (это тоже Radix Select — он тоже рендерит role="combobox"),
-    // Отдел, Должность — в этом порядке в DOM. Статус нам не нужен.
-    await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(4));
-    const [userCombo, , departmentCombo, positionCombo] = screen.getAllByRole('combobox');
+    // Шаг 1 — учётная запись: её данные уезжают в поля карточки.
+    await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('combobox'));
+    await act(async () => {
+      fireEvent.click(await screen.findByText(/Иванов Иван/));
+    });
+    await clickNext();
 
-    fireEvent.click(userCombo!);
-    fireEvent.click(await screen.findByText(/Иванов Иван/));
+    // Шаг 2 — ФИО и почта уже из учётки.
+    expect(screen.getByDisplayValue('Иванов')).toBeInTheDocument();
+    await clickNext();
 
-    fireEvent.click(departmentCombo!);
-    fireEvent.click(await screen.findByText('ИТ'));
+    // Шаг 3 — отдел и должность.
+    await pickFromCombobox(0, 'ИТ');
+    await pickFromCombobox(1, 'Инженер');
+    await clickNext();
 
-    fireEvent.click(positionCombo!);
-    fireEvent.click(await screen.findByText('Инженер'));
+    // Шаг 4 — дата приёма. Dialog рендерится в портал document.body.
+    fillHireDate('2024-05-01');
+    await clickNext();
 
-    // Dialog рендерится в портал document.body, а не в container render()-а —
-    // ищем по всему документу.
-    const dateInput = document.querySelector('input[type="date"]');
-    expect(dateInput).toBeTruthy();
-    fireEvent.change(dateInput!, { target: { value: '2024-05-01' } });
-
-    // Заполняем Т-2 поле — секция открыта по умолчанию правами (can
-    // мокнут в true), только раскрываем Collapsible.
-    fireEvent.click(await screen.findByText(/Финансовые данные/));
+    // Шаг 5 — «Финансы».
     await act(async () => {
       fireEvent.change(await screen.findByLabelText(/Оклад|Зарплата/), { target: { value: '600000' } });
     });
+    await clickNext();
+    // Шаг 6 — «Личные данные Т-2» без правок, затем «Проверка».
+    await clickNext();
 
-    save();
+    await clickCreateWhenEnabled();
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     const [payload] = mockCreate.mock.calls[0]!;
@@ -383,15 +393,21 @@ describe('EmployeeFormDialog — PATCH только изменённых пол�
 describe('EmployeeFormDialog — статус при создании (T10-B)', () => {
   const statusTrigger = async () => (await screen.findByText(/Активен/)).closest('button');
 
-  it('без права создания селект статуса недоступен — как отдел и должность', async () => {
-    can.mockImplementation(deny('hr.employees', 'create'));
-    renderDialog(null);
-
-    expect(await statusTrigger()).toBeDisabled();
-  });
+  // Тест «без права создания селект статуса недоступен» заменён осознанно
+  // (волна 3, спека §2.5 AC-9): в мастере без права создания полей нет вовсе —
+  // см. `EmployeeWizard.test.tsx` (AC-30).
 
   it('с правом создания селект открыт, и «Уволен» в ветке создания не закрыт', async () => {
     renderDialog(null);
+    // Шаги 1–3 мастера, статус — на шаге 4 «Приём».
+    await clickNext();
+    fireEvent.change(screen.getByLabelText(/^Фамилия/), { target: { value: 'Иванов' } });
+    fireEvent.change(screen.getByLabelText(/^Имя/), { target: { value: 'Иван' } });
+    fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: 'ivanov@htq.test' } });
+    await clickNext();
+    await pickFromCombobox(0, 'ИТ');
+    await pickFromCombobox(1, 'Инженер');
+    await clickNext();
 
     const trigger = await statusTrigger();
     expect(trigger).not.toBeDisabled();
@@ -403,10 +419,8 @@ describe('EmployeeFormDialog — статус при создании (T10-B)', 
 });
 
 describe('EmployeeFormDialog — досев из аккаунта', () => {
-  /** Открыть комбобокс пользователей и выбрать первого. */
+  /** Открыть комбобокс пользователей (шаг 1 мастера) и выбрать первого. */
   const pickUser = async () => {
-    // Комбобоксов в форме несколько (пользователь, отдел, должность) —
-    // пикер пользователя идёт первым.
     fireEvent.click(screen.getAllByRole('combobox')[0]);
     const option = await screen.findByText(/Иванов Иван/);
     await act(async () => {
@@ -417,6 +431,8 @@ describe('EmployeeFormDialog — досев из аккаунта', () => {
   it('подставляет телефон и био выбранного аккаунта', async () => {
     renderDialog(null);
     await pickUser();
+    // Поля учётки видны на шаге 2.
+    await clickNext();
 
     await waitFor(() => {
       expect(screen.getAllByText(/Подставлено из аккаунта/).length).toBeGreaterThan(0);
@@ -428,13 +444,15 @@ describe('EmployeeFormDialog — досев из аккаунта', () => {
     // Смена выбранного пользователя не должна молча съедать набранный текст —
     // иначе HR потеряет правку, даже не заметив этого.
     renderDialog(null);
-    const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
-    fireEvent.change(textarea, { target: { value: 'Своя заметка' } });
+    await clickNext();
+    fireEvent.change(document.querySelector('textarea') as HTMLTextAreaElement, { target: { value: 'Своя заметка' } });
+    await clickBack();
 
     await pickUser();
+    await clickNext();
 
     await waitFor(() => {
-      expect(textarea.value).toBe('Своя заметка');
+      expect((document.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Своя заметка');
     });
   });
 });
@@ -453,14 +471,30 @@ describe('EmployeeFormDialog — карточка по данным кандид
         </QueryClientProvider>
       </MemoryRouter>,
     );
+    // Мастер открывается на шаге 1 с заполненными полями (волна 3).
+    await clickNext();
     expect(await screen.findByDisplayValue('Серикбаев')).toBeInTheDocument();
     expect(screen.getByDisplayValue('nurlan@example.kz')).toBeInTheDocument();
-    await save();
+    for (let i = 0; i < 5 && !screen.queryByRole('button', { name: /^Создать$/ }); i += 1) await clickNext();
+    await clickCreateWhenEnabled();
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate.mock.calls[0][0]).toMatchObject({
       last_name: 'Серикбаев', first_name: 'Нурлан', middle_name: 'Ержанович',
       department_id: 1, position_id: 2, hire_date: '2030-04-01',
     });
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: 99 }));
+    // Без пропа `draft` черновик не ведётся: флага удаления в теле нет.
+    expect(mockCreate.mock.calls[0][0].discard_draft).toBeUndefined();
+  });
+});
+
+describe('EmployeeFormDialog — правка без мастера (волна 3)', () => {
+  it('в режиме правки нет «Шаг N из M» и «Далее»', async () => {
+    renderDialog(EMPLOYEE);
+
+    expect(await screen.findByRole('button', { name: /^Сохранить$/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Шаг \d+ из \d+/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Далее/ })).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 });

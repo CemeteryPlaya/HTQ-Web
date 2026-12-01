@@ -963,7 +963,61 @@
         "passwordHint": "The password is shown in clear — pass it to the employee. It cannot be viewed later.",
         "mustChangePasswordNotice": "On first sign-in the employee must replace this password with their own — the one you gave stops working.",
         "fromAccount": "Filled in from the account",
-        "readOnlyNotice": "This card is read-only — editing requires HR permissions"
+        "readOnlyNotice": "This card is read-only — editing requires HR permissions",
+        "wizard": {
+          "steps": {
+            "account": "User account",
+            "contacts": "Name and contacts",
+            "placement": "Department and position",
+            "hire": "Hiring",
+            "financial": "Finance",
+            "personal": "Personal data (T-2)",
+            "review": "Review"
+          },
+          "errors": {
+            "firstNameRequired": "Enter the first name"
+          },
+          "orderTitle": {
+            "numbered": "Order {{label}}",
+            "unnumbered": "Unnumbered order of {{date}}"
+          },
+          "progress": "Step {{current}} of {{total}}",
+          "progressLabel": "Progress",
+          "stepsLabel": "Wizard steps",
+          "next": "Next",
+          "back": "Back",
+          "create": "Create",
+          "creating": "Creating…",
+          "collapse": "Minimize",
+          "close": "Close",
+          "loading": "Loading…",
+          "noRight": "Only users with the create permission can add employee records",
+          "draftUnavailable": "The draft is unavailable right now: what you enter will be lost if you close the window",
+          "accountHint": "A user account is optional — you can link it later.",
+          "discardTitle": "Delete the draft?",
+          "discardHint": "What you entered in the wizard will be lost on this and other devices.",
+          "discard": "Delete",
+          "keep": "Keep",
+          "review": {
+            "hint": "Check the data and press “Create”.",
+            "noAccount": "No user account",
+            "sectionFilled": "Fields filled: {{count}}",
+            "sectionEmpty": "Not filled"
+          }
+        },
+        "draft": {
+          "saveFailed": "Draft not saved",
+          "banner": "There is an unfinished employee draft (changed {{when}})",
+          "continue": "Continue",
+          "delete": "Delete",
+          "chooseTitle": "Unfinished draft",
+          "chooseHint": "Continue where you left off or start over — the draft will then be deleted.",
+          "continueDraft": "Continue the draft (step {{step}}, changed {{when}})",
+          "startOver": "Start over",
+          "checking": "Checking the draft…",
+          "deleted": "Draft deleted",
+          "deleteFailed": "Could not delete the draft"
+        }
       },
       "structure": {
         "title": "Company Structure",
