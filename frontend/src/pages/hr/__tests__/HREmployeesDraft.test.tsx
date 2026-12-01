@@ -290,9 +290,12 @@ describe('HREmployees — черновик', () => {
     expect(screen.getByTestId('location').textContent).toBe('');
   });
 
-  it('после создания плашка исчезает', async () => {
+  it('после создания плашка исчезает сразу, не дожидаясь перечитывания черновика', async () => {
     mockFetchDraft.mockResolvedValueOnce({ draft: draft(3, 'Иванов') });
-    mockFetchDraft.mockResolvedValue({ draft: null });
+    // Перечитывание после создания не отвечает: плашку гасит сам ответ создания.
+    mockFetchDraft.mockImplementation(() => (mockCreate.mock.calls.length
+      ? new Promise(() => {})
+      : Promise.resolve({ draft: draft(3, 'Иванов') })));
     renderPage();
     await waitFor(() => expect(banner()).toBeInTheDocument());
     fireEvent.click(bannerButton(/^Продолжить$/));

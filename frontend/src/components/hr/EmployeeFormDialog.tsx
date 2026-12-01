@@ -601,7 +601,12 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
         // Закрытие после успеха — мимо сохранения черновика.
         createdRef.current = true;
         hireOrderToast((saved as EmployeeCreateResult | undefined)?.hire_order);
-        if (sessionKindRef.current === 'ready') queryClient.invalidateQueries({ queryKey: DRAFT_QUERY_KEY });
+        if (sessionKindRef.current === 'ready') {
+          // Черновик удалён в транзакции создания (`discard_draft`): плашка
+          // списка гаснет сразу, не дожидаясь перечитывания.
+          queryClient.setQueryData(DRAFT_QUERY_KEY, { draft: null });
+          queryClient.invalidateQueries({ queryKey: DRAFT_QUERY_KEY });
+        }
       }
       const createdId = (saved as { id?: number } | undefined)?.id;
       if (!editing && onCreated && createdId) onCreated({ id: createdId });
