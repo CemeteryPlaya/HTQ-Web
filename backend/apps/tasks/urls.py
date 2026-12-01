@@ -31,6 +31,8 @@ urlpatterns = [
     path("tasks/", views.tasks_collection),
     path("tasks/stats/", views.task_stats),
     path("tasks/stats", views.task_stats),
+    # Имя файла, поэтому одно написание и без косой; до ``tasks/<int:task_id>``.
+    path("tasks/export.mspdi.xml", views.export_tasks_mspdi),
     path("tasks/<int:task_id>", views.task_detail),
     path("tasks/<int:task_id>/", views.task_detail),
     path("tasks/<int:task_id>/transitions/", views.task_transitions),

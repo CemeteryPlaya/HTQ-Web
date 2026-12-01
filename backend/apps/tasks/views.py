@@ -25,6 +25,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError
 from django.http import HttpResponse
 from django.utils import timezone
+from django.utils.http import content_disposition_header
 
 from htqweb import date_rules
 from htqweb.http import api_view, json_error
@@ -32,6 +33,7 @@ from htqweb.tenancy.context import current_company_or_none
 
 from apps.companies import interface as companies
 
+from . import company_guard
 from . import schemas
 from .services import block_service
 from .services import board_scope
@@ -43,6 +45,7 @@ from .services import equipment_usage_service
 from .services import gantt_service
 from .services import holding_service
 from .services import link_service
+from .services import mspdi_export
 from .services import notification_service
 from .services import plan_fact_service
 from .services import project_link
@@ -423,36 +426,57 @@ def next_task_key(request, project_prefix: str):
 #   read                                  — visibility filter in the service
 # ─────────────────────────────────────────────────────────────────────────
 
+def _task_filters(request) -> tuple[dict, str | None]:
+    """Фильтры и вкладка списка задач из query-строки (волна 4, G-19).
+
+    Один разбор на список (``_list_tasks``) и выгрузку в MS Project
+    (``export_tasks_mspdi``): неверный параметр даёт обеим ручкам один и тот
+    же 422. ``offset``/``limit`` сюда не входят — их разбирает только список,
+    выгрузка их игнорирует. Ошибка — ``_ParamError`` с готовым ответом.
+    """
+    filters = {
+        "status": _str_param(request, "status"),
+        "priority": _str_param(request, "priority"),
+        "task_type": _str_param(request, "task_type"),
+        "task_type_id": _int_param(request, "task_type_id"),
+        "assignee_id": _int_param(request, "assignee_id"),
+        "reporter_id": _int_param(request, "reporter_id"),
+        "supervisor_id": _int_param(request, "supervisor_id"),
+        "department_id": _int_param(request, "department_id"),
+        "project_id": _int_param(request, "project_id"),
+        "project_unset": _bool_param(request, "standalone", False),
+        "roadmap_id": _int_param(request, "roadmap_id"),
+        "roadmap_unset": _bool_param(request, "no_roadmap", False),
+        "site_id": _int_param(request, "site_id"),
+        "site_unset": _bool_param(request, "no_site", False),
+        "site_block_id": _int_param(request, "site_block_id"),
+        "contractor_id": _int_param(request, "contractor_id"),
+        "contractor_unset": _bool_param(request, "own_crew", False),
+        "parent_id": _int_param(request, "parent_id"),
+        "label_id": _int_param(request, "label_id"),
+        "search": _str_param(request, "search"),
+    }
+    tab = _str_param(request, "scope")
+    if tab not in (None, "mine", "department"):
+        raise _ParamError(json_error("scope must be one of: mine, department", 422))
+    return filters, tab
+
+
+def _task_queryset(request, filters: dict, tab: str | None):
+    """Выборка задач списка: видимость вызывающего, фильтры и вкладка
+    ``extra_q``. Одна на подсчёт предела и файл выгрузки (G-19); страницу
+    списка строит ``task_service.list_tasks`` с теми же аргументами."""
+    scope = task_scope.for_request(request)
+    return task_service.filtered_tasks(
+        scope=scope, extra_q=task_service.tab_q(tab, scope), **filters)
+
+
 @api_view(methods=("GET",), module="tasks", level="read")
 def _list_tasks(request):
     try:
         offset = _int_param(request, "offset", 0, minimum=0)
         limit = _int_param(request, "limit", 50, minimum=1, maximum=200)
-        filters = {
-            "status": _str_param(request, "status"),
-            "priority": _str_param(request, "priority"),
-            "task_type": _str_param(request, "task_type"),
-            "task_type_id": _int_param(request, "task_type_id"),
-            "assignee_id": _int_param(request, "assignee_id"),
-            "reporter_id": _int_param(request, "reporter_id"),
-            "supervisor_id": _int_param(request, "supervisor_id"),
-            "department_id": _int_param(request, "department_id"),
-            "project_id": _int_param(request, "project_id"),
-            "project_unset": _bool_param(request, "standalone", False),
-            "roadmap_id": _int_param(request, "roadmap_id"),
-            "roadmap_unset": _bool_param(request, "no_roadmap", False),
-            "site_id": _int_param(request, "site_id"),
-            "site_unset": _bool_param(request, "no_site", False),
-            "site_block_id": _int_param(request, "site_block_id"),
-            "contractor_id": _int_param(request, "contractor_id"),
-            "contractor_unset": _bool_param(request, "own_crew", False),
-            "parent_id": _int_param(request, "parent_id"),
-            "label_id": _int_param(request, "label_id"),
-            "search": _str_param(request, "search"),
-        }
-        tab = _str_param(request, "scope")
-        if tab not in (None, "mine", "department"):
-            raise _ParamError(json_error("scope must be one of: mine, department", 422))
+        filters, tab = _task_filters(request)
     except _ParamError as exc:
         return exc.response
 
@@ -492,6 +516,33 @@ def tasks_collection(request):
     if request.method == "POST":
         return _create_task(request)
     return _method_not_allowed(request)
+
+
+@api_view(methods=("GET",), module="tasks", level="admin")
+def export_tasks_mspdi(request):
+    """Текущий отбор таблицы ``/tasks/list`` файлом MS Project (волна 4, п.9).
+
+    Та же выборка, что у списка (``_task_filters`` + ``_task_queryset``, с
+    вкладкой), но без постраничности: ``offset``/``limit`` не читаются —
+    администратор выгружает план, а не экран. Предел и сборка — атрибутами
+    модуля ``mspdi_export`` в момент запроса (их подменяют тесты).
+    """
+    denied = company_guard.no_company_response(request)
+    if denied is not None:
+        return denied
+    try:
+        filters, tab = _task_filters(request)
+    except _ParamError as exc:
+        return exc.response
+    qs = _task_queryset(request, filters, tab)
+    if qs.order_by().count() > mspdi_export.EXPORT_LIMIT:
+        return json_error(
+            f"В отборе больше {mspdi_export.EXPORT_LIMIT} задач — сузьте отбор", 422)
+    body = mspdi_export.render(mspdi_export.collect(qs), mspdi_export.today())
+    response = HttpResponse(body, content_type="application/xml; charset=utf-8")
+    response["Content-Disposition"] = content_disposition_header(
+        True, mspdi_export.file_name())
+    return response
 
 
 @api_view(methods=("GET",), module="tasks", level="read")
