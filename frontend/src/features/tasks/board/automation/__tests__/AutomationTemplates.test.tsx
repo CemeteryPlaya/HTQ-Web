@@ -248,6 +248,25 @@ describe('«Сохранить как шаблон» и «Мои шаблоны�
     expect(String(withKim[0][1].params.ids).split(',')).toEqual(expect.arrayContaining(['12', '41']));
   });
 
+  it('шаблон с чужой доски: поле и вариант — по снимку ref_names, а не «удалено (#…)» и сырой id', async () => {
+    serve({
+      templates: [template({
+        id: 11, name: 'Чужое поле',
+        actions: [{ type: 'set_field', field_id: 99, mode: 'value', value: 'ab12cd34', days: 0, working: false }],
+        ref_names: {
+          fields: { 99: { name: 'Причина ожидания', type: 'list', options: [{ id: 'ab12cd34', name: 'Ждём поставщика' }] } },
+          templates: {},
+        },
+      })],
+    });
+    renderPage('/tasks/board/department/2/automation/templates');
+    const row = (await screen.findByText('Чужое поле')).closest('li') as HTMLElement;
+    await waitFor(() => expect(within(row).getByText(/«Причина ожидания»/)).toBeInTheDocument());
+    expect(within(row).getByText(/«Ждём поставщика»/)).toBeInTheDocument();
+    expect(within(row).queryByText(/удалено/)).not.toBeInTheDocument();
+    expect(within(row).queryByText(/ab12cd34/)).not.toBeInTheDocument();
+  });
+
   it('переход «Мои шаблоны» → «Правила»: людей шаблонов из кэша в запросе people больше нет', async () => {
     serve({
       items: [rule({ actions: [{ type: 'add_assignee', user_id: 12 }] })],

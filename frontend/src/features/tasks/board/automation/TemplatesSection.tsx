@@ -26,11 +26,40 @@ import { automationUrl, type AutomationSection } from '../boardRoutes';
 import type { SharedBoardKey } from '../types';
 import { automationApi, automationKeys } from './api';
 import { AutomationIcon } from './icons';
-import { useAutomationRefs } from './refs';
+import { useAutomationRefs, type AutomationRefs } from './refs';
 import { sentence } from './render';
-import type { Automation, AutomationKind, AutomationTemplate } from './types';
+import type { Automation, AutomationKind, AutomationTemplate, RefNames } from './types';
 
 const K = 'tasks.automation';
+
+/**
+ * Справочники доски плюс имена из снимка шаблона — для полей и шаблонов
+ * чек-листов, которых на этой доске нет: шаблон с чужой доски читается
+ * «поле «Причина ожидания» значением «Ждём поставщика»», а не «удалено (#1)»
+ * и сырой id варианта. Своё поле доски с тем же id остаётся главным, поэтому
+ * пометка «Уже есть на доске» от снимка не зависит.
+ */
+export function withSnapshotNames(refs: AutomationRefs, refNames: RefNames | null | undefined): AutomationRefs {
+  const known = new Set(refs.fields.map((field) => field.id));
+  const extraFields = Object.entries(refNames?.fields ?? {})
+    .filter(([id]) => !known.has(Number(id)))
+    .map(([id, field]) => ({
+      id: Number(id),
+      board_kind: 'department' as const,
+      board_id: 0,
+      name: field.name,
+      type: field.type,
+      options: (field.options ?? []).map((option) => ({ id: option.id, name: option.name, color: null })),
+      show_on_card: false,
+      position: '',
+    }));
+  const knownTemplates = new Set(refs.templates.map((item) => item.id));
+  const extraTemplates = Object.entries(refNames?.templates ?? {})
+    .filter(([id]) => !knownTemplates.has(id))
+    .map(([id, title]) => ({ id, title, items: [] as string[] }));
+  if (!extraFields.length && !extraTemplates.length) return refs;
+  return { ...refs, fields: [...refs.fields, ...extraFields], templates: [...refs.templates, ...extraTemplates] };
+}
 
 /** Раздел страницы, где живёт автоматизация этого вида. */
 const SECTION_OF_KIND: Record<AutomationKind, AutomationSection> = {
@@ -106,8 +135,8 @@ export function TemplatesSection({ boardKey, templates, loading, automations, ca
       ) : (
         <ul className="space-y-2" aria-label={t(`${K}.sections.templates`)}>
           {templates.map((item) => {
-            const text = sentence(t, refs, item);
-            const already = refs.ready && present.has(`${item.kind}|${text}`);
+            const text = sentence(t, withSnapshotNames(refs, item.ref_names), item);
+            const already = refs.ready && present.has(`${item.kind}|${sentence(t, refs, item)}`);
             return (
               <li key={item.id} className="rounded-lg border bg-card p-3 shadow-sm">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
