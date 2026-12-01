@@ -2928,6 +2928,13 @@
     }
   },
   "tasks": {
+    "mspdiExport": {
+      "button": "Export → MS Project",
+      "busy": "Exporting…",
+      "hint": "The whole filtered selection — for MS Project (XML)",
+      "exportError": "Could not export the tasks",
+      "unavailable": "Export is unavailable right now (503): a required module is off — for example, the production calendar — or the server is overloaded. Try again later or contact the administrator"
+    },
     "claim": {
       "action": "Take on",
       "success": "You took the task on",

@@ -16,6 +16,7 @@ import type {
   ProjectBoardCreate, ProjectLinkCandidate, TaskTransferBody,
 } from '@/types/tasks';
 import i18next from '@/i18n';
+import { saveBlob } from '@/lib/download';
 import { humanizeNotificationCode } from '@/lib/notifications/notificationCodes';
 
 const BASE = `${API_ENDPOINTS.tasks}/`;
@@ -728,6 +729,57 @@ export const fetchTasks = async (params?: Record<string, string>): Promise<Task[
   const res = await api.get(`${BASE}tasks/${query}`);
   return unwrap<Task>(res.data).map(normalizeTask);
 };
+
+/**
+ * Ошибка запроса файла (`responseType: 'blob'`) с читаемым телом.
+ *
+ * У такого запроса тело ошибки — тоже `Blob`, и `reportApiError` `detail`
+ * сервера в нём не видит. Три ветки (спека волны 4, §2.4 п.1):
+ * (а) тело — `Blob` с JSON → та же ошибка, `response.data` — разобранный объект;
+ * (б) тело не `Blob` или не JSON (HTML шлюза, пустое) → как есть;
+ * (в) `response` нет — 5xx, свёрнутая перехватчиком, или сеть: у 503 — свой
+ *     текст выгрузки (почти всегда выключенный производственный календарь),
+ *     прочее — как есть.
+ */
+async function readableExportError(error: unknown): Promise<unknown> {
+  const shape = error as { response?: { data?: unknown }; status?: number } | null;
+  if (shape && typeof shape === 'object' && shape.response) {
+    const data = shape.response.data;
+    if (typeof Blob === 'undefined' || !(data instanceof Blob)) return error;
+    try {
+      const parsed: unknown = JSON.parse(await data.text());
+      if (!parsed || typeof parsed !== 'object') return error;
+      shape.response.data = parsed;
+    } catch {
+      // Не JSON — ветка (б): разбор не бросает своего исключения.
+    }
+    return error;
+  }
+  if (shape && typeof shape === 'object' && shape.status === 503) {
+    return Object.assign(
+      new Error(i18next.t(
+        'tasks.mspdiExport.unavailable',
+        'Выгрузка сейчас недоступна (503): выключен нужный модуль — например, производственный календарь — или сервер перегружен. Попробуйте позже или обратитесь к администратору',
+      )),
+      { status: 503, isServerError: true },
+    );
+  }
+  return error;
+}
+
+/**
+ * Выгрузка текущего отбора таблицы задач в MS Project (MSPDI XML): те же
+ * параметры, что у `fetchTasks`, без постраничности (волна 4, п.9).
+ */
+export async function downloadTasksMspdi(params: Record<string, string>, fileName: string): Promise<void> {
+  let res;
+  try {
+    res = await api.get(`${BASE}tasks/export.mspdi.xml${buildQuery(params, TASK_FIELD_ALIASES)}`, { responseType: 'blob' });
+  } catch (error) {
+    throw await readableExportError(error);
+  }
+  saveBlob(res.data as Blob, fileName);
+}
 
 export const fetchTask = async (id: number): Promise<Task> => {
   const res = await api.get<Task>(`${BASE}tasks/${id}/`);

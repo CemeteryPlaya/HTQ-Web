@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { format } from 'date-fns';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -19,10 +20,10 @@ import { toast } from 'sonner';
 import { reportApiError } from '@/lib/apiError';
 import {
   Plus, Search, Filter, AlertCircle, ArrowUpDown,
-  Bug, BookOpen, Layers, CheckSquare, ListTodo, Edit, Trash2
+  Bug, BookOpen, Layers, CheckSquare, ListTodo, Edit, Trash2, Download,
 } from 'lucide-react';
 import {
-  fetchTasks, createTask, deleteTask,
+  fetchTasks, downloadTasksMspdi, createTask, deleteTask,
   fetchLabels, fetchProjects, fetchSites, fetchTaskTypes, fetchContractors,
 } from '@/api/tasks';
 import { fetchDepartments, fetchEmployeeUsers } from '@/api/hr';
@@ -119,6 +120,23 @@ const HRTasks: React.FC = () => {
     queryFn: () => fetchTasks(params),
   });
 
+  /* выгрузка в MS Project — тот же отбор, что у таблицы, без постраничности */
+  const [exporting, setExporting] = useState(false);
+  const exportingRef = useRef(false);
+  const exportMspdi = async () => {
+    if (exportingRef.current) return;
+    exportingRef.current = true;
+    setExporting(true);
+    try {
+      await downloadTasksMspdi(params, `tasks-${format(new Date(), 'yyyy-MM-dd')}.xml`);
+    } catch (err) {
+      reportApiError(err, t('tasks.mspdiExport.exportError', 'Не удалось выгрузить задачи'));
+    } finally {
+      exportingRef.current = false;
+      setExporting(false);
+    }
+  };
+
   const { data: departments = [] } = useQuery({
     queryKey: ['hr-departments'],
     queryFn: fetchDepartments,
@@ -213,6 +231,20 @@ const HRTasks: React.FC = () => {
               title={t('hr.tasks.filters')}
             >
               <Filter className="h-4 w-4" />
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={exportMspdi}
+              disabled={exporting}
+              className="h-9 gap-2 rounded-xl text-xs"
+              title={t('tasks.mspdiExport.hint', 'Вся выборка по фильтрам — для MS Project (XML)')}
+            >
+              <Download className="h-4 w-4" />
+              {exporting
+                ? t('tasks.mspdiExport.busy', 'Выгрузка…')
+                : t('tasks.mspdiExport.button', 'Экспорт → MS Project')}
             </Button>
 
             <div className="text-xs font-semibold text-muted-foreground whitespace-nowrap hidden md:block">

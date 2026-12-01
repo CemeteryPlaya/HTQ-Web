@@ -28,8 +28,9 @@ vi.mock('@/features/tasks/board/card/StandaloneCardModal', async () => {
 });
 
 const fetchTasks = vi.hoisted(() => vi.fn());
+const downloadTasksMspdi = vi.hoisted(() => vi.fn());
 vi.mock('@/api/tasks', () => ({
-  fetchTasks, createTask: vi.fn(), deleteTask: vi.fn(),
+  fetchTasks, downloadTasksMspdi, createTask: vi.fn(), deleteTask: vi.fn(),
   fetchLabels: vi.fn().mockResolvedValue([]), fetchProjects: vi.fn().mockResolvedValue([]),
   fetchSites: vi.fn().mockResolvedValue([]), fetchTaskTypes: vi.fn().mockResolvedValue([]),
   fetchContractors: vi.fn().mockResolvedValue([]),
@@ -48,6 +49,7 @@ const TASK = {
 beforeEach(() => {
   vi.clearAllMocks();
   fetchTasks.mockResolvedValue([TASK]);
+  downloadTasksMspdi.mockResolvedValue(undefined);
 });
 
 describe('HRTasks', () => {
@@ -161,6 +163,80 @@ describe('HRTasks', () => {
       expect(assignees.textContent).toContain('Аханов');
       expect(assignees.textContent).toContain('Бекова');
       expect(author.textContent).toContain('Петров');
+    });
+  });
+
+  // Выгрузка текущего отбора в MS Project (волна 4, п.9; спека §2.4 AC-1…AC-3).
+  describe('«Экспорт → MS Project»', () => {
+    const exportButton = () => screen.getByRole('button', { name: /MS Project|Выгрузка/ });
+    const comboboxWith = (text: string) => {
+      const box = screen.getAllByRole('combobox').find((el) => el.textContent?.includes(text));
+      expect(box).toBeDefined();
+      return box as HTMLElement;
+    };
+
+    it('«Экспорт → MS Project» шлёт объект последнего fetchTasks и имя tasks-2026-12-01.xml', async () => {
+      vi.setSystemTime(new Date('2026-12-01T12:00:00'));
+      try {
+        const { fetchProjects } = await import('@/api/tasks');
+        vi.mocked(fetchProjects).mockResolvedValueOnce(
+          [{ id: 9, name: 'ЖК Нурлы', color: '#123456' }] as never,
+        );
+        const user = userEvent.setup();
+        renderWithProviders(<HRTasks />, { route: '/tasks/list' });
+        await screen.findByText('Проверить акты');
+
+        await user.click(comboboxWith('Все статусы'));
+        await user.click(await screen.findByRole('option', { name: 'В работе' }));
+        await user.click(screen.getByTitle('Фильтры'));
+        await user.click(comboboxWith('Все проекты'));
+        await user.click(await screen.findByRole('option', { name: 'ЖК Нурлы' }));
+        await waitFor(() => expect(fetchTasks).toHaveBeenLastCalledWith({ status: 'in_progress', project: '9' }));
+
+        await user.click(exportButton());
+        await waitFor(() => expect(downloadTasksMspdi).toHaveBeenCalledTimes(1));
+        expect(downloadTasksMspdi).toHaveBeenCalledWith(fetchTasks.mock.lastCall?.[0], 'tasks-2026-12-01.xml');
+        expect(downloadTasksMspdi.mock.calls[0][0]).toEqual({ status: 'in_progress', project: '9' });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('во время выгрузки кнопка недоступна, двойной клик — один вызов', async () => {
+      let finish: () => void = () => {};
+      downloadTasksMspdi.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+      const user = userEvent.setup();
+      renderWithProviders(<HRTasks />, { route: '/tasks/list' });
+      await screen.findByText('Проверить акты');
+      expect(exportButton()).toHaveAttribute('title', 'Вся выборка по фильтрам — для MS Project (XML)');
+
+      await user.dblClick(exportButton());
+      expect(downloadTasksMspdi).toHaveBeenCalledTimes(1);
+      expect(exportButton()).toBeDisabled();
+      expect(exportButton()).toHaveTextContent('Выгрузка…');
+
+      finish();
+      await waitFor(() => expect(exportButton()).toBeEnabled());
+      expect(exportButton()).toHaveTextContent('Экспорт → MS Project');
+      expect(downloadTasksMspdi).toHaveBeenCalledTimes(1);
+    });
+
+    it('разобранная 422 → тост с текстом сервера, кнопка снова доступна', async () => {
+      const { toast } = await import('sonner');
+      const toastError = vi.spyOn(toast, 'error');
+      try {
+        const detail = 'В отборе больше 5000 задач — сузьте отбор';
+        downloadTasksMspdi.mockRejectedValueOnce({ response: { status: 422, data: { detail } } });
+        const user = userEvent.setup();
+        renderWithProviders(<HRTasks />, { route: '/tasks/list' });
+        await screen.findByText('Проверить акты');
+
+        await user.click(exportButton());
+        await waitFor(() => expect(toastError).toHaveBeenCalledWith(detail, undefined));
+        await waitFor(() => expect(exportButton()).toBeEnabled());
+      } finally {
+        toastError.mockRestore();
+      }
     });
   });
 });
