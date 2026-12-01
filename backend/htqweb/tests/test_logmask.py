@@ -57,3 +57,26 @@ def test_mask_file_share_paths(raw, masked):
 ])
 def test_mask_leaves_neighbours(text):
     assert mask(text) == text
+
+
+# ── ссылки на шаблоны автоматизации (волна 4, R4.3, спека §2.3 п.9, AC-30) ────
+
+TEMPLATE_TOKEN = "AbC_123-tok0123456789abcdefghijklmnopqrstu"
+
+
+def test_mask_automation_template_paths():
+    assert mask(f"Not Found: /api/tasks/v1/automation-templates/shared/{TEMPLATE_TOKEN}/copy") == (
+        "Not Found: /api/tasks/v1/automation-templates/shared/***/copy")
+    assert mask(f"/tasks/automation/shared/{TEMPLATE_TOKEN}") == "/tasks/automation/shared/***"
+    for text in ("/api/tasks/v1/automation-templates/5/share",
+                 "/api/tasks/v1/boards/automation/7"):
+        assert mask(text) == text
+
+
+def test_django_request_record_masked_for_templates(caplog):
+    caplog.set_level(logging.WARNING, logger="django.request")
+    path = f"/api/tasks/v1/automation-templates/shared/{TEMPLATE_TOKEN}/copy"
+    logging.getLogger("django.request").warning("Not Found: %s", path)
+    messages = [r.getMessage() for r in caplog.records if r.name == "django.request"]
+    assert messages == ["Not Found: /api/tasks/v1/automation-templates/shared/***/copy"]
+    assert TEMPLATE_TOKEN not in caplog.text

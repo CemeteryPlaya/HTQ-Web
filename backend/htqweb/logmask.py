@@ -15,6 +15,11 @@ Django пишет путь каждого ответа 4xx/5xx в логгер `
 ``/api/hr/v1/public/files/<token>``. Префиксы подобраны так, чтобы не задеть
 соседей: ``department-files/shared-with-me`` и ``/api/hr/v1/public/org/<…>``
 (оргссылки — другой пункт) под них не попадают.
+
+С волны 4 (R4.3) — токен ссылки на шаблон автоматизации: JWT-ручки
+``/api/tasks/v1/automation-templates/shared/<token>[/copy]`` и страница
+``/tasks/automation/shared/<token>``. Соседи ``automation-templates/<id>/share``
+и ``boards/automation/<id>`` под префиксы не попадают.
 """
 
 from __future__ import annotations
@@ -23,7 +28,8 @@ import logging
 import re
 
 #: Сегмент пути после префикса — секрет, вместо него ``***``.
-_SECRET_PATH = re.compile(r"(/supplier/|/s/f/|/shared-files/|/public/files/)[^/\s?#\"']+")
+_SECRET_PATH = re.compile(r"(/supplier/|/s/f/|/shared-files/|/public/files/|/automation-templates/shared/"
+    r"|/tasks/automation/shared/)[^/\s?#\"']+")
 
 
 def mask(text: str) -> str:

@@ -2272,3 +2272,19 @@ class HoldingTotals(BaseModel):
 class HoldingProjectsOut(BaseModel):
     companies: list[HoldingCompanyRow]
     totals: HoldingTotals
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# Шаблоны автоматизации (волна 4, п.12). Вывод шаблона, общей ссылки и
+# черновика собирает ``services/automation/templates.py`` словарями: шаги в
+# них — сырой JSON каталога, а не его модели.
+# ─────────────────────────────────────────────────────────────────────────
+
+class AutomationTemplateFromRuleIn(BaseModel):
+    """Тело ``POST boards/automation/<id>/to-template``: пустое имя — имя
+    правила. Разбирается ПОСЛЕ проверки компании (G-20), поэтому вью не
+    объявляет ``api_view(body=…)``."""
+
+    model_config = {"extra": "forbid"}
+
+    name: str | None = Field(default=None, max_length=200)

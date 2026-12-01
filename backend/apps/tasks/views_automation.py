@@ -4,13 +4,15 @@
 
 from __future__ import annotations
 
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
+from pydantic import ValidationError
 
-from htqweb.http import api_view, json_error
+from htqweb.http import api_view, json_error, validation_detail
 
+from . import company_guard
 from . import schemas
 from .services import board_service
-from .services.automation import buttons, catalog, presets, rules, suggestions
+from .services.automation import buttons, catalog, presets, rules, suggestions, templates
 
 
 def _method_not_allowed(request):
@@ -158,6 +160,91 @@ def automation_detail(request, rule_id: int):
 @api_view(methods=("POST",), status=201, module="tasks", level="write")
 def automation_copy(request, rule_id: int):
     return rules.copy(request, rule_id)
+
+
+# ── шаблоны автоматизации (волна 4, п.12) ───────────────────────────────
+#
+# Первая строка каждой ручки — ``company_guard.no_company_response`` (G-20):
+# без контекста компании таблиц ``tasks_*`` нет, токен ссылки не ищется, тело
+# не разбирается. Поэтому ``api_view(body=…)`` здесь нет — тело разбирается
+# после проверки.
+
+@api_view(methods=("POST",), status=201, module="tasks", level="write")
+def automation_to_template(request, rule_id: int):
+    denied = company_guard.no_company_response(request)
+    if denied is not None:
+        return denied
+    try:
+        data = schemas.AutomationTemplateFromRuleIn.model_validate_json(request.body or b"{}")
+    except ValidationError as exc:
+        return JsonResponse({"detail": validation_detail(exc)}, status=422)
+    return templates.from_rule(request, rule_id, data.name)
+
+
+@api_view(methods=("GET",), module="tasks", level="read")
+def automation_templates(request):
+    denied = company_guard.no_company_response(request)
+    if denied is not None:
+        return denied
+    return templates.list_own(request.token.user_id)
+
+
+@api_view(methods=("DELETE",), module="tasks", level="write")
+def automation_template_detail(request, template_id: int):
+    denied = company_guard.no_company_response(request)
+    if denied is not None:
+        return denied
+    templates.delete_own(request.token.user_id, template_id)
+    return HttpResponse(status=204)
+
+
+@api_view(methods=("POST",), module="tasks", level="write")
+def _automation_template_share_post(request, template_id: int):
+    denied = company_guard.no_company_response(request)
+    if denied is not None:
+        return denied
+    return templates.share(request.token.user_id, template_id)
+
+
+@api_view(methods=("DELETE",), module="tasks", level="write")
+def _automation_template_share_delete(request, template_id: int):
+    denied = company_guard.no_company_response(request)
+    if denied is not None:
+        return denied
+    templates.unshare(request.token.user_id, template_id)
+    return HttpResponse(status=204)
+
+
+def automation_template_share(request, template_id: int):
+    if request.method == "POST":
+        return _automation_template_share_post(request, template_id=template_id)
+    if request.method == "DELETE":
+        return _automation_template_share_delete(request, template_id=template_id)
+    return _method_not_allowed(request)
+
+
+@api_view(methods=("GET",), module="tasks", level="read")
+def automation_template_shared(request, token: str):
+    denied = company_guard.no_company_response(request)
+    if denied is not None:
+        return denied
+    return templates.shared(request, token)
+
+
+@api_view(methods=("POST",), status=201, module="tasks", level="write")
+def automation_template_shared_copy(request, token: str):
+    denied = company_guard.no_company_response(request)
+    if denied is not None:
+        return denied
+    return templates.copy_shared(request, token)
+
+
+@api_view(methods=("GET",), module="tasks", level="read")
+def automation_template_draft(request, template_id: int):
+    denied = company_guard.no_company_response(request)
+    if denied is not None:
+        return denied
+    return templates.draft(request, template_id, request.GET.get("board"))
 
 
 # ── кнопка на карточке ──────────────────────────────────────────────────

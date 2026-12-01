@@ -1518,6 +1518,43 @@ class AutomationRule(models.Model):
                                 name="ix_automation_board")]
 
 
+class AutomationTemplate(models.Model):
+    """Личный шаблон автоматизации (волна 4, п.12): копия правила, которую
+    владелец передаёт коллеге ссылкой и применяет к другой доске через
+    конструктор.
+
+    Компания — схемой (тенантная аппка), поля компании нет. ``payload`` —
+    ``{trigger, conditions, actions}`` правила как есть; ``ref_names`` —
+    снимок имён своих полей (с вариантами) и шаблонов чек-листов доски-
+    источника для превью — на другой доске этих ``id`` нет. ``source_rule_id``
+    без FK: правило могут удалить, шаблон остаётся. Ссылка — токен,
+    в базе только его SHA-256 (``share_token_hash``); перевыпуск заменяет
+    хеш, и старая ссылка перестаёт открываться.
+    """
+
+    owner_id = models.IntegerField(db_index=True)
+    name = models.CharField(max_length=200)
+    kind = models.CharField(max_length=16, choices=AutomationKind.choices)
+    icon = models.CharField(max_length=32, blank=True, default="")
+    payload = models.JSONField(default=dict, blank=True)
+    ref_names = models.JSONField(default=dict, blank=True)
+    source_rule_id = models.IntegerField(null=True, blank=True)
+    share_token_hash = models.CharField(max_length=64, null=True, blank=True)
+    shared_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+    updated_at = models.DateTimeField(auto_now=True, db_default=Now())
+
+    class Meta:
+        verbose_name = "Шаблон автоматизации"
+        verbose_name_plural = "Шаблоны автоматизации"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["share_token_hash"],
+                condition=models.Q(share_token_hash__isnull=False),
+                name="uq_tasks_automation_template_share"),
+        ]
+
+
 class AutomationRunStatus(models.TextChoices):
     OK = "ok"
     NO_MATCH = "no_match"

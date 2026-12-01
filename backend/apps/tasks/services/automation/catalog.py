@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, model_validator
@@ -223,13 +225,17 @@ class ScheduleTrigger(_Spec):
         return self
 
 
-TRIGGERS_BY_KIND = {
-    AutomationKind.RULE: TypeAdapter(RuleTrigger),
-    AutomationKind.CARD_BUTTON: TypeAdapter(CardButtonTrigger),
-    AutomationKind.BOARD_BUTTON: TypeAdapter(BoardButtonTrigger),
-    AutomationKind.DUE: TypeAdapter(DueTrigger),
-    AutomationKind.SCHEDULE: TypeAdapter(ScheduleTrigger),
+#: Тип триггера каждого вида автоматизации — один источник для адаптеров
+#: ``TRIGGERS_BY_KIND`` и для сторожа полноты ``REF_PLACES`` (волна 4, AC-27).
+TRIGGER_TYPES: dict[AutomationKind, type] = {
+    AutomationKind.RULE: RuleTrigger,
+    AutomationKind.CARD_BUTTON: CardButtonTrigger,
+    AutomationKind.BOARD_BUTTON: BoardButtonTrigger,
+    AutomationKind.DUE: DueTrigger,
+    AutomationKind.SCHEDULE: ScheduleTrigger,
 }
+
+TRIGGERS_BY_KIND = {kind: TypeAdapter(trigger) for kind, trigger in TRIGGER_TYPES.items()}
 
 
 # ── условия ─────────────────────────────────────────────────────────────
@@ -787,52 +793,241 @@ def _check_field_use(field: BoardField, use: str, spec) -> None:
         need(kind == BoardFieldType.DATE, "не дата")
 
 
+# ── места ссылок (волна 4, п.12; спека §2.3 п.7, G-18) ─────────────────
+
+def _param(step, name: str):
+    """Параметр шага — у модели Pydantic и у dict нормализованного JSON."""
+    if isinstance(step, dict):
+        return step.get(name)
+    return getattr(step, name, None)
+
+
+def _always(step) -> bool:
+    return True
+
+
+def _not_null(name: str):
+    return lambda step: _param(step, name) is not None
+
+
+def _filled(name: str):
+    return lambda step: bool(_param(step, name))
+
+
+def _equals(name: str, *values):
+    return lambda step: _param(step, name) in values
+
+
+@dataclass(frozen=True)
+class RefPlace:
+    """Место ссылки в шаге автоматизации.
+
+    ``ref`` — вид ссылки: ``label|user|field|option|template``; ``many`` —
+    список; ``use`` — употребление поля для ``_check_field_use`` (только у
+    ``field``); ``when`` — когда место читает ``_collect``; ``shown`` — когда
+    место видно во фразе конструктора (``show`` слота в ``phrases.ts``);
+    ``resets`` — параметры того же шага, что уходят в ``None`` вместе с ним;
+    ``field_param`` — у ``option``: параметр поля, чей это вариант.
+    """
+
+    role: str
+    types: frozenset[str]
+    param: str
+    ref: str
+    many: bool = False
+    use: str | None = None
+    when: Callable = _always
+    shown: Callable = _always
+    resets: tuple[str, ...] = ()
+    field_param: str | None = None
+
+
+def _place(role, types, param, ref, **kw) -> RefPlace:
+    return RefPlace(role, frozenset(types), param, ref, **kw)
+
+
+#: Одна таблица мест ссылок: по ней ``_collect`` собирает ссылки при
+#: сохранении, а ``strip_foreign`` вычищает чужие из черновика шаблона. Её
+#: полноту сторожит обход моделей каталога (``test_automation_ref_places``).
+REF_PLACES: tuple[RefPlace, ...] = (
+    _place("trigger", ("label_added", "label_removed"), "label_id", "label",
+           when=_not_null("label_id")),
+    _place("trigger", ("assignee_added", "assignee_removed"), "user_id", "user",
+           when=_not_null("user_id")),
+    _place("trigger", ("field_changed",), "field_id", "field", use="trigger",
+           resets=("op", "value")),
+    _place("trigger", ("field_changed",), "value", "option", field_param="field_id",
+           when=_equals("op", "equals"), shown=_equals("op", "equals", "gt", "lt")),
+    _place("condition", ("has_label",), "label_id", "label"),
+    _place("condition", ("field",), "field_id", "field", use="condition",
+           resets=("op", "value")),
+    _place("condition", ("field",), "value", "option", field_param="field_id",
+           when=_equals("op", "equals"), shown=_equals("op", "equals", "gt", "lt")),
+    _place("condition", ("assigned",), "user_id", "user", when=_not_null("user_id"),
+           shown=_equals("who", "user", "only_user")),
+    _place("condition", ("actor",), "user_id", "user", when=_not_null("user_id"),
+           shown=_equals("op", "is", "is_not")),
+    _place("action", ("add_label", "remove_label"), "label_id", "label"),
+    _place("action", ("add_assignee", "remove_assignee"), "user_id", "user"),
+    _place("action", ("random_assignee", "round_robin_assignee", "notify"), "user_ids", "user",
+           many=True),
+    _place("action", ("set_supervisor",), "user_id", "user", when=_not_null("user_id"),
+           shown=_equals("who", "user")),
+    _place("action", ("add_checklist",), "template_id", "template", when=_filled("template_id")),
+    _place("action", ("create_task",), "label_ids", "label", many=True),
+    _place("action", ("create_task",), "assignee_ids", "user", many=True),
+    _place("action", ("create_task",), "template_id", "template", when=_filled("template_id")),
+    _place("action", ("create_subtask",), "template_id", "template",
+           when=_filled("template_id")),
+    _place("action", ("set_field",), "field_id", "field", use="set", resets=("value",)),
+    _place("action", ("set_field",), "value", "option", field_param="field_id",
+           when=_equals("mode", "value"), shown=_equals("mode", "value")),
+    _place("action", ("clear_field",), "field_id", "field", use="clear"),
+    _place("action", ("increment_field",), "field_id", "field", use="increment"),
+    _place("action", ("shift_field_date",), "field_id", "field", use="shift_date"),
+    _place("action", ("set_due",), "field_id", "field", use="due_from",
+           when=_equals("mode", "field"), shown=_equals("mode", "field")),
+    _place("action", ("sort_column",), "field_id", "field", use="sort",
+           when=_equals("by", "field"), shown=_equals("by", "field")),
+)
+
+_PLACES_BY_STEP: dict[tuple[str, str], list[RefPlace]] = {}
+for _ref_place in REF_PLACES:
+    for _step_type in _ref_place.types:
+        _PLACES_BY_STEP.setdefault((_ref_place.role, _step_type), []).append(_ref_place)
+
+
+def _places(role: str, step) -> list[RefPlace]:
+    return _PLACES_BY_STEP.get((role, _param(step, "type") or ""), [])
+
+
+def _steps(trigger, conditions, actions):
+    """Шаги автоматизации по порядку обхода: ``(роль, путь, шаг)``."""
+    yield "trigger", "trigger", trigger
+    for index, condition in enumerate(conditions):
+        yield "condition", f"conditions.{index}", condition
+    for index, action in enumerate(actions):
+        yield "action", f"actions.{index}", action
+
+
 def _collect(refs: _Refs, trigger, conditions, actions) -> None:
-    trigger_type = getattr(trigger, "type", "")
-    if trigger_type in ("label_added", "label_removed") and trigger.label_id is not None:
-        refs.labels.add(trigger.label_id)
-    if trigger_type in ("assignee_added", "assignee_removed") and trigger.user_id is not None:
-        refs.users.add(trigger.user_id)
-    if trigger_type == "field_changed":
-        refs.field(trigger.field_id, "trigger", trigger)
-    for condition in conditions:
-        if condition.type == "has_label":
-            refs.labels.add(condition.label_id)
-        elif condition.type == "field":
-            refs.field(condition.field_id, "condition", condition)
-        elif condition.type in ("assigned", "actor") and condition.user_id is not None:
-            refs.users.add(condition.user_id)
-    for action in actions:
-        kind = action.type
-        if kind in ("add_label", "remove_label"):
-            refs.labels.add(action.label_id)
-        elif kind in ("add_assignee", "remove_assignee"):
-            refs.users.add(action.user_id)
-        elif kind in ("random_assignee", "round_robin_assignee", "notify"):
-            refs.users.update(action.user_ids)
-        elif kind == "set_supervisor" and action.user_id is not None:
-            refs.users.add(action.user_id)
-        elif kind == "add_checklist" and action.template_id:
-            refs.templates.add(action.template_id)
-        elif kind == "create_task":
-            refs.labels.update(action.label_ids)
-            refs.users.update(action.assignee_ids)
-            if action.template_id:
-                refs.templates.add(action.template_id)
-        elif kind == "create_subtask" and action.template_id:
-            refs.templates.add(action.template_id)
-        elif kind == "set_field":
-            refs.field(action.field_id, "set", action)
-        elif kind == "clear_field":
-            refs.field(action.field_id, "clear", action)
-        elif kind == "increment_field":
-            refs.field(action.field_id, "increment", action)
-        elif kind == "shift_field_date":
-            refs.field(action.field_id, "shift_date", action)
-        elif kind == "set_due" and action.mode == "field":
-            refs.field(action.field_id, "due_from", action)
-        elif kind == "sort_column" and action.by == "field":
-            refs.field(action.field_id, "sort", action)
+    """Ссылки разобранной автоматизации — по ``REF_PLACES`` при ``when``
+    строки. Строки вариантов (``option``) не читаются: вариант сверяет
+    ``_check_field_use`` по употреблению поля."""
+    for role, _path, step in _steps(trigger, conditions, actions):
+        for place in _places(role, step):
+            if place.ref == "option" or not place.when(step):
+                continue
+            value = _param(step, place.param)
+            if place.ref == "field":
+                refs.field(value, place.use, step)
+                continue
+            target = {"label": refs.labels, "user": refs.users,
+                      "template": refs.templates}[place.ref]
+            if place.many:
+                target.update(value)
+            else:
+                target.add(value)
+
+
+def parse_steps(kind: str, payload: dict, *, message: str) -> tuple:
+    """Шаги шаблона или правила → модели текущего каталога. Не разобрались
+    (каталог менялся, а шаблон живёт бессрочно) — 422
+    ``automation_template_outdated`` с ``message``, без частичного результата."""
+    try:
+        trigger = TRIGGERS_BY_KIND[kind].validate_python(payload.get("trigger"))
+        conditions = _CONDITIONS.validate_python(payload.get("conditions", []))
+        actions = _ACTIONS.validate_python(payload.get("actions", []))
+    except (KeyError, AttributeError, ValidationError) as exc:
+        raise DomainError("automation_template_outdated", message, status=422) from exc
+    return trigger, conditions, actions
+
+
+TEMPLATE_OUTDATED = "Шаблон сохранён в прежнем виде автоматизаций — сохраните его заново с доски"
+
+
+def _option_valid(field: BoardField, value) -> bool:
+    try:
+        board_fields.parse_value(field, value)
+    except DomainError:
+        return False
+    return True
+
+
+def strip_foreign(board, kind: str, payload: dict) -> tuple:
+    """Черновик шаблона для доски ``board``: чужие ссылки → ``None``/вон из
+    списка (спека §2.3 п.7). ``payload`` разбирается текущим каталогом
+    (неразборчивый — 422 ``automation_template_outdated``), вычистка идёт по
+    нормализованному JSON-копии, в базу ничего не пишется. Проверяется каждое
+    непустое значение места независимо от ``when`` и ``shown`` (вариант — только
+    при своём ``when``); в ``removed`` — строки только видимых мест.
+
+    → ``(trigger, conditions, actions, removed)``."""
+    trigger_spec, condition_specs, action_specs = parse_steps(kind, payload,
+                                                              message=TEMPLATE_OUTDATED)
+    trigger = trigger_spec.model_dump(mode="json")
+    conditions = [spec.model_dump(mode="json") for spec in condition_specs]
+    actions = [spec.model_dump(mode="json") for spec in action_specs]
+
+    wanted: dict[str, set] = {"label": set(), "user": set(), "field": set(), "template": set()}
+    for role, _path, step in _steps(trigger, conditions, actions):
+        for place in _places(role, step):
+            if place.ref == "option":
+                continue
+            value = _param(step, place.param)
+            wanted[place.ref].update(value if place.many else
+                                     ([value] if value not in (None, "") else []))
+    labels = (set(Label.objects.filter(pk__in=wanted["label"]).values_list("pk", flat=True))
+              if wanted["label"] else set())
+    slug = current_company_or_none()
+    users = (set(companies.active_member_ids(slug)) if wanted["user"] and slug
+             else set(wanted["user"]))
+    fields = {field.pk: field for field in BoardField.objects.filter(
+        pk__in=[fid for fid in wanted["field"] if isinstance(fid, int)],
+        board_kind=board.kind, board_id=board.id)} if wanted["field"] else {}
+    templates = set()
+    if wanted["template"]:
+        row = BoardSettings.objects.filter(board_kind=board.kind, board_id=board.id).first()
+        templates = {item["id"] for item in board_fields.templates_of(row)}
+    known = {"label": labels, "user": users, "field": set(fields), "template": templates}
+
+    removed: list[dict] = []
+    for role, path, step in _steps(trigger, conditions, actions):
+        before = dict(step)
+        for place in _places(role, step):
+            shown = place.shown(before)
+            value = _param(step, place.param)
+            where = f"{path}.{place.param}"
+            if place.ref == "option":
+                if value is None or not place.when(before):
+                    continue
+                field = fields.get(_param(step, place.field_param))
+                if field is None or field.field_type != BoardFieldType.LIST:
+                    continue
+                if not _option_valid(field, value):
+                    step[place.param] = None
+                    if shown:
+                        removed.append({"path": where, "ref": "option", "id": str(value),
+                                        "required": True})
+                continue
+            if place.many:
+                kept = [item for item in value or [] if item in known[place.ref]]
+                gone = [item for item in value or [] if item not in known[place.ref]]
+                if gone:
+                    step[place.param] = kept
+                    if shown:
+                        removed.extend({"path": where, "ref": place.ref, "id": item,
+                                        "required": not kept} for item in gone)
+                continue
+            if value in (None, "") or value in known[place.ref]:
+                continue
+            step[place.param] = None
+            for name in place.resets:
+                if name in step:
+                    step[name] = None
+            if shown:
+                removed.append({"path": where, "ref": place.ref, "id": value, "required": True})
+    return trigger, conditions, actions, removed
 
 
 # ── логика автоматизации (спецификация §11) ─────────────────────────────
