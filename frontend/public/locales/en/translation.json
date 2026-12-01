@@ -1005,6 +1005,45 @@
             "sectionEmpty": "Not filled"
           }
         },
+        "hireOrder": {
+          "title": "Hiring order",
+          "checking": "Checking whether a hiring order already exists for this person…",
+          "willCreate": "A hiring order will be created and sent for approval",
+          "notCreated": "No hiring order is created",
+          "checkFailed": "Could not check whether a hiring order already exists",
+          "retry": "Retry",
+          "createUnchecked": "Create a new order without checking",
+          "uncheckedWarning": "If an order for this person already exists, you will get a second one — check the orders register",
+          "found": "A hiring order already exists for this person:",
+          "link": "Link to this order",
+          "createNew": "Create a new order",
+          "chooseHint": "Choose: link the record to the order found or create a new one",
+          "effective": "effective {{date}}",
+          "dateDiffers": "The order's effective date ({{order}}) differs from the hire date ({{hired}})",
+          "mismatch": "Different position or department — the server will not link it",
+          "cannotLink": "Only those who manage HR orders can link it",
+          "noNumber": "without a number",
+          "state": {
+            "draft": "draft",
+            "pending": "pending approval",
+            "approved": "approved",
+            "rework": "returned for rework — after linking it has to be fixed and submitted"
+          },
+          "toast": {
+            "createdPending": "The hiring order was sent for approval",
+            "linkedPending": "The record is linked to order {{number}}, it is pending approval",
+            "linkedApproved": "The record is linked to order {{number}}",
+            "createdApproved": "The hiring order was approved at once — the route needed no decisions",
+            "history": "the hiring was recorded in the HR history",
+            "linkedRework": "The record is linked to order {{number}}; it is returned for rework — fix it and submit for approval",
+            "draftNoRoute": "The hiring order was saved as a draft: no approval route is configured",
+            "draftDisabled": "The hiring order was saved as a draft: approvals are turned off",
+            "draftFailed": "The hiring order was saved as a draft: it could not be submitted",
+            "sendFromOrders": "submit it from the “HR orders” section",
+            "askResponsible": "tell the person responsible for HR orders",
+            "open": "Open order"
+          }
+        },
         "draft": {
           "saveFailed": "Draft not saved",
           "banner": "There is an unfinished employee draft (changed {{when}})",

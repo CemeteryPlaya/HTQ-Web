@@ -47,10 +47,13 @@ import EmployeePrefillDialog from '@/components/hr/EmployeePrefillDialog';
 import NewAccountCredentials from '@/components/hr/NewAccountCredentials';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Label } from '@/components/ui/label';
-import { EMPLOYEE_DRAFT_FORM_KEYS } from '@/types/hr';
+import { EMPLOYEE_DRAFT_FORM_KEYS, type EmployeeCreateResult, type HireOrderResult } from '@/types/hr';
 import { WizardProgress } from '@/components/hr/employeeWizard/WizardProgress';
 import {
-  CANONICAL_STEPS, REVIEW_STEP, STATUS_TO_BACKEND, blankForm, creationNames, draftData,
+  HireOrderChoice, type HireChoice, type HireOrderState,
+} from '@/components/hr/employeeWizard/HireOrderChoice';
+import {
+  CANONICAL_STEPS, REVIEW_STEP, STATUS_TO_BACKEND, blankForm, createsNoHireOrder, creationNames, draftData,
   editableT2Sections, formFromDraft, nearestVisibleStep, t2FromDraft, validateStep, visibleSteps,
   type EmployeeForm, type Translate,
 } from '@/components/hr/employeeWizard/steps';
@@ -156,6 +159,9 @@ interface Props {
   draft?: DraftSession;
 }
 
+/** Отказы сервера по выбранному приказу о приёме (спека волны 3 §2.6 п.6). */
+const HIRE_ORDER_REFUSALS = new Set(['hire_order_unavailable', 'hire_order_mismatch', 'hire_order_forbidden']);
+
 /** Отпечаток данных черновика: поля белого списка и Т-2 целиком (права на
  *  секции в него не входят — их загрузка не правка). */
 const draftFingerprint = (form: EmployeeForm, t2: T2FormState) =>
@@ -244,6 +250,14 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
   const [settling, setSettling] = useState(false);
   const [sessionKind, setSessionKind] = useState<'ready' | 'unavailable' | 'none'>('none');
   const sessionKindRef = useRef<'ready' | 'unavailable' | 'none'>('none');
+  // Приказ о приёме (волна 3, п.17): готовность блока шага «Проверка» и
+  // значение `hire_order` тела; отказ сервера по выбранному приказу.
+  const [hireState, setHireState] = useState<HireOrderState>({ ready: false, body: null });
+  const [hireError, setHireError] = useState<string | null>(null);
+  const [hireReset, setHireReset] = useState(0);
+  const hireBodyRef = useRef<HireChoice | null>(null);
+  hireBodyRef.current = hireState.body;
+  const canViewOrders = permissions.can('hr.orders', 'view');
   // Создание прошло: закрытие идёт мимо сохранения черновика.
   const createdRef = useRef(false);
   // Отпечаток формы для автосохранения: правкой считается только изменение
@@ -422,6 +436,10 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
       setStep(startStep);
       setFurthest(startStep);
       setConfirmDiscard(false);
+      // Итог прошлой попытки связи с приказом не переживает закрытие: мастер,
+      // открытый «Продолжить» сразу на «Проверке», минует goToStep.
+      setHireError(null);
+      setHireState({ ready: false, body: null });
       createdRef.current = false;
       baselineRef.current = null;
       pendingBaselineRef.current = draftFingerprint(nextForm, nextT2);
@@ -471,7 +489,9 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
   }, [open, employee, form, t2Form]); // eslint-disable-line react-hooks/exhaustive-deps -- markDirty стабилен
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
+    // `hireOrder` — выбор шага «Проверка», снятый в момент нажатия «Создать»
+    // (`handleCreate`); правка его не передаёт.
+    mutationFn: async (hireOrder: HireChoice | void) => {
       const backendStatus = STATUS_TO_BACKEND[form.status] || 'active';
       const cardT2 = buildCardT2Payload(t2Form, t2Initial, editableSections);
 
@@ -544,6 +564,11 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
       // Черновик удаляется вместе с успешной карточкой, в той же транзакции
       // сервера. Тело создания в консоль не печатается (персональные данные).
       if (sessionKindRef.current === 'ready') payload.discard_draft = true;
+      // Связать с заведённым приказом о приёме или создать новый (шаг «Проверка»).
+      // Значение снято до ожидания черновика: перезапрос списка за это время
+      // не подменит выбранную связь на «создать новый» (второй приказ).
+      if (!hireOrder) throw new Error('hire_order_not_chosen');
+      payload.hire_order = hireOrder;
       return createEmployeeWithCard(payload);
     },
     onSuccess: (saved) => {
@@ -575,6 +600,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
       if (!editing) {
         // Закрытие после успеха — мимо сохранения черновика.
         createdRef.current = true;
+        hireOrderToast((saved as EmployeeCreateResult | undefined)?.hire_order);
         if (sessionKindRef.current === 'ready') queryClient.invalidateQueries({ queryKey: DRAFT_QUERY_KEY });
       }
       const createdId = (saved as { id?: number } | undefined)?.id;
@@ -593,6 +619,18 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
         typeof data?.code === 'string' ? data.code : undefined);
       // Ошибка создания — автосохранение черновика снова пишет.
       if (!editing) draftWriter.resume();
+
+      // Отказ по выбранному приказу о приёме: остаёмся на «Проверке», текст
+      // сервера — в блоке приказа, список перезапрашивается, выбор сброшен.
+      if (!editing && typeof data?.code === 'string' && HIRE_ORDER_REFUSALS.has(data.code)) {
+        setFieldErrors({});
+        setFormError(null);
+        setHireError(typeof data.detail === 'string' ? data.detail : null);
+        setHireState({ ready: false, body: null });
+        setHireReset((n) => n + 1);
+        setStep(REVIEW_STEP);
+        return;
+      }
 
       const detail = typeof data?.detail === 'string' ? data.detail : null;
 
@@ -899,6 +937,51 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
   // ─── Мастер: переходы, создание, закрытие ────────────────────────────────
   const selectedUser = users?.find((u) => String(u.id) === form.user) ?? null;
 
+  /** Итог приказа о приёме после создания (спека волны 3 §2.6 п.5). */
+  function hireOrderToast(result: HireOrderResult | null | undefined) {
+    if (!result) return;
+    const number = result.registration?.label ?? t('hr.pages.employees.hireOrder.noNumber', 'без номера');
+    const history = result.history_written
+      ? `, ${t('hr.pages.employees.hireOrder.toast.history', 'запись о приёме внесена в кадровую историю')}`
+      : '';
+    // Ссылка и совет — только держателю `hr.orders: view`: без права ссылка вела бы на 403.
+    const tail = canViewOrders
+      ? t('hr.pages.employees.hireOrder.toast.sendFromOrders', 'отправьте из раздела «Кадровые приказы»')
+      : t('hr.pages.employees.hireOrder.toast.askResponsible', 'сообщите ответственному за кадровые приказы');
+    const options = canViewOrders
+      ? { action: { label: t('hr.pages.employees.hireOrder.toast.open', 'Открыть приказ'), onClick: () => navigate(`/hr/orders/${result.id}`) } }
+      : undefined;
+    switch (result.state) {
+      case 'pending':
+        toast.success(result.linked
+          ? t('hr.pages.employees.hireOrder.toast.linkedPending', 'Карточка связана с приказом {{number}}, он на согласовании', { number })
+          : t('hr.pages.employees.hireOrder.toast.createdPending', 'Приказ о приёме отправлен на согласование'));
+        return;
+      case 'approved':
+        toast.success((result.linked
+          ? t('hr.pages.employees.hireOrder.toast.linkedApproved', 'Карточка связана с приказом {{number}}', { number })
+          : t('hr.pages.employees.hireOrder.toast.createdApproved', 'Приказ о приёме утверждён сразу — маршрут не потребовал решений'))
+          + history);
+        return;
+      case 'rework':
+        toast.warning(`${t('hr.pages.employees.hireOrder.toast.linkedRework',
+          'Карточка связана с приказом {{number}}; он на доработке — исправьте и отправьте его на согласование', { number })} — ${tail}`,
+        options);
+        return;
+      case 'draft': {
+        const code = result.error?.code;
+        const text = code === 'route_not_configured'
+          ? t('hr.pages.employees.hireOrder.toast.draftNoRoute', 'Приказ о приёме сохранён черновиком: маршрут согласования не настроен')
+          : code === 'service_disabled'
+            ? t('hr.pages.employees.hireOrder.toast.draftDisabled', 'Приказ о приёме сохранён черновиком: согласования выключены')
+            : t('hr.pages.employees.hireOrder.toast.draftFailed', 'Приказ о приёме сохранён черновиком: отправить не удалось');
+        toast.warning(`${text} — ${tail}`, options);
+        return;
+      }
+      default:
+    }
+  }
+
   const showStepErrors = (errs: Record<string, string>) => {
     const fields: Record<string, string> = {};
     const sectionErrors: Record<string, string> = {};
@@ -919,7 +1002,13 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
   /** Переход на шаг (кнопка шага, «Далее», «Назад») — без проверки; черновик
    *  пишется сразу, если есть правки или он уже на сервере. */
   const goToStep = (target: number) => {
+    // Клик по текущему шагу — не переход: блок приказа остаётся смонтированным
+    // и готовность заново не сообщит, а «Создать» осталась бы выключенной.
+    if (target === currentStep) return;
     clearStepErrors();
+    // Блок приказа на «Проверке» заново сообщит готовность.
+    setHireState({ ready: false, body: null });
+    setHireError(null);
     setStep(target);
     setFurthest((prev) => Math.max(prev, target));
     void draftWriter.flushNow(target);
@@ -949,6 +1038,14 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
         return;
       }
     }
+    // Выбор приказа — в момент нажатия: пока `settle()` ждёт PUT черновика,
+    // блок «Приказ о приёме» может перезапросить список и на это время
+    // отдать `body: null`. Ответа ещё нет — не отправляем, остаёмся на «Проверке».
+    const hireOrder = hireBodyRef.current;
+    if (!hireState.ready || !hireOrder) {
+      setStep(REVIEW_STEP);
+      return;
+    }
     clearStepErrors();
     setSettling(true);
     try {
@@ -956,7 +1053,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
     } finally {
       setSettling(false);
     }
-    saveMutation.mutate();
+    saveMutation.mutate(hireOrder);
   };
 
   const closeWizard = () => {
@@ -1600,6 +1697,14 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
       <p className="text-sm text-muted-foreground">
         {t('hr.pages.employees.wizard.review.hint', 'Проверьте данные и нажмите «Создать».')}
       </p>
+      <HireOrderChoice
+        mode={createsNoHireOrder(form.status) ? 'terminated' : canViewOrders ? 'search' : 'noRight'}
+        names={reviewNames}
+        form={{ department: form.department, position: form.position, date_hired: form.date_hired }}
+        serverError={hireError}
+        resetToken={hireReset}
+        onStateChange={setHireState}
+      />
       <dl className="divide-y rounded-lg border px-3 text-sm">
         {reviewRow(t('hr.pages.employees.fields.user'), selectedUser?.full_name
           ?? t('hr.pages.employees.wizard.review.noAccount', 'Без учётной записи'))}
@@ -1747,7 +1852,7 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, prefill, onCr
               </Button>
             )}
             {currentStep === REVIEW_STEP ? (
-              <Button type="button" onClick={() => { void handleCreate(); }} disabled={wizardBusy}>
+              <Button type="button" onClick={() => { void handleCreate(); }} disabled={wizardBusy || !hireState.ready}>
                 {saveMutation.isPending
                   ? t('hr.pages.employees.wizard.creating', 'Создание…')
                   : t('hr.pages.employees.wizard.create', 'Создать')}
