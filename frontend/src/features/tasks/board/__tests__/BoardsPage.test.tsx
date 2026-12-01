@@ -17,7 +17,12 @@ import type { TaskStatus } from '@/types/tasks';
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 vi.mock('@/components/Header', () => ({ Header: () => null }));
 const fetchTask = vi.hoisted(() => vi.fn());
-vi.mock('@/api/tasks', () => ({ fetchLabels: vi.fn().mockResolvedValue([]), fetchTask }));
+const reportsApi = vi.hoisted(() => ({
+  fetchTaskDailyReports: vi.fn(), fetchVolumeTypes: vi.fn(), fetchTaskVolumes: vi.fn(),
+  setTaskVolumes: vi.fn(), createDailyReport: vi.fn(), updateDailyReport: vi.fn(),
+  deleteDailyReport: vi.fn(), fetchDailyReportRevisions: vi.fn(),
+}));
+vi.mock('@/api/tasks', () => ({ fetchLabels: vi.fn().mockResolvedValue([]), fetchTask, ...reportsApi }));
 vi.mock('@/hooks/useActiveProfile', () => ({ useActiveProfile: () => ({ activeProfile: { id: '7' } }) }));
 
 const permissions = vi.hoisted(() => vi.fn());
@@ -95,6 +100,9 @@ function renderAt(route: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  reportsApi.fetchTaskDailyReports.mockResolvedValue([]);
+  reportsApi.fetchVolumeTypes.mockResolvedValue([]);
+  reportsApi.fetchTaskVolumes.mockResolvedValue([]);
   permissions.mockReturnValue({ atLeast: () => false });
   try { window.localStorage.clear(); } catch { /* jsdom без хранилища */ }
 });

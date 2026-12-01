@@ -17,6 +17,9 @@ const tasksApi = vi.hoisted(() => ({
   fetchTask: vi.fn(), updateTask: vi.fn(), updateTaskAssignees: vi.fn(),
   updateTaskSupervisor: vi.fn(), watchTask: vi.fn(), unwatchTask: vi.fn(),
   addTaskComment: vi.fn(), fetchLabels: vi.fn(), createLabel: vi.fn(),
+  fetchTaskDailyReports: vi.fn(), fetchVolumeTypes: vi.fn(), fetchTaskVolumes: vi.fn(),
+  setTaskVolumes: vi.fn(), createDailyReport: vi.fn(), updateDailyReport: vi.fn(),
+  deleteDailyReport: vi.fn(), fetchDailyReportRevisions: vi.fn(),
 }));
 vi.mock('@/api/tasks', () => tasksApi);
 
@@ -89,6 +92,9 @@ const FEED = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  tasksApi.fetchTaskDailyReports.mockResolvedValue([]);
+  tasksApi.fetchVolumeTypes.mockResolvedValue([]);
+  tasksApi.fetchTaskVolumes.mockResolvedValue([]);
   api.get.mockImplementation((url: string) => {
     if (url.endsWith('/feed')) return Promise.resolve({ data: FEED });
     if (url.endsWith('/access-requests')) return Promise.resolve({ data: [] });

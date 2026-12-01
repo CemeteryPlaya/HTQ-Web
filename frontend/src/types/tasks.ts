@@ -324,6 +324,22 @@ export interface DailyReport {
   updated_at: string;
 }
 
+/**
+ * Строка «Выработки» проекта (`GET projects/<id>/daily-reports`): отчёт любой
+ * задачи проекта с её объектом и блоком. `task_visible` — видит ли
+ * вызывающий саму задачу: ссылку на карточку ставят только тогда, а у
+ * невидимой задачи сервер не отдаёт и текст отчёта (`comment: null`).
+ */
+export type ProjectDailyReportRow = Omit<DailyReport, 'comment'> & {
+  comment: string | null;
+  task_summary: string;
+  task_visible: boolean;
+  site_id: number | null;
+  site_name: string | null;
+  site_block_id: number | null;
+  site_block_name: string | null;
+};
+
 /** Плановый объём строки сводки вместе с фактом НА выбранную дату. */
 export interface DailyReportBoardVolume {
   volume_type_id: number;

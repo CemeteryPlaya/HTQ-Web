@@ -15,6 +15,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { PersonHoverCard } from '@/components/people/PersonHoverCard';
+import { TaskDailyReporting } from '@/components/tasks/TaskDailyReporting';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -358,6 +359,12 @@ function CardBody({ task, columns, onMove }: { task: Task } & Pick<CardModalProp
             className="min-h-[3rem] px-2 py-1.5 text-sm"
             onSave={(description) => update.mutate({ description })} />
         </Section>
+
+        {/* Ежедневный отчёт — там, где исполнитель работает с задачей (п.13
+            волны 4). Право — с сервера (`can.soft_edit`): зеркало на фронте не
+            знает главу отдела задачи, которого сервер пускает. */}
+        <TaskDailyReporting task={task} mayReport={soft}
+          onChanged={() => invalidateCard(queryClient, task.id)} />
 
         {(task.checklists ?? []).map((checklist) => (
           <ChecklistBlock key={checklist.id} taskId={task.id} checklist={checklist}

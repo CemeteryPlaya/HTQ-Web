@@ -42,8 +42,10 @@ import type { DailyReport } from '@/types/tasks';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-const emptyForm = () => ({
-  volume_type_id: '', work_date: today(), quantity: '',
+/** Пустая форма нового отчёта; дата по умолчанию — сегодня, а со страницы
+ *  «Ежедневка» — дата страницы (`defaultWorkDate`). */
+const emptyForm = (defaultWorkDate?: string) => ({
+  volume_type_id: '', work_date: defaultWorkDate || today(), quantity: '',
   headcount: '', comment: '',
 });
 
@@ -131,7 +133,9 @@ export const DailyReportDialog: React.FC<{
   /** Вызывается после любой записи: страница задачи сбрасывает свой кэш
    *  (объёмы приезжают в ответе задачи, а ключ у каждой страницы свой). */
   onChanged?: () => void;
-}> = ({ taskId, taskKey, supervisorId, open, onOpenChange, onChanged }) => {
+  /** Дата нового отчёта по умолчанию (ISO). Не задана — сегодня. */
+  defaultWorkDate?: string;
+}> = ({ taskId, taskKey, supervisorId, open, onOpenChange, onChanged, defaultWorkDate }) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { activeProfile } = useActiveProfile();
@@ -139,7 +143,7 @@ export const DailyReportDialog: React.FC<{
   const elevated = permissions.atLeast('tasks', 'admin');
   const myId = Number(activeProfile?.id);
 
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(() => emptyForm(defaultWorkDate));
   const [editing, setEditing] = useState<DailyReport | null>(null);
   const [historyFor, setHistoryFor] = useState<number | null>(null);
   // «31.02»: поле отдаёт наружу пустоту, и без флага форма считала бы дату
@@ -168,11 +172,11 @@ export const DailyReportDialog: React.FC<{
 
   useEffect(() => {
     if (!open) {
-      setForm(emptyForm());
+      setForm(emptyForm(defaultWorkDate));
       setEditing(null);
       setHistoryFor(null);
     }
-  }, [open]);
+  }, [open, defaultWorkDate]);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['task-daily-reports', taskId] });
@@ -205,7 +209,7 @@ export const DailyReportDialog: React.FC<{
       toast.success(editing
         ? t('tasks.dailyReports.updated', 'Отчёт обновлён')
         : t('tasks.dailyReports.created', 'Отчёт добавлен'));
-      setForm(emptyForm());
+      setForm(emptyForm(defaultWorkDate));
       setEditing(null);
       invalidate();
     },
@@ -415,7 +419,7 @@ export const DailyReportDialog: React.FC<{
         <DialogFooter>
           {editing && (
             <Button variant="outline"
-                    onClick={() => { setEditing(null); setForm(emptyForm()); }}>
+                    onClick={() => { setEditing(null); setForm(emptyForm(defaultWorkDate)); }}>
               {t('common.cancel', 'Отмена')}
             </Button>
           )}

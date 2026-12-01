@@ -5,15 +5,18 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight,
-  ClipboardList, Search, UserCheck, Check
+  ClipboardList, Search,
 } from 'lucide-react';
 
+import { DailyReportDialog } from '@/components/tasks/DailyReportDialog';
 import { TasksLayout } from '@/components/tasks/TasksLayout';
 import { DateInput } from '@/components/ui/date-input';
 import { reportApiError } from '@/lib/apiError';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
@@ -97,22 +100,23 @@ const BoardRow: React.FC<{
               to={`/tasks/${row.task_id}`}
               className="font-mono text-xs font-bold text-primary hover:underline"
             >
-              {row.task_key}
+              {row.key}
             </Link>
-            <span className="font-semibold text-sm text-foreground">{row.task_summary}</span>
-            <Badge className={statusBadgeClass(row.task_status)}>
-              {statusLabel(row.task_status, t)}
+            <span className="font-semibold text-sm text-foreground">{row.summary}</span>
+            <Badge className={statusBadgeClass(row.status)}>
+              {statusLabel(row.status, t)}
             </Badge>
           </div>
+          {/* Объект / блок / пакет работ — где именно лежит эта работа. */}
           <div className="text-xs text-muted-foreground mt-0.5">
-            {[row.project_name, row.site_name, row.block_name, row.roadmap_title].filter(Boolean).join(' / ') || t('hr.dailyReports.noSite')}
+            {[row.site_name, row.site_block_name, row.roadmap_name].filter(Boolean).join(' / ') || t('hr.dailyReports.noSite')}
           </div>
         </div>
 
         {filedToday > 0 && (
           <Badge variant="secondary" className="gap-1 text-xs self-start md:self-auto rounded-xl">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-            {t('tasks.dailyReports.filedToday', 'Подано за день')}: {filedToday} {volumeUnitLabel(activeUnit, t)}
+            {t('tasks.dailyReports.filedToday', 'Подано за день')}: {filedToday} {volumeUnitLabel(activeUnit)}
           </Badge>
         )}
       </div>
@@ -120,12 +124,12 @@ const BoardRow: React.FC<{
       {/* Выполнение по видам работ */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
         {row.volumes.map((v) => (
-          <div key={v.id} className="rounded-xl border bg-muted/20 p-2.5 text-xs space-y-1">
+          <div key={v.volume_type_id} className="rounded-xl border bg-muted/20 p-2.5 text-xs space-y-1">
             <div className="font-medium text-foreground flex items-center justify-between">
               <span>{v.volume_type_name}</span>
-              <span className="text-muted-foreground">{v.actual_volume} / {v.planned_volume} {volumeUnitLabel(v.unit, t)}</span>
+              <span className="text-muted-foreground">{v.completed_quantity} / {v.planned_quantity} {volumeUnitLabel(v.unit)}</span>
             </div>
-            <Progress value={v.planned_volume ? Math.min(100, Math.round((v.actual_volume / v.planned_volume) * 100)) : 0} className="h-1.5 rounded-full" />
+            <Progress value={v.planned_quantity ? Math.min(100, Math.round((v.completed_quantity / v.planned_quantity) * 100)) : 0} className="h-1.5 rounded-full" />
           </div>
         ))}
       </div>
@@ -141,7 +145,7 @@ const BoardRow: React.FC<{
               </SelectTrigger>
               <SelectContent className="rounded-2xl">
                 {row.volumes.map((v) => (
-                  <SelectItem key={v.id} value={String(v.volume_type_id)}>
+                  <SelectItem key={v.volume_type_id} value={String(v.volume_type_id)}>
                     {v.volume_type_name}
                   </SelectItem>
                 ))}
@@ -152,7 +156,7 @@ const BoardRow: React.FC<{
 
         <div className="grid gap-1 w-32">
           <Label className="text-[11px] text-muted-foreground">
-            {t('tasks.dailyReports.quantity', 'Объем')}{activeUnit ? `, ${volumeUnitLabel(activeUnit, t)}` : ''}
+            {t('tasks.dailyReports.quantity', 'Объем')}{activeUnit ? `, ${volumeUnitLabel(activeUnit)}` : ''}
           </Label>
           <Input
             type="number"
@@ -191,10 +195,82 @@ const BoardRow: React.FC<{
           disabled={!draft.quantity || Number(draft.quantity) <= 0 || (needsType && !draft.volume_type_id) || save.isPending}
           className="h-8 px-4 rounded-xl bg-primary text-primary-foreground font-medium text-xs shadow-2xs"
         >
-          {save.isPending ? t('common.saving', 'Сохранение...') : t('common.save', 'Отчитаться')}
+          {save.isPending ? t('common.saving', 'Сохранение...') : t('tasks.dailyReports.report', 'Отчитаться')}
         </Button>
       </form>
     </div>
+  );
+};
+
+/* ────────────────────── «+ Отчёт»: выбор задачи из сводки ────────────────────── */
+
+/**
+ * Окно выбора задачи для «+ Отчёт». Список — ровно строки той же сводки, что
+ * на странице (без нового запроса): сервер уже отобрал «свои задачи с
+ * объёмами», а у администратора — все незакрытые задачи компании с объёмами,
+ * где отчитаться он вправе. Своего отбора по участию у страницы нет.
+ */
+const TaskPickDialog: React.FC<{
+  rows: DailyReportBoardRow[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onPick: (row: DailyReportBoardRow) => void;
+}> = ({ rows, open, onOpenChange, onPick }) => {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState('');
+
+  const pickable = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) => `${r.key} ${r.summary}`.toLowerCase().includes(q));
+  }, [rows, query]);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setQuery('');
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t('hr.dailyReports.add.title', 'Выберите задачу для отчёта')}</DialogTitle>
+          <DialogDescription>
+            {t('hr.dailyReports.add.description', 'Задачи с объёмами, по которым вы отчитываетесь за эту дату.')}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            className="h-9 pl-9 text-xs rounded-xl"
+            placeholder={t('hr.dailyReports.add.search', 'Номер или название задачи')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        <div className="max-h-[50vh] space-y-1 overflow-y-auto">
+          {pickable.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted-foreground">
+              {t('hr.dailyReports.add.nothing', 'Под поиск ничего не подошло.')}
+            </p>
+          ) : pickable.map((r) => (
+            <button
+              key={r.task_id}
+              type="button"
+              className="flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm hover:border-primary/40 hover:bg-muted/40"
+              onClick={() => onPick(r)}
+            >
+              <span className="font-mono text-xs font-bold text-primary">{r.key}</span>
+              <span className="flex-1 truncate">{r.summary}</span>
+              <span className="truncate text-[11px] text-muted-foreground">
+                {[r.site_name, r.site_block_name].filter(Boolean).join(' / ')}
+              </span>
+            </button>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -206,8 +282,10 @@ const HRDailyReports: React.FC = () => {
   const [date, setDate] = useState<string>(today());
   const [search, setSearch] = useState('');
   const [place, setPlace] = useState('all');
+  const [pickOpen, setPickOpen] = useState(false);
+  const [reportRow, setReportRow] = useState<DailyReportBoardRow | null>(null);
 
-  const { data: board, isLoading, isError, error, refetch } = useQuery({
+  const { data: board, isLoading, isError, refetch } = useQuery({
     queryKey: ['hr-daily-report-board', date],
     queryFn: () => fetchDailyReportBoard(date),
   });
@@ -216,12 +294,13 @@ const HRDailyReports: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['hr-daily-report-board'] });
   };
 
-  const rows = board?.rows ?? [];
+  // Ответ сводки — сам массив строк (`DailyReportBoardRow[]`), а не `{rows}`.
+  const rows = useMemo(() => board ?? [], [board]);
 
   const places = useMemo(() => {
     const set = new Set<string>();
     for (const r of rows) {
-      const label = [r.site_name, r.block_name].filter(Boolean).join(' / ');
+      const label = [r.site_name, r.site_block_name].filter(Boolean).join(' / ');
       if (label) set.add(label);
     }
     return Array.from(set).sort();
@@ -230,10 +309,10 @@ const HRDailyReports: React.FC = () => {
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      const placeLabel = [r.site_name, r.block_name].filter(Boolean).join(' / ');
+      const placeLabel = [r.site_name, r.site_block_name].filter(Boolean).join(' / ');
       if (place !== 'all' && placeLabel !== place) return false;
       if (!q) return true;
-      const hay = [r.task_key, r.task_summary, r.project_name, r.site_name, r.block_name, r.roadmap_title]
+      const hay = [r.key, r.summary, r.project_name, r.site_name, r.site_block_name, r.roadmap_name]
         .filter(Boolean).join(' ').toLowerCase();
       return hay.includes(q);
     });
@@ -242,7 +321,7 @@ const HRDailyReports: React.FC = () => {
   const groups = useMemo(() => {
     const map = new Map<string, DailyReportBoardRow[]>();
     for (const r of visible) {
-      const key = [r.project_name, r.site_name, r.block_name].filter(Boolean).join(' / ') || t('hr.dailyReports.noSite');
+      const key = [r.project_name, r.site_name, r.site_block_name].filter(Boolean).join(' / ') || t('hr.dailyReports.noSite');
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(r);
     }
@@ -264,6 +343,7 @@ const HRDailyReports: React.FC = () => {
             size="icon"
             variant="outline"
             className="h-8 w-8 rounded-xl"
+            aria-label={t('tasks.dailyReports.prevDay', 'Предыдущий день')}
             onClick={() => setDate((prev) => shiftDay(prev, -1))}
           >
             <ChevronLeft className="h-4 w-4" />
@@ -279,6 +359,7 @@ const HRDailyReports: React.FC = () => {
             size="icon"
             variant="outline"
             className="h-8 w-8 rounded-xl"
+            aria-label={t('tasks.dailyReports.nextDay', 'Следующий день')}
             onClick={() => setDate((prev) => shiftDay(prev, 1))}
           >
             <ChevronRight className="h-4 w-4" />
@@ -289,6 +370,19 @@ const HRDailyReports: React.FC = () => {
               {t('messenger.dateToday')}
             </Button>
           )}
+
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 rounded-xl text-xs"
+            disabled={rows.length === 0}
+            title={rows.length === 0
+              ? t('hr.dailyReports.add.noRows', 'Нет задач с объёмами, по которым вы отчитываетесь')
+              : undefined}
+            onClick={() => setPickOpen(true)}
+          >
+            {t('hr.dailyReports.add.button', '+ Отчёт')}
+          </Button>
         </div>
 
         <div className="text-xs font-semibold text-muted-foreground bg-muted/30 px-3 py-1.5 rounded-xl border">
@@ -375,6 +469,25 @@ const HRDailyReports: React.FC = () => {
           ))}
         </div>
       )}
+
+      <TaskPickDialog
+        rows={rows}
+        open={pickOpen}
+        onOpenChange={setPickOpen}
+        onPick={(row) => {
+          setPickOpen(false);
+          setReportRow(row);
+        }}
+      />
+
+      <DailyReportDialog
+        taskId={reportRow?.task_id ?? null}
+        taskKey={reportRow?.key}
+        open={reportRow !== null}
+        onOpenChange={(open) => { if (!open) setReportRow(null); }}
+        defaultWorkDate={date}
+        onChanged={invalidate}
+      />
     </TasksLayout>
   );
 };

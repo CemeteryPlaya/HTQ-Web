@@ -11,7 +11,7 @@ import type {
   Roadmap, RoadmapStatus, RoadmapMetrics, SiteBlock, BlockStatus, BlockVolume,
   BlockProgress, TaskVolume, ResourceRequirement, ReferenceRow,
   WorkVolumeType, WorkVolumeUnit, EquipmentUsage,
-  DailyReport, DailyReportBoardRow, DailyReportRevision, PlanFactNode,
+  DailyReport, DailyReportBoardRow, DailyReportRevision, PlanFactNode, ProjectDailyReportRow,
   ProjectStaffBoard, ProjectStaffReport, ProjectStaffRevision,
   ProjectBoardCreate, ProjectLinkCandidate, TaskTransferBody,
 } from '@/types/tasks';
@@ -372,6 +372,18 @@ export const fetchDailyReportRevisions = async (
 ): Promise<DailyReportRevision[]> => {
   const res = await api.get(`${BASE}daily-reports/${id}/revisions/`);
   return unwrap<DailyReportRevision>(res.data);
+};
+
+/**
+ * «Выработка» проекта за период: отчёты ВСЕХ задач проекта (круг смотрящих —
+ * как у численности), не длиннее 93 дней включительно (волна 4, п.13).
+ */
+export const fetchProjectDailyReports = async (
+  projectId: number, dateFrom: string, dateTo: string,
+): Promise<ProjectDailyReportRow[]> => {
+  const res = await api.get(`${BASE}projects/${projectId}/daily-reports/`,
+                            { params: { date_from: dateFrom, date_to: dateTo } });
+  return unwrap<ProjectDailyReportRow>(res.data);
 };
 
 /* ---------- Отчёты по персоналу проекта ---------- */

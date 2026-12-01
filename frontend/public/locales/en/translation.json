@@ -2194,7 +2194,15 @@
     "dailyReports": {
       "noSite": "Not linked to a site",
       "choose": "Choose...",
-      "notePlaceholder": "Note..."
+      "notePlaceholder": "Note...",
+      "add": {
+        "button": "+ Report",
+        "noRows": "No tasks with volumes that you report on",
+        "title": "Choose a task to report on",
+        "description": "Tasks with volumes that you report on for this date.",
+        "search": "Task number or title",
+        "nothing": "Nothing matches the search."
+      }
     },
     "departments": {
       "deleteError": "Could not delete it",
@@ -3942,7 +3950,20 @@
       "loadError": "Could not load the data",
       "noProjects": "No project is assigned to you. Staffing is led by the project owner or management.",
       "noBlocks": "This project has no work areas — there is nothing to staff.",
-      "goToSites": "Go to sites"
+      "goToSites": "Go to sites",
+      "tabs": {
+        "staff": "Headcount",
+        "output": "Output"
+      },
+      "output": {
+        "from": "Period from",
+        "to": "Period to",
+        "tooLong": "The period is 93 days at most",
+        "reversed": "The period starts after it ends",
+        "empty": "No output reports for this period",
+        "noSite": "No site",
+        "noBlock": "No block"
+      }
     },
     "pages": {
       "list": {
@@ -4588,7 +4609,8 @@
       "saveError": "Could not save the volume",
       "hint": "The list is replaced wholesale: removing a row drops that work type from the plan.",
       "empty": "No planned volume — this task cannot be reported on by units.",
-      "emptyEditable": "Set a planned volume to report in units, not just as a percentage."
+      "emptyEditable": "Set a planned volume to report in units, not just as a percentage.",
+      "emptyAskLead": "The task has no work volumes — ask the task lead to add them"
     },
     "units": {
       "piece": "pcs",

@@ -13,7 +13,8 @@
  * потому что задать объём в интерфейсе тоже было негде.
  *
  * Оба действия — отчёт и плановый объём — под одним серверным правом
- * (`require_soft_edit`), поэтому и гейтятся одним `canReportOnTask`.
+ * (`require_soft_edit`), поэтому и гейтятся одним `canReportOnTask` — либо,
+ * в окне карточки на доске, правом с сервера (`mayReport` = `can.soft_edit`).
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -206,13 +207,22 @@ export const TaskDailyReporting: React.FC<{
   task: Task;
   /** Сбросить кэш задачи: план/факт по объёмам приезжает в её ответе. */
   onChanged: () => void;
-}> = ({ task, onChanged }) => {
+  /**
+   * Право отчитаться и задать объём, пришедшее с сервера (`task.can.soft_edit`
+   * в окне карточки). Задан — заменяет зеркало `canReportOnTask`: оно не знает
+   * главу отдела задачи, которого сервер пускает. Не задан (полные страницы
+   * задачи) — право по зеркалу и прежние тексты.
+   */
+  mayReport?: boolean;
+}> = ({ task, onChanged, mayReport: serverRight }) => {
   const { t } = useTranslation();
   const { activeProfile } = useActiveProfile();
   const permissions = usePermissions();
   const elevated = permissions.atLeast('tasks', 'admin');
   const myId = Number(activeProfile?.id);
-  const mayReport = canReportOnTask(task, myId, elevated);
+  const mayReport = serverRight ?? canReportOnTask(task, myId, elevated);
+  // Подсказка «попросите руководителя» — только когда право пришло с сервера:
+  // на полных страницах тексты прежние (спека волны 4, §2.5 п.2).
 
   const [dialogOpen, setDialogOpen] = useState(false);
   // Через useMemo, а не `task.volumes ?? []` на месте: пустой литерал создаёт
@@ -279,8 +289,11 @@ export const TaskDailyReporting: React.FC<{
             {mayReport
               ? t('tasks.volumes.emptyEditable',
                 'Задайте плановый объём — тогда отчёт можно подавать в штуках, а не только процентом.')
-              : t('tasks.volumes.empty',
-                'Плановый объём не задан — отчитываться в штуках по этой задаче нельзя.')}
+              : serverRight === undefined
+                ? t('tasks.volumes.empty',
+                  'Плановый объём не задан — отчитываться в штуках по этой задаче нельзя.')
+                : t('tasks.volumes.emptyAskLead',
+                  'У задачи нет объёмов работ — попросите руководителя задачи добавить их')}
           </p>
         )}
 

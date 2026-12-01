@@ -11,11 +11,17 @@
  *   план     — ResourceRequirement(kind=human) роадмапов блока на эту дату;
  *   ежедневка — Σ DailyReport.headcount по задачам блока, СВЕРКА, а не
  *               источник: там headcount необязателен и почти всегда меньше.
+ *
+ * Вкладка «Выработка» (`?tab=output`, волна 4, п.13) — та самая первая ось
+ * рядом: кто по какой задаче сколько сделал за период «с — по». Круг
+ * смотрящих тот же, что у численности; отчёты — всех задач проекта, но ключ
+ * ведёт на карточку только у задач, которые смотрящий видит (`task_visible`).
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, ClipboardCheck,
   Edit, MapPin, Plus, Users,
@@ -30,11 +36,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProjectStaffReportDialog } from '@/components/tasks/ProjectStaffReportDialog';
 import {
-  fetchProjectStaffBoard, fetchProjectStaffReport, fetchStaffReportProjects,
+  fetchProjectDailyReports, fetchProjectStaffBoard, fetchProjectStaffReport, fetchStaffReportProjects,
 } from '@/api/tasks';
-import type { ProjectStaffBoardBlock } from '@/types/tasks';
+import { cardUrl } from '@/features/tasks/board/boardRoutes';
+import { volumeUnitLabel } from '@/lib/tasks/roadmap';
+import type { ProjectDailyReportRow, ProjectStaffBoardBlock } from '@/types/tasks';
+
+/** Не длиннее 93 дней ВКЛЮЧИТЕЛЬНО — то же правило, что у сервера (У-2). */
+const MAX_PERIOD_DAYS = 93;
 
 const isoDay = (value: Date) => {
   // Локальные части, а не toISOString(): тот сдвигает в UTC и в вечерних
@@ -163,6 +175,180 @@ const BlockRow: React.FC<{
   );
 };
 
+/* ────────────────────────────── «Выработка» ────────────────────────────── */
+
+/** Группы «объект» → «блок» по имени; без объекта и без блока — последними. */
+function groupOutput(
+  rows: ProjectDailyReportRow[],
+): Array<{ site: string | null; blocks: Array<{ block: string | null; rows: ProjectDailyReportRow[] }> }> {
+  const sites = new Map<string | null, Map<string | null, ProjectDailyReportRow[]>>();
+  for (const row of rows) {
+    const site = row.site_name || null;
+    const block = row.site_block_name || null;
+    if (!sites.has(site)) sites.set(site, new Map());
+    const blocks = sites.get(site)!;
+    if (!blocks.has(block)) blocks.set(block, []);
+    blocks.get(block)!.push(row);
+  }
+  const byName = (a: string | null, b: string | null) => {
+    if (a === b) return 0;
+    if (a === null) return 1;
+    if (b === null) return -1;
+    return a.localeCompare(b, 'ru');
+  };
+  return Array.from(sites.entries())
+    .sort(([a], [b]) => byName(a, b))
+    .map(([site, blocks]) => ({
+      site,
+      blocks: Array.from(blocks.entries())
+        .sort(([a], [b]) => byName(a, b))
+        .map(([block, items]) => ({ block, rows: items })),
+    }));
+}
+
+const OutputRow: React.FC<{ row: ProjectDailyReportRow; showDate: boolean }> = ({ row, showDate }) => {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col gap-1 rounded-xl border bg-card/70 px-3 py-2 text-sm sm:flex-row sm:items-center sm:gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {/* Карточку невидимой задачи вызывающий не откроет — ключ текстом. */}
+        {row.task_visible ? (
+          <Link to={cardUrl(row.task_id)} className="font-mono text-xs font-bold text-primary hover:underline">
+            {row.task_key}
+          </Link>
+        ) : (
+          <span className="font-mono text-xs font-bold text-muted-foreground">{row.task_key}</span>
+        )}
+        <span className="truncate">{row.task_summary}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+        {showDate && <span className="tabular-nums">{format(parseISO(row.work_date), 'dd.MM.yyyy')}</span>}
+        <span>{row.volume_type_name}</span>
+        <span className="font-semibold tabular-nums text-foreground">
+          {row.quantity} {volumeUnitLabel(row.unit)}
+        </span>
+        {row.headcount !== null && (
+          <span className="tabular-nums">
+            {row.headcount} {t('tasks.projectStaff.people', 'чел.')}
+          </span>
+        )}
+        {row.author_name && <span>{row.author_name}</span>}
+      </div>
+    </div>
+  );
+};
+
+const OutputTab: React.FC<{ projectId: number | null; pageDate: string }> = ({ projectId, pageDate }) => {
+  const { t } = useTranslation();
+  const [dateFrom, setDateFrom] = useState(pageDate);
+  const [dateTo, setDateTo] = useState(pageDate);
+
+  const span = dateFrom && dateTo
+    ? differenceInCalendarDays(parseISO(dateTo), parseISO(dateFrom)) + 1
+    : null;
+  const reversed = span !== null && span < 1;
+  const tooLong = span !== null && span > MAX_PERIOD_DAYS;
+  const ready = projectId !== null && span !== null && !reversed && !tooLong;
+
+  const { data: rows = [], isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['project-daily-reports', projectId, dateFrom, dateTo],
+    queryFn: () => fetchProjectDailyReports(projectId!, dateFrom, dateTo),
+    enabled: ready,
+  });
+
+  const groups = useMemo(() => groupOutput(rows), [rows]);
+  const showDate = span !== null && span > 1;
+
+  return (
+    <div className="space-y-3">
+      <Card className="rounded-2xl border bg-card/70 shadow-2xs">
+        <CardContent className="space-y-2 p-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:max-w-md">
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {t('tasks.projectStaff.output.from', 'Период с')}
+              </span>
+              <DateInput
+                aria-label={t('tasks.projectStaff.output.from', 'Период с')}
+                value={dateFrom}
+                onChange={setDateFrom}
+                className="h-10 rounded-xl text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {t('tasks.projectStaff.output.to', 'Период по')}
+              </span>
+              <DateInput
+                aria-label={t('tasks.projectStaff.output.to', 'Период по')}
+                value={dateTo}
+                onChange={setDateTo}
+                className="h-10 rounded-xl text-sm"
+              />
+            </div>
+          </div>
+          {tooLong && (
+            <p className="text-sm text-destructive">
+              {t('tasks.projectStaff.output.tooLong', 'Период — не больше 93 дней')}
+            </p>
+          )}
+          {reversed && (
+            <p className="text-sm text-destructive">
+              {t('tasks.projectStaff.output.reversed', 'Начало периода позже его конца')}
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      {ready && isLoading && (
+        <div className="space-y-3">
+          {[0, 1].map((i) => <Skeleton key={i} className="h-16 w-full rounded-2xl" />)}
+        </div>
+      )}
+
+      {ready && isError && (
+        <Card className="rounded-2xl border-destructive/40">
+          <CardContent className="flex items-center gap-3 p-5 text-sm">
+            <AlertTriangle className="h-5 w-5 text-destructive" />
+            <span className="flex-1">
+              {(error as Error)?.message
+                || t('tasks.projectStaff.loadError', 'Не удалось загрузить данные')}
+            </span>
+            <Button variant="outline" size="sm" className="rounded-xl" onClick={() => refetch()}>
+              {t('common.retry', 'Повторить')}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {ready && !isLoading && !isError && rows.length === 0 && (
+        <Card className="rounded-2xl border-dashed">
+          <CardContent className="p-8 text-center text-sm text-muted-foreground">
+            <ClipboardCheck className="mx-auto mb-2 h-8 w-8 opacity-40" />
+            {t('tasks.projectStaff.output.empty', 'За этот период отчётов о выработке нет')}
+          </CardContent>
+        </Card>
+      )}
+
+      {ready && groups.map(({ site, blocks }) => (
+        <section key={site ?? ''} className="space-y-2">
+          <h3 className="flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            {site ?? t('tasks.projectStaff.output.noSite', 'Без объекта')}
+          </h3>
+          {blocks.map(({ block, rows: blockRows }) => (
+            <div key={block ?? ''} className="space-y-1.5 rounded-2xl border bg-card/40 p-3">
+              <h4 className="text-sm font-semibold text-foreground">
+                {block ?? t('tasks.projectStaff.output.noBlock', 'Без блока')}
+              </h4>
+              {blockRows.map((row) => <OutputRow key={row.id} row={row} showDate={showDate} />)}
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+};
+
 /* ────────────────────────────── Главный компонент ────────────────────────────── */
 
 const HRProjectStaffReports: React.FC = () => {
@@ -172,6 +358,15 @@ const HRProjectStaffReports: React.FC = () => {
   const [projectId, setProjectId] = useState<number | null>(null);
   const [dialogBlock, setDialogBlock] = useState<ProjectStaffBoardBlock | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  // Вкладка — в адресе (`?tab=staff|output`), по умолчанию «Численность».
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab') === 'output' ? 'output' : 'staff';
+  const setTab = (value: string) => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (value === 'output') next.set('tab', 'output');
+    else next.delete('tab');
+    return next;
+  });
 
   const { data: projects = [], isLoading: projectsLoading } = useQuery({
     queryKey: ['staff-report-projects'],
@@ -187,7 +382,7 @@ const HRProjectStaffReports: React.FC = () => {
   const { data: board, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['project-staff-board', projectId, date],
     queryFn: () => fetchProjectStaffBoard(projectId!, date),
-    enabled: projectId !== null,
+    enabled: projectId !== null && tab === 'staff',
   });
 
   // Отчёт со строками нужен только когда его открывают на правку.
@@ -248,130 +443,158 @@ const HRProjectStaffReports: React.FC = () => {
             </Select>
           </div>
 
-          <div className="flex items-center gap-1">
-            <Button
-              variant="outline" size="icon"
-              className="h-10 w-10 rounded-xl"
-              onClick={() => setDate((day) => shiftDay(day, -1))}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <div className="relative">
-              <CalendarDays className="pointer-events-none absolute left-3 top-3 z-10 h-4 w-4 text-muted-foreground" />
-              <DateInput
-                value={date}
-                onChange={(value) => setDate(value || today())}
-                className="h-10 rounded-xl border bg-background pl-9 text-sm"
-              />
-            </div>
-            <Button
-              variant="outline" size="icon"
-              className="h-10 w-10 rounded-xl"
-              onClick={() => setDate((day) => shiftDay(day, 1))}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-            {date !== today() && (
+          {tab === 'staff' && (
+            <div className="flex items-center gap-1">
               <Button
-                variant="ghost" size="sm"
-                className="h-10 rounded-xl text-xs"
-                onClick={() => setDate(today())}
+                variant="outline" size="icon"
+                className="h-10 w-10 rounded-xl"
+                onClick={() => setDate((day) => shiftDay(day, -1))}
               >
-                {t('tasks.projectStaff.today', 'Сегодня')}
+                <ChevronLeft className="h-4 w-4" />
               </Button>
-            )}
-          </div>
+              <div className="relative">
+                <CalendarDays className="pointer-events-none absolute left-3 top-3 z-10 h-4 w-4 text-muted-foreground" />
+                <DateInput
+                  value={date}
+                  onChange={(value) => setDate(value || today())}
+                  className="h-10 rounded-xl border bg-background pl-9 text-sm"
+                />
+              </div>
+              <Button
+                variant="outline" size="icon"
+                className="h-10 w-10 rounded-xl"
+                onClick={() => setDate((day) => shiftDay(day, 1))}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+              {date !== today() && (
+                <Button
+                  variant="ghost" size="sm"
+                  className="h-10 rounded-xl text-xs"
+                  onClick={() => setDate(today())}
+                >
+                  {t('tasks.projectStaff.today', 'Сегодня')}
+                </Button>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* Сводка */}
-      {board && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Stat
-            accent
-            label={t('tasks.projectStaff.totalActual', 'Людей на проекте')}
-            value={board.total_actual}
-            hint={t('tasks.projectStaff.filedOf', 'Заполнено участков: {{filed}} из {{total}}', {
-              filed, total: blocks.length,
-            })}
-          />
-          <Stat
-            label={t('tasks.projectStaff.totalPlanned', 'По плану')}
-            value={board.total_planned ?? '—'}
-            hint={board.total_planned === null
-              ? t('tasks.projectStaff.noPlan', 'Потребности не заведены')
-              : t('tasks.projectStaff.fromRequirements', 'Из потребностей роадмапов')}
-          />
-          <Stat
-            label={t('tasks.projectStaff.totalDaily', 'По ежедневке')}
-            value={board.total_daily}
-            hint={t('tasks.projectStaff.dailyHint', 'Сверка с отчётами по задачам')}
-          />
-        </div>
-      )}
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="staff">{t('tasks.projectStaff.tabs.staff', 'Численность')}</TabsTrigger>
+          <TabsTrigger value="output">{t('tasks.projectStaff.tabs.output', 'Выработка')}</TabsTrigger>
+        </TabsList>
 
-      {/* Состояния */}
-      {projectsLoading && <Skeleton className="h-24 w-full rounded-2xl" />}
+        <TabsContent value="output" className="mt-4">
+          {projectsLoading && <Skeleton className="h-24 w-full rounded-2xl" />}
+          {!projectsLoading && projects.length === 0 && (
+            <Card className="rounded-2xl border-dashed">
+              <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                <Users className="mx-auto mb-2 h-8 w-8 opacity-40" />
+                {t('tasks.projectStaff.noProjects',
+                  'Вам не назначен ни один проект. Численность ведёт ответственный за проект или руководство.')}
+              </CardContent>
+            </Card>
+          )}
+          {!projectsLoading && projects.length > 0 && (
+            // key: период по умолчанию — дата страницы на момент открытия вкладки.
+            <OutputTab key={date} projectId={projectId} pageDate={date} />
+          )}
+        </TabsContent>
 
-      {!projectsLoading && projects.length === 0 && (
-        <Card className="rounded-2xl border-dashed">
-          <CardContent className="p-8 text-center text-sm text-muted-foreground">
-            <Users className="mx-auto mb-2 h-8 w-8 opacity-40" />
-            {t('tasks.projectStaff.noProjects',
-              'Вам не назначен ни один проект. Численность ведёт ответственный за проект или руководство.')}
-          </CardContent>
-        </Card>
-      )}
-
-      {isLoading && projectId !== null && (
-        <div className="space-y-3">
-          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-24 w-full rounded-2xl" />)}
-        </div>
-      )}
-
-      {isError && (
-        <Card className="rounded-2xl border-destructive/40">
-          <CardContent className="flex items-center gap-3 p-5 text-sm">
-            <AlertTriangle className="h-5 w-5 text-destructive" />
-            <span className="flex-1">
-              {(error as Error)?.message
-                || t('tasks.projectStaff.loadError', 'Не удалось загрузить данные')}
-            </span>
-            <Button variant="outline" size="sm" className="rounded-xl"
-                    onClick={() => refetch()}>
-              {t('common.retry', 'Повторить')}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      {board && blocks.length === 0 && (
-        <Card className="rounded-2xl border-dashed">
-          <CardContent className="p-8 text-center text-sm text-muted-foreground">
-            <MapPin className="mx-auto mb-2 h-8 w-8 opacity-40" />
-            <div>
-              {t('tasks.projectStaff.noBlocks',
-                'У проекта нет участков — численность вести не по чему.')}
+        <TabsContent value="staff" className="mt-4 space-y-4">
+          {/* Сводка */}
+          {board && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Stat
+                accent
+                label={t('tasks.projectStaff.totalActual', 'Людей на проекте')}
+                value={board.total_actual}
+                hint={t('tasks.projectStaff.filedOf', 'Заполнено участков: {{filed}} из {{total}}', {
+                  filed, total: blocks.length,
+                })}
+              />
+              <Stat
+                label={t('tasks.projectStaff.totalPlanned', 'По плану')}
+                value={board.total_planned ?? '—'}
+                hint={board.total_planned === null
+                  ? t('tasks.projectStaff.noPlan', 'Потребности не заведены')
+                  : t('tasks.projectStaff.fromRequirements', 'Из потребностей роадмапов')}
+              />
+              <Stat
+                label={t('tasks.projectStaff.totalDaily', 'По ежедневке')}
+                value={board.total_daily}
+                hint={t('tasks.projectStaff.dailyHint', 'Сверка с отчётами по задачам')}
+              />
             </div>
-            <Link to="/tasks/sites" className="mt-2 inline-block text-primary hover:underline">
-              {t('tasks.projectStaff.goToSites', 'Перейти к объектам')}
-            </Link>
-          </CardContent>
-        </Card>
-      )}
+          )}
 
-      {/* Блоки по площадкам */}
-      {groups.map(([siteName, rows]) => (
-        <div key={siteName} className="space-y-3">
-          <div className="flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            <MapPin className="h-3.5 w-3.5" />
-            {siteName}
-          </div>
-          {rows.map((row) => (
-            <BlockRow key={row.site_block_id} row={row} onFill={openDialog} />
+          {/* Состояния */}
+          {projectsLoading && <Skeleton className="h-24 w-full rounded-2xl" />}
+
+          {!projectsLoading && projects.length === 0 && (
+            <Card className="rounded-2xl border-dashed">
+              <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                <Users className="mx-auto mb-2 h-8 w-8 opacity-40" />
+                {t('tasks.projectStaff.noProjects',
+                  'Вам не назначен ни один проект. Численность ведёт ответственный за проект или руководство.')}
+              </CardContent>
+            </Card>
+          )}
+
+          {isLoading && projectId !== null && (
+            <div className="space-y-3">
+              {[0, 1, 2].map((i) => <Skeleton key={i} className="h-24 w-full rounded-2xl" />)}
+            </div>
+          )}
+
+          {isError && (
+            <Card className="rounded-2xl border-destructive/40">
+              <CardContent className="flex items-center gap-3 p-5 text-sm">
+                <AlertTriangle className="h-5 w-5 text-destructive" />
+                <span className="flex-1">
+                  {(error as Error)?.message
+                    || t('tasks.projectStaff.loadError', 'Не удалось загрузить данные')}
+                </span>
+                <Button variant="outline" size="sm" className="rounded-xl"
+                        onClick={() => refetch()}>
+                  {t('common.retry', 'Повторить')}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {board && blocks.length === 0 && (
+            <Card className="rounded-2xl border-dashed">
+              <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                <MapPin className="mx-auto mb-2 h-8 w-8 opacity-40" />
+                <div>
+                  {t('tasks.projectStaff.noBlocks',
+                    'У проекта нет участков — численность вести не по чему.')}
+                </div>
+                <Link to="/tasks/sites" className="mt-2 inline-block text-primary hover:underline">
+                  {t('tasks.projectStaff.goToSites', 'Перейти к объектам')}
+                </Link>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Блоки по площадкам */}
+          {groups.map(([siteName, rows]) => (
+            <div key={siteName} className="space-y-3">
+              <div className="flex items-center gap-2 px-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                <MapPin className="h-3.5 w-3.5" />
+                {siteName}
+              </div>
+              {rows.map((row) => (
+                <BlockRow key={row.site_block_id} row={row} onFill={openDialog} />
+              ))}
+            </div>
           ))}
-        </div>
-      ))}
+        </TabsContent>
+      </Tabs>
 
       {projectId !== null && (
         <ProjectStaffReportDialog
