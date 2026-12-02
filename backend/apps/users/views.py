@@ -33,6 +33,7 @@ import json
 import logging
 
 from django.conf import settings
+from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from pydantic import ValidationError
@@ -250,7 +251,17 @@ def _update_profile(request):
         value = post_data.get(camel)
         return value if value is not None else post_data.get(snake)
 
+    # settings_patch (волна 5, спека §2.1): слияние по ключам верхнего уровня
+    # под блокировкой строки. С полной заменой settings в одном теле — 400;
+    # проверка по наличию ключей, а не по содержимому, и до любой записи.
+    has_settings = post_data.get("settings") is not None
+    patch_text = post_data.get("settings_patch")
+    if has_settings and patch_text is not None:
+        return json_error("settings and settings_patch are mutually exclusive", 400)
+
     try:
+        patch = (profile_service.parse_settings_patch(patch_text)
+                 if patch_text is not None else {})
         changes = profile_service.apply_profile_fields(
             user,
             display_name=post_data.get("display_name"),
@@ -261,7 +272,8 @@ def _update_profile(request):
             phone=post_data.get("phone"),
             settings_json=post_data.get("settings"),
         )
-    except (profile_service.InvalidSettingsJSON, profile_service.FieldTooLong) as exc:
+    except (profile_service.InvalidSettingsPatch,
+            profile_service.InvalidSettingsJSON, profile_service.FieldTooLong) as exc:
         return json_error(str(exc), 400)
 
     # update_fields = only the columns THIS request actually changed (review
@@ -312,11 +324,33 @@ def _update_profile(request):
                         "previous_avatar_cleanup_failed user_id=%s", user.id,
                     )
 
+    if update_fields or patch:
+        # Одна транзакция (спека §2.1 п.6): слияние берёт блокировку строки
+        # первым, затем — прежняя запись изменённых столбцов, затем ответ
+        # перечитывает settings/updated_at ещё под блокировкой, поэтому он
+        # равен базе на момент коммита. Аватар загружен выше, вне блокировки:
+        # держать строку на время сетевого вызова S3 нельзя. Столбец settings
+        # в update_fields при патче не попадает (settings вместе с патчем —
+        # 400 выше), поэтому сохранение снимка слитое значение не перетирает.
+        try:
+            with transaction.atomic():
+                if patch:
+                    profile_service.merge_settings(user.id, patch)
+                if update_fields:
+                    # auto_now fields are NOT auto-added to a partial
+                    # update_fields save — must include updated_at explicitly
+                    # whenever anything changed.
+                    update_fields.add("updated_at")
+                    user.save(update_fields=list(update_fields))
+                if patch:
+                    user.refresh_from_db(fields=["settings", "updated_at"])
+        except User.DoesNotExist:
+            # Учётку удалили между чтением снимка и блокировкой: откат целиком —
+            # ни прочих полей, ни settings, ни кадровой синхронизации.
+            return json_error("User not found", 404)
     if update_fields:
-        # auto_now fields are NOT auto-added to a partial update_fields save —
-        # must include updated_at explicitly whenever anything changed.
-        update_fields.add("updated_at")
-        user.save(update_fields=list(update_fields))
+        # Только столбцы, которые пишет сама вьюха: один settings_patch —
+        # не идентичность сотрудника, кадровую копию не синхронизирует.
         _notify_hr_identity_changed(user.id)
     return profile_service.build_response(user)
 

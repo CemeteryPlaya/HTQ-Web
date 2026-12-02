@@ -63,6 +63,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Callable
 
 from apps.users.models import User
 
@@ -71,6 +72,14 @@ logger = logging.getLogger(__name__)
 
 class InvalidSettingsJSON(Exception):
     """``settings`` form field was present but not valid-JSON-object text."""
+
+
+class InvalidSettingsPatch(Exception):
+    """``settings_patch`` не прошёл проверку — текст исключения и есть тело 400.
+
+    Волна 5, спека §2.1 п.1–3. Отдельно от ``InvalidSettingsJSON``: у патча
+    свои тексты и белый список ключей, у полной замены ``settings`` — нет.
+    """
 
 
 class CurrentPasswordRequired(Exception):
@@ -289,6 +298,100 @@ def apply_profile_fields(
             user.settings = parsed
 
     return changes
+
+
+# ── settings_patch: слияние настроек по ключам верхнего уровня (волна 5) ────
+#
+# Спека docs/plans/2026-12-02-review-fixes-wave5-spec.md §2.1. Полная замена
+# ``settings`` (старое поле) остаётся как была и белым списком не ограничена;
+# патч меняет только перечисленные здесь ключи, остальные ключи ``settings``
+# не трогает. Сервер не знает состава меню: какие пункты «нельзя скрыть»,
+# решает фронт (``components/profile/sidebarPrefs.ts``).
+
+#: Шаблон id пункта меню — копия ``MENU_ITEM_ID`` на фронте (тот же текст).
+#: Проверка — ``re.fullmatch``: питоновский ``$`` совпадает и перед
+#: завершающим ``\n``, и ``"calendar\n"`` прошёл бы ``re.match``.
+MENU_ITEM_ID_PATTERN = r"^[a-z0-9][a-z0-9-]{0,63}$"
+SIDEBAR_HIDDEN_MAX = 200
+
+_SIDEBAR_HIDDEN_ERROR = "settings_patch.sidebar_hidden must be a list of menu item ids"
+
+
+def _clean_sidebar_hidden(value: object) -> list[str] | None:
+    """``None`` или ``[]`` — удалить ключ; иначе список id без повторов.
+
+    Повторы убираются с сохранением порядка первого вхождения, предел
+    ``SIDEBAR_HIDDEN_MAX`` считается после этого.
+    """
+    if value is None or (isinstance(value, list) and not value):
+        return None
+    if not isinstance(value, list):
+        raise InvalidSettingsPatch(_SIDEBAR_HIDDEN_ERROR)
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, str) or re.fullmatch(MENU_ITEM_ID_PATTERN, item) is None:
+            raise InvalidSettingsPatch(_SIDEBAR_HIDDEN_ERROR)
+        if item not in seen:
+            seen.add(item)
+            cleaned.append(item)
+    if len(cleaned) > SIDEBAR_HIDDEN_MAX:
+        raise InvalidSettingsPatch(_SIDEBAR_HIDDEN_ERROR)
+    return cleaned
+
+
+#: Белый список ключей патча: ключ → проверка значения (``None`` = удалить).
+#: Новый ключ настроек добавляется строкой этой таблицы со своей проверкой.
+SETTINGS_PATCH_KEYS: dict[str, Callable[[object], object | None]] = {
+    "sidebar_hidden": _clean_sidebar_hidden,
+}
+
+
+def parse_settings_patch(text: str) -> dict[str, object | None]:
+    """Разобрать и проверить ``settings_patch`` — чистая функция, без БД.
+
+    ``""`` — как ``{}`` («ничего не менять»), так же старое поле читает
+    пустую строку. Строка из пробелов — не пустая и идёт в ``json.loads``.
+    Возвращает ключ → чистое значение (``None`` — удалить ключ).
+    """
+    if text == "":
+        return {}
+    try:
+        parsed = json.loads(text)
+    except ValueError as exc:
+        raise InvalidSettingsPatch("settings_patch must be valid JSON") from exc
+    if not isinstance(parsed, dict):
+        raise InvalidSettingsPatch("settings_patch must be a JSON object")
+    # Сначала ключи, потом значения: неизвестный ключ — один и тот же отказ,
+    # что бы ни лежало рядом. Ключ в текст не попадает (без эха ввода).
+    if any(key not in SETTINGS_PATCH_KEYS for key in parsed):
+        raise InvalidSettingsPatch("settings_patch: unknown key")
+    return {key: SETTINGS_PATCH_KEYS[key](value) for key, value in parsed.items()}
+
+
+def merge_settings(user_id: int, patch: dict[str, object | None]) -> dict:
+    """Слить ``patch`` в ``User.settings`` строки из базы под блокировкой.
+
+    Зовётся только внутри открытой транзакции вьюхи (вне её Django поднимет
+    ``TransactionManagementError``). Новый объект строится из значения в
+    базе, а не из снимка начала запроса, — иначе параллельная запись другой
+    вкладки терялась бы. Слияние только верхнего уровня. Ничего не изменилось
+    — записи нет (и ``updated_at`` прежний). Строки нет — ``User.DoesNotExist``
+    пробрасывается: вьюха отвечает 404 и откатывает транзакцию целиком.
+    """
+    user = User.objects.select_for_update().get(pk=user_id)
+    current = user.settings or {}
+    merged = dict(current)
+    for key, value in patch.items():
+        if value is None:
+            merged.pop(key, None)
+        else:
+            merged[key] = value
+    if merged == current:
+        return merged
+    user.settings = merged
+    user.save(update_fields=["settings", "updated_at"])
+    return merged
 
 
 def save_avatar(user_id: int, filename: str, data: bytes, content_type: str | None) -> str:
