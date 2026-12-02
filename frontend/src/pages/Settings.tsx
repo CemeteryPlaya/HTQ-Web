@@ -76,17 +76,21 @@ const Settings: React.FC = () => {
 
     if (isLoading && !profile) {
         return (
-            <div className="min-h-screen flex items-center justify-center">
-                {t('profile.loading')}
-            </div>
+            <StateShell>
+                <div className="flex items-center justify-center py-16">
+                    {t('profile.loading')}
+                </div>
+            </StateShell>
         );
     }
 
     if (!profile) {
         return (
-            <div className="min-h-screen flex items-center justify-center text-red-500">
-                {t('profile.error')}
-            </div>
+            <StateShell>
+                <div className="flex items-center justify-center py-16 text-red-500">
+                    {t('profile.error')}
+                </div>
+            </StateShell>
         );
     }
 
@@ -139,6 +143,18 @@ const Settings: React.FC = () => {
         </div>
     );
 };
+
+
+/** Оболочка загрузки и ошибки — та же шапка и «Назад в профиль», что у готовой страницы. */
+const StateShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <div className="min-h-screen bg-page flex flex-col">
+        <Header />
+        <main className="flex-1 container mx-auto px-4 py-6 sm:px-6 lg:px-8">
+            <BackToProfile className="mb-4" />
+            {children}
+        </main>
+    </div>
+);
 
 export default Settings;
 

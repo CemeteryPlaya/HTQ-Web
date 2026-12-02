@@ -58,7 +58,11 @@ const AdminContacts = () => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-contacts'] }),
   });
 
-  if (isLoading || profileLoading) return <div className="min-h-screen flex items-center justify-center">{t('common.loading', 'Loading...')}</div>;
+  if (isLoading || profileLoading) return (
+    <StateShell>
+      <div className="flex items-center justify-center py-16">{t('common.loading', 'Loading...')}</div>
+    </StateShell>
+  );
 
   if (error || profileError) {
     const activeError = error || profileError;
@@ -66,21 +70,18 @@ const AdminContacts = () => {
     const status = err?.response?.status ?? err?.status;
     const detail = err?.response?.data || err?.message;
     return (
-      <div className="min-h-screen bg-page flex flex-col">
-        <Header />
-        <main className="flex-1 container mx-auto px-4 py-8">
-          <div className="text-center">
-            <h1 className="text-2xl font-bold text-red-500 mb-2">
-              {status === 500 ? t('admin.contacts.internalErrorTitle', 'Internal Server Error') : t('admin.contacts.accessDeniedTitle', 'Access Denied')}
-            </h1>
-            <p>{status === 500 ? t('admin.contacts.internalError', 'Something went wrong on the server.') : t('admin.contacts.accessDenied', 'You do not have permission to view this page.')}</p>
-            <p className="mt-4 text-sm text-muted-foreground">{t('admin.contacts.serverResponse', 'Server response:')} {status} — {JSON.stringify(detail)}</p>
-            {profileError && (
-              <p className="mt-2 text-sm text-red-400">{t('admin.contacts.profileFetchFailed', 'Failed to fetch profile:')} {(profileError as any)?.response?.status}</p>
-            )}
-          </div>
-        </main>
-      </div>
+      <StateShell>
+        <div className="text-center">
+          <h1 className="text-2xl font-bold text-red-500 mb-2">
+            {status === 500 ? t('admin.contacts.internalErrorTitle', 'Internal Server Error') : t('admin.contacts.accessDeniedTitle', 'Access Denied')}
+          </h1>
+          <p>{status === 500 ? t('admin.contacts.internalError', 'Something went wrong on the server.') : t('admin.contacts.accessDenied', 'You do not have permission to view this page.')}</p>
+          <p className="mt-4 text-sm text-muted-foreground">{t('admin.contacts.serverResponse', 'Server response:')} {status} — {JSON.stringify(detail)}</p>
+          {profileError && (
+            <p className="mt-2 text-sm text-red-400">{t('admin.contacts.profileFetchFailed', 'Failed to fetch profile:')} {(profileError as any)?.response?.status}</p>
+          )}
+        </div>
+      </StateShell>
     );
   }
 
@@ -88,15 +89,12 @@ const AdminContacts = () => {
 
   if (!isLoading && !contacts) {
     return (
-      <div className="min-h-screen bg-page flex flex-col">
-        <Header />
-        <main className="flex-1 container mx-auto px-4 py-8">
-          <div className="text-center p-12 bg-card rounded-lg border">
-            <h1 className="text-2xl font-bold mb-4">{t('admin.contacts.noDataTitle', 'No data received')}</h1>
-            <p className="text-muted-foreground">{t('admin.contacts.noDataDesc', 'The server did not return any contact requests.')}</p>
-          </div>
-        </main>
-      </div>
+      <StateShell>
+        <div className="text-center p-12 bg-card rounded-lg border">
+          <h1 className="text-2xl font-bold mb-4">{t('admin.contacts.noDataTitle', 'No data received')}</h1>
+          <p className="text-muted-foreground">{t('admin.contacts.noDataDesc', 'The server did not return any contact requests.')}</p>
+        </div>
+      </StateShell>
     );
   }
 
@@ -168,5 +166,16 @@ const AdminContacts = () => {
     </div>
   );
 };
+
+/** Оболочка загрузки, ошибок и «нет данных» — та же шапка и «Назад в профиль», что у готовой страницы. */
+const StateShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="min-h-screen bg-page flex flex-col">
+    <Header />
+    <main className="flex-1 container mx-auto px-4 py-8">
+      <BackToProfile className="mb-4" />
+      {children}
+    </main>
+  </div>
+);
 
 export default AdminContacts;

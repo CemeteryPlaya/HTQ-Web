@@ -6,11 +6,11 @@
  * но на отдельной полноценной странице с Header/Footer.
  */
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Share2 } from 'lucide-react';
+import { Share2 } from 'lucide-react';
 
 import { fetchMyEmployeeCard, type EmployeeCard } from '@/api/hr';
+import { BackToProfile } from '@/components/BackToProfile';
 import { Header } from '@/components/Header';
 import { EmployeeCardView } from '@/components/hr/EmployeeCardView';
 import { ShareEmployeeDialog } from '@/components/hr/ShareEmployeeDialog';
@@ -19,7 +19,6 @@ import { useTranslation } from 'react-i18next';
 
 const MyEmployeeCard = () => {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const [shareOpen, setShareOpen] = useState(false);
 
   const { data, isLoading, error } = useQuery<EmployeeCard>({
@@ -31,31 +30,19 @@ const MyEmployeeCard = () => {
     <div className="flex min-h-screen flex-col bg-page">
       <Header />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+        <BackToProfile className="mb-4" />
         {isLoading ? (
           <div className="rounded-2xl border bg-card/70 p-8 text-center">
             {t('profile.loading')}
           </div>
         ) : error || !data ? (
           <div className="rounded-2xl border bg-card/70 p-8 text-center text-muted-foreground">
-            {t('profile.employeeCardMissing')}{' '}
-            <Link className="underline" to="/myprofile">
-              {t('common.backToProfile')}
-            </Link>
+            {t('profile.employeeCardMissing')}
           </div>
         ) : (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigate('/myprofile')}
-                className="gap-1.5"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                {t('common.back')}
-              </Button>
-
-              <h1 className="ml-2 text-2xl font-bold">{data.full_name}</h1>
+              <h1 className="text-2xl font-bold">{data.full_name}</h1>
 
               <div className="ml-auto">
                 <Button

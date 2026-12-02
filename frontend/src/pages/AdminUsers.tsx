@@ -67,17 +67,20 @@ const AdminUsers = () => {
         setDialogOpen(true);
     };
 
-    if (isLoading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+    if (isLoading) return (
+        <StateShell>
+            <div className="flex items-center justify-center py-16">Loading...</div>
+        </StateShell>
+    );
     if (error) return (
-        <div className="min-h-screen bg-page flex flex-col">
-            <Header />
-            <main className="flex-1 container mx-auto px-4 py-8 flex items-center justify-center">
+        <StateShell>
+            <div className="flex items-center justify-center py-16">
                 <div className="text-center">
                     <h1 className="text-2xl font-bold text-red-500 mb-2">Access Denied</h1>
                     <p>You do not have permission to view this page.</p>
                 </div>
-            </main>
-        </div>
+            </div>
+        </StateShell>
     );
 
     const formatLogin = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString() : '—';
@@ -214,3 +217,14 @@ const AdminUsers = () => {
 };
 
 export default AdminUsers;
+
+/** Оболочка загрузки и ошибки — та же шапка и «Назад в профиль», что у готовой страницы. */
+const StateShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <div className="min-h-screen bg-page flex flex-col">
+        <Header />
+        <main className="flex-1 container mx-auto px-4 py-8">
+            <BackToProfile className="mb-4" />
+            {children}
+        </main>
+    </div>
+);

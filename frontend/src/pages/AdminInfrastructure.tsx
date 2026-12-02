@@ -320,20 +320,18 @@ const AdminInfrastructure = () => {
 
     if (isLoading) {
         return (
-            <div className="min-h-screen bg-page flex flex-col">
-                <Header />
-                <main className="flex-1 flex items-center justify-center">
+            <StateShell>
+                <div className="flex items-center justify-center py-16">
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                </main>
-            </div>
+                </div>
+            </StateShell>
         );
     }
 
     if (error || !visibleData) {
         return (
-            <div className="min-h-screen bg-page flex flex-col">
-                <Header />
-                <main className="flex-1 container mx-auto px-4 py-8 flex items-center justify-center">
+            <StateShell>
+                <div className="flex items-center justify-center py-8">
                     <Alert variant="destructive" className="max-w-xl">
                         <Lock className="h-4 w-4" />
                         <AlertTitle>{t('admin.infrastructure.accessDenied')}</AlertTitle>
@@ -341,8 +339,8 @@ const AdminInfrastructure = () => {
                             {t('admin.infrastructure.adminOnly')}
                         </AlertDescription>
                     </Alert>
-                </main>
-            </div>
+                </div>
+            </StateShell>
         );
     }
 
@@ -661,5 +659,16 @@ const AdminInfrastructure = () => {
         </div>
     );
 };
+
+/** Оболочка загрузки и ошибки — та же шапка и «Назад в профиль», что у готовой страницы. */
+const StateShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <div className="min-h-screen bg-page flex flex-col">
+        <Header />
+        <main className="flex-1 container mx-auto px-4 py-8">
+            <BackToProfile className="mb-4" />
+            {children}
+        </main>
+    </div>
+);
 
 export default AdminInfrastructure;

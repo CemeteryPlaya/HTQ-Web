@@ -81,27 +81,32 @@ const AdminChats = () => {
 
     const selectedRoom = rooms?.find((r) => r.id === selectedRoomId) ?? null;
 
-    if (roomsLoading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+    if (roomsLoading) return (
+        <StateShell>
+            <div className="flex items-center justify-center py-16">Loading...</div>
+        </StateShell>
+    );
 
     // Auth bypass check is usually handled by interceptor logic routing to /login
     // but we can show access denied if query fails
     if (roomsError) return (
-        <div className="min-h-screen bg-page flex flex-col">
-            <Header />
-            <main className="flex-1 container mx-auto px-4 py-8 flex items-center justify-center">
+        <StateShell>
+            <div className="flex items-center justify-center py-16">
                 <div className="text-center">
                     <ShieldAlert className="h-16 w-16 text-destructive mx-auto mb-4" />
                     <h1 className="text-2xl font-bold text-destructive mb-2">{t('admin.chats.accessDeniedTitle', 'Access Denied')}</h1>
                     <p>{t('admin.chats.accessDenied', 'У вас нет прав администратора для просмотра этой страницы.')}</p>
                 </div>
-            </main>
-        </div>
+            </div>
+        </StateShell>
     );
 
     return (
         <div className="min-h-screen bg-page flex flex-col">
             <Header />
             <main className="flex-1 container mx-auto px-4 py-8">
+                {/* Одна кнопка на оба вида — список и открытый чат. */}
+                <BackToProfile className="mb-4" />
                 {selectedRoomId ? (
                     // --- Room Messages View ---
                     <div className="bg-card rounded-lg border h-[600px] flex flex-col max-w-4xl mx-auto">
@@ -201,8 +206,6 @@ const AdminChats = () => {
                     // --- All Rooms List ---
                     <>
                         <div className="mb-6 flex flex-col gap-4">
-                            <BackToProfile />
-
                             <div className="flex items-center gap-2">
                                 <MessageCircle className="h-8 w-8 text-primary" />
                                 <h1 className="page-title">{t('admin.chats.title', 'Управление чатами')}</h1>
@@ -287,5 +290,16 @@ const AdminChats = () => {
         </div>
     );
 };
+
+/** Оболочка загрузки и ошибки — та же шапка и «Назад в профиль», что у готовой страницы. */
+const StateShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <div className="min-h-screen bg-page flex flex-col">
+        <Header />
+        <main className="flex-1 container mx-auto px-4 py-8">
+            <BackToProfile className="mb-4" />
+            {children}
+        </main>
+    </div>
+);
 
 export default AdminChats;

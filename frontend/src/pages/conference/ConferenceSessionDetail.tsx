@@ -34,6 +34,7 @@ import {
   type ConferenceSessionDetail as SessionDetail,
   type TranscriptSegment,
 } from '@/api/conference';
+import { BackToProfile } from '@/components/BackToProfile';
 import { Header } from '@/components/Header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -214,6 +215,7 @@ const PageShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="min-h-screen bg-page flex flex-col">
     <Header />
     <main className="flex-1 container mx-auto py-8 px-4 max-w-5xl animate-in fade-in duration-500">
+      <BackToProfile className="mb-4" />
       {children}
     </main>
   </div>
