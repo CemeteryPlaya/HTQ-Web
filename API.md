@@ -403,6 +403,19 @@ PATCH body fields: `display_name`, `firstName`/`first_name`, `lastName`/
 optional `avatar` (UploadFile — stored via `apps.media_files.interface`,
 not forwarded over HTTP to a separate media service anymore).
 
+`settings_patch` (JSON string, волна 5) — частичная правка `settings`: слияние по
+ключам верхнего уровня, остальные ключи `settings` не меняются; значение `null`
+или `[]` удаляет ключ. Белый список ключей — `services/profile_service.py::
+SETTINGS_PATCH_KEYS`; сейчас один — `sidebar_hidden` (скрытые пункты сайдбара
+профиля: список id по шаблону `^[a-z0-9][a-z0-9-]{0,63}$`, повторы убираются, не
+больше 200; неизвестный ключ, не-JSON, не объект, неверный id — 400). Вместе с
+полным `settings` в одном теле — 400 `settings and settings_patch are mutually
+exclusive`. Запись — под блокировкой строки пользователя (`select_for_update`),
+поэтому две вкладки не затирают друг другу ключи; один `settings_patch` кадровую
+карточку не синхронизирует (`hr.interface.notice_user_profile_changed` не
+зовётся). Какие пункты меню скрывать нельзя, решает фронт
+(`components/profile/sidebarPrefs.ts`); права скрытие не меняет.
+
 ### Registration
 
 ```

@@ -441,6 +441,9 @@ frontend/src/
 ├── components/
 │   ├── ui/             # shadcn primitives (50+ компонентов)
 │   ├── hr/ tasks/ calendar/ profile/   # Доменные компоненты
+│   │                   #   (profile/sidebarPrefs.ts — скрытые пункты сайдбара
+│   │                   #   профиля: чтение settings.sidebar_hidden и запись
+│   │                   #   settings_patch; режим «Настроить меню» — ProfileSidebar)
 │   ├── hr/employeeWizard/  # мастер создания сотрудника внутри EmployeeFormDialog (волна 3): steps.ts — шаги
 │   │                   #   (канонические 1–7, видимость шагов Т-2, проверки, форма ↔ черновик), WizardProgress —
 │   │                   #   прогресс, useEmployeeDraft — автосохранение черновика на сервер (employees/draft,
@@ -484,6 +487,9 @@ frontend/src/
 
 **Где что искать:**
 - Новый роут — `app/routing/routeDefinitions.ts` + лениво в `lazyPages.ts` + страница в `pages/`.
+  Сторож оболочки — `app/routing/__tests__/routeShell.test.ts` (routeShell, волна 5): страница по
+  адресу модуля рисует layout своего модуля, остальные защищённые — `BackToProfile` на всех своих
+  состояниях; исключения — `ROUTE_SHELL_EXEMPT` с причиной, диспетчеры — `DISPATCH_TARGETS`.
 - Новый API-клиент — `api/<domain>.ts`, базовый axios + JWT-интерсептор в `api/client.ts`, префиксы — в `api/endpoints.ts`.
 - Глобальный поиск (`api/search.ts`) — fan-out: параллельно дёргает list-эндпойнты доменов и мёржит (упавший источник, напр. 403/503-disabled, молча игнорится).
 - Доменная фича крупнее одной страницы — `features/<name>/` (как `messenger`, `requests`).
