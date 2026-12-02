@@ -1,11 +1,25 @@
 import api from './client';
 import { apiPath } from './endpoints';
+import type { UserProfile } from '@/types/userProfile';
 
 export const usersApi = {
   getToken: (email: string, password: string) =>
     api.post(apiPath('users', 'token/'), { email, password }),
   getProfile: () => api.get(apiPath('users', 'profile/me')),
   register: (data: any) => api.post(apiPath('users', 'register/'), data),
+};
+
+/**
+ * Частичная правка настроек профиля (`settings_patch`): сервер меняет только
+ * присланные ключи, `null` удаляет ключ. Ответ — профиль целиком.
+ */
+export const patchProfileSettings = async (patch: Record<string, unknown>): Promise<UserProfile> => {
+  const form = new FormData();
+  form.append('settings_patch', JSON.stringify(patch));
+  const { data } = await api.patch<UserProfile>(apiPath('users', 'profile/me'), form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return data;
 };
 
 export interface UserOption {

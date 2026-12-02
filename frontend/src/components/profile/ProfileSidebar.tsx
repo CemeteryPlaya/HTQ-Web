@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import {
     User as UserIcon,
     Settings,
@@ -44,6 +45,7 @@ import {
     X,
     ChevronRight,
     Volume2,
+    Settings2,
     LayoutDashboard,
     type LucideIcon,
 } from 'lucide-react';
@@ -54,9 +56,14 @@ import api from '@/api/client';
 import { apiPath } from '@/api/endpoints';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { DjangoIcon } from '@/components/icons/DjangoIcon';
 import { ServiceUnavailableDialog } from '@/components/ServiceUnavailableDialog';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useActiveProfile } from '@/hooks/useActiveProfile';
+import { patchProfileSettings } from '@/api/users';
+import { reportApiError } from '@/lib/apiError';
+import { profileQueryKey, writeCachedProfile } from '@/lib/auth/profileStorage';
 import { useContractsFreeze } from '@/hooks/useContractsFreeze';
 import { hrNavVisible } from '@/app/navigation/hrNavAccess';
 import { HOLDING_REQUIREMENT } from '@/app/routing/holdingGate';
@@ -68,6 +75,8 @@ import { useServiceStatus } from '@/hooks/useServiceStatus';
 import { grafanaSsoUrl } from '@/lib/monitoring';
 import { cn } from '@/lib/utils';
 import { sectionNavItemClass } from '@/components/layout/sectionNavStyles';
+
+import { NON_HIDEABLE, buildSidebarPatch, isUnchanged, nextHidden, readHidden } from './sidebarPrefs';
 
 type Props = {
     /**
@@ -102,7 +111,7 @@ type ItemProps = ItemConfig & {
     searchQuery: string;
 };
 
-const SidebarItem: React.FC<ItemProps> = ({ to, icon: Icon, label, badge, external, matchPrefix, onClick }) => {
+const SidebarItem: React.FC<ItemProps> = ({ id, to, icon: Icon, label, badge, external, matchPrefix, onClick }) => {
     // Вид пункта — общий для меню разделов (components/layout/sectionNavStyles).
     const linkClasses = ({ isActive }: { isActive: boolean }) =>
         cn('relative max-sm:min-h-[44px]', sectionNavItemClass(isActive));
@@ -119,6 +128,7 @@ const SidebarItem: React.FC<ItemProps> = ({ to, icon: Icon, label, badge, extern
         return (
             <a
                 href={to}
+                data-menu-id={id}
                 className={cn('max-sm:min-h-[44px]', sectionNavItemClass(false))}
                 onClick={onClick}
             >
@@ -128,9 +138,39 @@ const SidebarItem: React.FC<ItemProps> = ({ to, icon: Icon, label, badge, extern
     }
 
     return (
-        <NavLink to={to} end={!matchPrefix} className={linkClasses} onClick={onClick}>
+        <NavLink to={to} end={!matchPrefix} className={linkClasses} onClick={onClick} data-menu-id={id}>
             {content}
         </NavLink>
+    );
+};
+
+type CustomizeRowProps = {
+    item: ItemConfig;
+    visible: boolean;
+    locked: boolean;
+    disabled: boolean;
+    lockedHint: string;
+    onToggle: (id: string, visible: boolean) => void;
+};
+
+/** Строка режима «Настроить меню»: иконка, подпись и переключатель — без перехода. */
+const CustomizeRow: React.FC<CustomizeRowProps> = ({ item, visible, locked, disabled, lockedHint, onToggle }) => {
+    const Icon = item.icon;
+    return (
+        <div
+            data-menu-id={item.id}
+            className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm sm:min-h-0"
+            title={locked ? lockedHint : undefined}
+        >
+            <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className={cn('flex-1 truncate', !visible && 'text-muted-foreground line-through')}>{item.label}</span>
+            <Switch
+                checked={visible}
+                disabled={locked || disabled}
+                aria-label={item.label}
+                onCheckedChange={(checked) => onToggle(item.id, checked)}
+            />
+        </div>
     );
 };
 
@@ -248,6 +288,17 @@ const SidebarSection: React.FC<SectionProps> = ({ id, title, children, count, fo
 export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
     const { t } = useTranslation();
     const [searchQuery, setSearchQuery] = useState('');
+    const queryClient = useQueryClient();
+
+    // Скрытые пункты (волна 5, п.3): сохранённый список — из профиля, правка —
+    // черновиком в режиме «Настроить меню», запись — одним `settings_patch`.
+    // Скрытие — удобство: права и гейт маршрута оно не меняет.
+    const { activeProfile } = useActiveProfile();
+    const stored = useMemo(() => readHidden(activeProfile?.settings), [activeProfile?.settings]);
+    const [customizing, setCustomizing] = useState(false);
+    const [draft, setDraft] = useState<Set<string>>(() => new Set());
+    const [resetAll, setResetAll] = useState(false);
+    const [saving, setSaving] = useState(false);
 
     // Пункты меню открываются уровнем модуля, а не ролью. Скрытие здесь —
     // удобство, а не защита: рубеж стоит на бэкенде и на гейте маршрута.
@@ -492,11 +543,63 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
         ];
     }, [admin]);
 
-    // Filtering logic
+    // Все пункты по правам и рубильникам — до поиска и скрытия, в порядке меню.
+    const availableIds = useMemo(() => [
+        ...accountItems, ...communicationItems, ...workItems, ...approvalItems, ...tenderItems,
+        ...contentItems, ...hrItems, ...adminItems, ...monitoringItems,
+    ].map((item) => item.id), [accountItems, communicationItems, workItems, approvalItems, tenderItems,
+        contentItems, hrItems, adminItems, monitoringItems]);
+
+    const startCustomize = () => {
+        setDraft(new Set(stored));
+        setResetAll(false);
+        setCustomizing(true);
+    };
+    const cancelCustomize = () => {
+        setCustomizing(false);
+        setResetAll(false);
+        setDraft(new Set());
+    };
+    const resetCustomize = () => {
+        setDraft(new Set());
+        setResetAll(true);
+    };
+    const toggleItem = (id: string, visible: boolean) => {
+        setDraft((prev) => {
+            const next = new Set(prev);
+            if (visible) next.delete(id); else next.add(id);
+            return next;
+        });
+    };
+    const finishCustomize = async () => {
+        const base = resetAll ? [] : [...stored];
+        const next = nextHidden(base, availableIds, draft);
+        if (isUnchanged(stored, next)) {
+            cancelCustomize();
+            return;
+        }
+        setSaving(true);
+        try {
+            const profile = await patchProfileSettings(buildSidebarPatch(base, availableIds, draft));
+            queryClient.setQueryData(profileQueryKey, profile);
+            writeCachedProfile(profile);
+            cancelCustomize();
+            toast.success(t('profile.sidebar.customize.saved', 'Меню сохранено'));
+        } catch (err) {
+            // Режим, черновик и признак сброса остаются — можно повторить.
+            reportApiError(err, t('profile.sidebar.customize.saveError', 'Не удалось сохранить меню'));
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    // Filtering logic: в обычном режиме скрытые пункты не рисуются и не
+    // находятся поиском; в режиме настройки видны все — с переключателями.
     const filterFn = (items: ItemConfig[]) => {
-        if (!searchQuery.trim()) return items;
+        const shown = customizing ? items : items.filter((item) => !stored.has(item.id));
+        if (!searchQuery.trim()) return shown;
         const q = searchQuery.toLowerCase();
-        return items.filter(item => item.label.toLowerCase().includes(q));
+        return shown.filter(item => item.label.toLowerCase().includes(q));
     };
 
     const filteredAccount = filterFn(accountItems);
@@ -513,6 +616,22 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
         filteredApprovals.length + filteredTender.length + filteredContent.length + filteredHr.length + filteredAdmin.length + filteredMonitoring.length;
 
     const isSearching = Boolean(searchQuery.trim());
+    const sectionOpen = isSearching || customizing;
+    const renderItem = (item: ItemConfig) => {
+        if (!customizing) return <SidebarItem key={item.id} {...item} searchQuery={searchQuery} />;
+        const locked = NON_HIDEABLE.includes(item.id);
+        return (
+            <CustomizeRow
+                key={item.id}
+                item={item}
+                visible={locked || !draft.has(item.id)}
+                locked={locked}
+                disabled={saving}
+                lockedHint={t('profile.sidebar.customize.locked', 'Этот пункт всегда в меню')}
+                onToggle={toggleItem}
+            />
+        );
+    };
 
     return (
         <aside className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto py-1 space-y-4 scrollbar-thin">
@@ -536,6 +655,47 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
                     </button>
                 )}
             </div>
+            <div className="-mt-2 flex justify-end">
+                <button
+                    type="button"
+                    onClick={customizing ? cancelCustomize : startCustomize}
+                    disabled={saving}
+                    aria-pressed={customizing}
+                    aria-label={t('profile.sidebar.customize.open', 'Настроить меню')}
+                    title={t('profile.sidebar.customize.open', 'Настроить меню')}
+                    className={cn(
+                        'flex min-h-[44px] items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors sm:min-h-0',
+                        'hover:bg-foreground/[0.04] hover:text-foreground disabled:opacity-50',
+                        customizing && 'text-primary',
+                    )}
+                >
+                    <Settings2 className="h-3.5 w-3.5" aria-hidden />
+                    <span>{t('profile.sidebar.customize.open', 'Настроить меню')}</span>
+                </button>
+            </div>
+
+            {customizing && (
+                <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                    <p className="text-xs font-semibold">{t('profile.sidebar.customize.title', 'Настройка меню')}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {t('profile.sidebar.customize.hint', 'Выключите пункты, которые не нужны в меню')}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={resetCustomize} disabled={saving}
+                            className="rounded-md border px-2.5 py-1 text-xs hover:bg-accent disabled:opacity-50">
+                            {t('profile.sidebar.customize.reset', 'Сбросить')}
+                        </button>
+                        <button type="button" onClick={cancelCustomize} disabled={saving}
+                            className="rounded-md border px-2.5 py-1 text-xs hover:bg-accent disabled:opacity-50">
+                            {t('profile.sidebar.customize.cancel', 'Отмена')}
+                        </button>
+                        <button type="button" onClick={() => { void finishCustomize(); }} disabled={saving}
+                            className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+                            {t('profile.sidebar.customize.done', 'Готово')}
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {isSearching && totalResults === 0 && (
                 <div className="py-6 text-center text-xs text-muted-foreground">
@@ -545,82 +705,64 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
 
             {/* Account Section */}
             {filteredAccount.length > 0 && (
-                <SidebarSection id="account" title={t('profile.sidebar.account')} count={filteredAccount.length} forceOpen={isSearching}>
-                    {filteredAccount.map((item) => (
-                        <SidebarItem key={item.id} {...item} searchQuery={searchQuery} />
-                    ))}
+                <SidebarSection id="account" title={t('profile.sidebar.account')} count={filteredAccount.length} forceOpen={sectionOpen}>
+                    {filteredAccount.map(renderItem)}
                 </SidebarSection>
             )}
 
             {/* Communications Section */}
             {filteredComm.length > 0 && (
-                <SidebarSection id="communications" title={t('profile.sidebar.sectionCommunications', 'Коммуникации')} count={filteredComm.length} forceOpen={isSearching}>
-                    {filteredComm.map((item) => (
-                        <SidebarItem key={item.id} {...item} searchQuery={searchQuery} />
-                    ))}
+                <SidebarSection id="communications" title={t('profile.sidebar.sectionCommunications', 'Коммуникации')} count={filteredComm.length} forceOpen={sectionOpen}>
+                    {filteredComm.map(renderItem)}
                 </SidebarSection>
             )}
 
             {/* Work Section */}
             {filteredWork.length > 0 && (
-                <SidebarSection id="work" title={t('profile.sidebar.sectionWork', 'Работа')} count={filteredWork.length} forceOpen={isSearching}>
-                    {filteredWork.map((item) => (
-                        <SidebarItem key={item.id} {...item} searchQuery={searchQuery} />
-                    ))}
+                <SidebarSection id="work" title={t('profile.sidebar.sectionWork', 'Работа')} count={filteredWork.length} forceOpen={sectionOpen}>
+                    {filteredWork.map(renderItem)}
                 </SidebarSection>
             )}
 
             {/* Approvals Section — документы модуля, очередь согласований, архив */}
             {filteredApprovals.length > 0 && (
-                <SidebarSection id="approvals" title={t('profile.sidebar.sectionApprovals', 'Подтверждения')} count={filteredApprovals.length} forceOpen={isSearching}>
-                    {filteredApprovals.map((item) => (
-                        <SidebarItem key={item.id} {...item} searchQuery={searchQuery} />
-                    ))}
+                <SidebarSection id="approvals" title={t('profile.sidebar.sectionApprovals', 'Подтверждения')} count={filteredApprovals.length} forceOpen={sectionOpen}>
+                    {filteredApprovals.map(renderItem)}
                 </SidebarSection>
             )}
 
             {/* Tender Section — подразделы тендерного модуля */}
             {filteredTender.length > 0 && (
-                <SidebarSection id="tender" title={t('profile.sidebar.sectionTender', 'Тендерные закупки')} count={filteredTender.length} forceOpen={isSearching}>
-                    {filteredTender.map((item) => (
-                        <SidebarItem key={item.id} {...item} searchQuery={searchQuery} />
-                    ))}
+                <SidebarSection id="tender" title={t('profile.sidebar.sectionTender', 'Тендерные закупки')} count={filteredTender.length} forceOpen={sectionOpen}>
+                    {filteredTender.map(renderItem)}
                 </SidebarSection>
             )}
 
             {/* Content Section */}
             {filteredContent.length > 0 && (
-                <SidebarSection id="content" title={t('profile.sidebar.editor')} count={filteredContent.length} forceOpen={isSearching}>
-                    {filteredContent.map((item) => (
-                        <SidebarItem key={item.id} {...item} searchQuery={searchQuery} />
-                    ))}
+                <SidebarSection id="content" title={t('profile.sidebar.editor')} count={filteredContent.length} forceOpen={sectionOpen}>
+                    {filteredContent.map(renderItem)}
                 </SidebarSection>
             )}
 
             {/* HR Section */}
             {filteredHr.length > 0 && (
-                <SidebarSection id="hr" title={t('profile.sidebar.hrManagement')} count={filteredHr.length} forceOpen={isSearching}>
-                    {filteredHr.map((item) => (
-                        <SidebarItem key={item.id} {...item} searchQuery={searchQuery} />
-                    ))}
+                <SidebarSection id="hr" title={t('profile.sidebar.hrManagement')} count={filteredHr.length} forceOpen={sectionOpen}>
+                    {filteredHr.map(renderItem)}
                 </SidebarSection>
             )}
 
             {/* Admin Section */}
             {filteredAdmin.length > 0 && (
-                <SidebarSection id="admin" title={t('profile.sidebar.adminTools')} count={filteredAdmin.length} forceOpen={isSearching}>
-                    {filteredAdmin.map((item) => (
-                        <SidebarItem key={item.id} {...item} searchQuery={searchQuery} />
-                    ))}
+                <SidebarSection id="admin" title={t('profile.sidebar.adminTools')} count={filteredAdmin.length} forceOpen={sectionOpen}>
+                    {filteredAdmin.map(renderItem)}
                 </SidebarSection>
             )}
 
             {/* Monitoring Section */}
             {filteredMonitoring.length > 0 && (
-                <SidebarSection id="monitoring" title={t('profile.sidebar.monitoring', 'Мониторинг')} count={filteredMonitoring.length} forceOpen={isSearching}>
-                    {filteredMonitoring.map((item) => (
-                        <SidebarItem key={item.id} {...item} searchQuery={searchQuery} />
-                    ))}
+                <SidebarSection id="monitoring" title={t('profile.sidebar.monitoring', 'Мониторинг')} count={filteredMonitoring.length} forceOpen={sectionOpen}>
+                    {filteredMonitoring.map(renderItem)}
                 </SidebarSection>
             )}
 

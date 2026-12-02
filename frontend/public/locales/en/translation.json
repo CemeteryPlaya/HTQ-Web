@@ -108,6 +108,17 @@
     "no": "no",
     "logout": "Logout",
     "sidebar": {
+      "customize": {
+        "open": "Customize menu",
+        "title": "Menu settings",
+        "hint": "Turn off the items you don't need in the menu",
+        "reset": "Reset",
+        "cancel": "Cancel",
+        "done": "Done",
+        "saved": "Menu saved",
+        "saveError": "Could not save the menu",
+        "locked": "This item is always in the menu"
+      },
       "account": "Profile",
       "myProfile": "My profile",
       "settings": "Settings",

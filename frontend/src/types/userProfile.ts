@@ -30,6 +30,8 @@ export interface UserProfile {
     settings: {
         language?: string;
         timezone?: string;
+        /** Скрытые пункты сайдбара профиля (`components/profile/sidebarPrefs.ts`). */
+        sidebar_hidden?: string[];
     };
     department?: string;
     department_id?: number;
