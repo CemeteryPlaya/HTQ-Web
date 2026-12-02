@@ -212,6 +212,18 @@ describe('RequireAuth — гейт по модулю и уровню', () => {
     expect(screen.getByRole('button', { name: 'common.retry' })).toBeInTheDocument();
   });
 
+  it('права не загрузились — ссылка в профиль без calm:max-md:hidden', () => {
+    permissionsSpy.mockReturnValue({ ...permissionsOf({ hr: 'admin' }), isError: true });
+    const { container } = renderGate({ module: 'hr', level: 'read' });
+
+    const link = container.querySelector('a[href="/myprofile"]');
+    expect(link).not.toBeNull();
+    expect(link!.className).not.toContain('calm:max-md:hidden');
+    expect(screen.getByText('auth.errors.permissionsUnavailable')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'common.retry' })).toBeInTheDocument();
+    expect(screen.queryByText('содержимое страницы')).not.toBeInTheDocument();
+  });
+
   it('доступ при этом всё равно закрыт — отказ в закрытую', () => {
     permissionsSpy.mockReturnValue({ ...permissionsOf({ hr: 'admin' }), isError: true });
 

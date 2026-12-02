@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { companyFromHost } from "@/lib/auth/companySwitch";
 import { canRestoreSession, restoreSessionOnce } from "@/lib/auth/sessionRestore";
 import { NoAccess } from "@/pages/NoAccess";
+import { BackToProfile } from "@/components/BackToProfile";
 
 /** Экран выбора компании — единственный защищённый маршрут голого домена. */
 const COMPANY_PICKER_PATH = "/companies/choose";
@@ -141,6 +142,8 @@ const RequireAuth = ({ children, requires, page }: RequireAuthProps) => {
         if (permissions.isError) {
             return (
                 <div className="min-h-screen bg-page flex flex-col items-center justify-center gap-4 px-6 text-center">
+                    {/* Шапки здесь нет — дорога назад видна и на телефоне. */}
+                    <BackToProfile className="mb-0" keepOnPhone />
                     <p className="max-w-prose text-muted-foreground">
                         {t(
                             'auth.errors.permissionsUnavailable',

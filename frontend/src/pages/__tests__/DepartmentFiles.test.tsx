@@ -187,6 +187,19 @@ describe('DepartmentFiles — подложка страницы', () => {
     });
 });
 
+// Волна 5, п.1 (AC-14): пока папки грузятся, «Назад в профиль» видна и на
+// телефоне — шапки, где бы ещё была дорога назад, на этом экране нет.
+describe('DepartmentFiles — загрузка папок', () => {
+    it('пока папки грузятся — ссылка в профиль без calm:max-md:hidden', async () => {
+        api.fetchMyFolders.mockImplementation(() => new Promise(() => {}));
+        renderWithProviders(<DepartmentFiles />);
+        expect(await screen.findByText('Загрузка папок...')).toBeInTheDocument();
+        const link = screen.getByRole('link', { name: 'Назад в профиль' });
+        expect(link).toHaveAttribute('href', '/myprofile');
+        expect(link.className).not.toContain('calm:max-md:hidden');
+    });
+});
+
 // Волна 2, п.7а: файл открывается в предпросмотре и скачивается только по
 // подписанной ссылке `department-files/<id>/link` (спека §2.5, AC-2…AC-5).
 describe('DepartmentFiles — просмотр и скачивание', () => {

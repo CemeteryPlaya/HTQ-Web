@@ -3,6 +3,7 @@
  * сотруднику — последняя открытая доска с параметрами адреса; пока права
  * грузятся, никуда не уводит.
  */
+import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,12 @@ vi.mock('@/hooks/usePermissions', () => ({
   }),
 }));
 vi.mock('@/pages/hr/HRTasks', () => ({ default: () => <p>реестр задач</p> }));
+vi.mock('@/components/tasks/TasksLayout', () => {
+  const TasksLayoutMock = ({ children }: { children?: React.ReactNode }) => (
+    <div data-testid="tasks-layout">{children}</div>
+  );
+  return { default: TasksLayoutMock, TasksLayout: TasksLayoutMock };
+});
 
 import { rememberBoard } from '../boardRoutes';
 import TasksTablePage from '../TasksTablePage';
@@ -58,5 +65,12 @@ describe('TasksTablePage', () => {
     renderAt('/tasks/list');
     expect(screen.queryByText(/\/tasks\/board/)).not.toBeInTheDocument();
     expect(screen.queryByText('реестр задач')).not.toBeInTheDocument();
+  });
+
+  it('пока права грузятся — заглушка внутри TasksLayout, переадресации нет', () => {
+    access.loading = true;
+    renderAt('/tasks/list');
+    expect(screen.getByTestId('tasks-layout')).toBeInTheDocument();
+    expect(screen.queryByText(/^\//)).not.toBeInTheDocument();
   });
 });

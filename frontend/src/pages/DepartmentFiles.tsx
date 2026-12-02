@@ -410,6 +410,7 @@ const DepartmentFiles: React.FC = () => {
     return (
       <div className="min-h-screen bg-page flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
+          <BackToProfile className="mb-0" keepOnPhone />
           <Loader2 className="h-10 w-10 animate-spin text-primary" />
           <p className="text-muted-foreground text-sm animate-pulse">{t('files.loadingFolders')}</p>
         </div>
