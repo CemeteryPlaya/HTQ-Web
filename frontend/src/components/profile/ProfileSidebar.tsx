@@ -305,6 +305,16 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
     const [draft, setDraft] = useState<Set<string>>(() => new Set());
     const [resetAll, setResetAll] = useState(false);
     const [saving, setSaving] = useState(false);
+    // Фокус: при входе в режим — на панель настройки (кнопка входа становится
+    // недоступной), при выходе — обратно на «Настроить меню».
+    const customizeButtonRef = useRef<HTMLButtonElement>(null);
+    const customizePanelRef = useRef<HTMLDivElement>(null);
+    const wasCustomizingRef = useRef(false);
+    useEffect(() => {
+        if (customizing) customizePanelRef.current?.focus();
+        else if (wasCustomizingRef.current) customizeButtonRef.current?.focus();
+        wasCustomizingRef.current = customizing;
+    }, [customizing]);
 
     // Пункты меню открываются уровнем модуля, а не ролью. Скрытие здесь —
     // удобство, а не защита: рубеж стоит на бэкенде и на гейте маршрута.
@@ -557,7 +567,11 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
         contentItems, hrItems, adminItems, monitoringItems]);
 
     const startCustomize = () => {
-        setDraft(new Set([...stored].filter((id) => availableIds.includes(id))));
+        // Весь сохранённый список, а не пересечение с доступными: пока права
+        // грузятся, кадровых и прочих пунктов в availableIds ещё нет, и
+        // пересечение молча раскрыло бы их на «Готово». Лишнее отбросит
+        // nextHidden — он читает черновик только по availableIds.
+        setDraft(new Set(stored));
         setResetAll(false);
         setCustomizing(true);
     };
@@ -663,12 +677,12 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
             </div>
             <div className="-mt-2 flex justify-end">
                 <button
+                    ref={customizeButtonRef}
                     type="button"
                     onClick={startCustomize}
                     // В режиме настройки выход — «Отмена» или «Готово»: повторный
                     // щелчок не должен молча выбрасывать черновик.
                     disabled={saving || customizing}
-                    aria-pressed={customizing}
                     aria-label={t('profile.sidebar.customize.open', 'Настроить меню')}
                     title={t('profile.sidebar.customize.open', 'Настроить меню')}
                     className={cn(
@@ -683,7 +697,13 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
             </div>
 
             {customizing && (
-                <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                <div
+                    ref={customizePanelRef}
+                    tabIndex={-1}
+                    role="group"
+                    aria-label={t('profile.sidebar.customize.title', 'Настройка меню')}
+                    className="space-y-2 rounded-lg border bg-muted/30 p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
                     <p className="text-xs font-semibold">{t('profile.sidebar.customize.title', 'Настройка меню')}</p>
                     <p className="text-xs text-muted-foreground">
                         {t('profile.sidebar.customize.hint', 'Выключите пункты, которые не нужны в меню')}

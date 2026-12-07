@@ -100,7 +100,9 @@ describe('ProfileSidebar — «Настроить меню»', () => {
     renderSidebar();
     expect(menuLink('/calendar')).toBeNull();
     await openCustomize();
-    expect(screen.getByRole('button', { name: 'Настроить меню' })).toHaveAttribute('aria-pressed', 'true');
+    // В режиме вход недоступен (выход — «Отмена»/«Готово»), фокус — на панели настройки.
+    expect(screen.getByRole('button', { name: 'Настроить меню' })).toBeDisabled();
+    expect(screen.getByRole('group', { name: 'Настройка меню' })).toHaveFocus();
     expect(switchOf('Календарь')).toHaveAttribute('aria-checked', 'true');
     expect(menuLink('/calendar')).toBeNull();
     expect(menuLink('/myprofile')).toBeNull();
@@ -139,6 +141,28 @@ describe('ProfileSidebar — «Настроить меню»', () => {
     const search = within(view.container).getByPlaceholderText(/Поиск/);
     await userEvent.type(search, 'Календ');
     expect(view.container.querySelector('a[href="/calendar"]')).toBeNull();
+    expect(within(view.container).getByText('Ничего не найдено')).toBeInTheDocument();
+  });
+
+  it('«Отмена» возвращает фокус на «Настроить меню»', async () => {
+    renderSidebar();
+    await openCustomize();
+    await userEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+    expect(screen.getByRole('button', { name: 'Настроить меню' })).toHaveFocus();
+  });
+
+  it('права пришли, пока режим открыт: сохранённый кадровый пункт остаётся скрытым', async () => {
+    cacheProfile(['hr-employees']);
+    const view = renderSidebar();
+    await openCustomize();
+    expect(screen.queryByRole('switch', { name: 'Сотрудники' })).toBeNull();
+    levels.hr = 'read';
+    view.rerender(<ProfileSidebar />);
+    expect(switchOf('Сотрудники')).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(switchOf('Календарь'));
+    await done();
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    expect(lastPatch()).toEqual({ [KEY]: ['calendar', 'hr-employees'] });
   });
 
   it('profile и settings не скрываются ни при записи, ни при чтении', async () => {
