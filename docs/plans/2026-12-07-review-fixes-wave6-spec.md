@@ -177,7 +177,7 @@ Spec delta (Phase R6):
    3. stat «Страниц без открытий за неделю» — `count(sum by (route) (max by (company, route) (htqweb_page_users_week{company=~"$company"})) == 0) or vector(0)`;
    4. таблица «Топ-20 страниц по открытиям сегодня» — `topk(20, sum by (route) (max by (company, route) (htqweb_page_views_today{company=~"$company"})))`, `instant`, `format: table`;
    5. таблица «Топ-20 страниц по пользователям сегодня» — `topk(20, sum by (route) (max by (company, route) (htqweb_page_users_today{company=~"$company"})))`, так же;
-   6. таблица «Топ-20 страниц по пользователям за неделю» — `topk(20, sum by (route) (max by (company, route) (htqweb_page_users_week{company=~"$company"})))`, так же;
+   6. таблица «Топ-20 страниц по пользователям за неделю» — `topk(20, sum by (route) (max by (company, route) (htqweb_page_users_week{company=~"$company"})) > 0)`, так же (отсев `> 0`: недельная метрика идёт полной сеткой с нулями, и без него при меньше чем 20 открытых страницах `topk` добивал список нулевыми — найдено на К-2);
    7. таблица «Неиспользуемые страницы (0 пользователей за 7 дней)» — `sum by (route) (max by (company, route) (htqweb_page_users_week{company=~"$company"})) == 0`, так же, сортировка по `route`;
    8. временной ряд «Открытия за сутки, нарастающим» — `sum(max by (company, route) (htqweb_page_views_today{company=~"$company"}))` с описанием «пила: в полночь по Алматы счётчик дня начинается заново».
    Правил алертов нет (G-4).

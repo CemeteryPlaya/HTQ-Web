@@ -353,7 +353,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sort_desc(topk(20, sum by (route) (max by (company, route) (htqweb_page_users_week{company=~\"$company\"}))))",
+          "expr": "sort_desc(topk(20, sum by (route) (max by (company, route) (htqweb_page_users_week{company=~\"$company\"})) > 0))",
           "refId": "A",
           "legendFormat": "{{route}}",
           "format": "table",

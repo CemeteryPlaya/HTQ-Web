@@ -38,7 +38,7 @@ SPEC_EXPRS = (
     'count(sum by (route) (max by (company, route) (htqweb_page_users_week{company=~"$company"})) == 0) or vector(0)',
     'topk(20, sum by (route) (max by (company, route) (htqweb_page_views_today{company=~"$company"})))',
     'topk(20, sum by (route) (max by (company, route) (htqweb_page_users_today{company=~"$company"})))',
-    'topk(20, sum by (route) (max by (company, route) (htqweb_page_users_week{company=~"$company"})))',
+    'topk(20, sum by (route) (max by (company, route) (htqweb_page_users_week{company=~"$company"})) > 0)',
     'sum by (route) (max by (company, route) (htqweb_page_users_week{company=~"$company"})) == 0',
     'sum(max by (company, route) (htqweb_page_views_today{company=~"$company"}))',
 )
