@@ -6,6 +6,10 @@
 сериализует уникальный индекс, потерь нет. День — «сегодня людей»
 (``platform_today``, пояс ``PLATFORM_TIME_ZONE``).
 
+``purge`` — уборка строк старше ``RETENTION_DAYS`` (зовёт ежедневная задача
+``apps.users.tasks.purge_page_views``); строка с датой ровно «сегодня − 400»
+остаётся — «старше 400 дней» значит строго раньше.
+
 Белый список шаблонов сервис НЕ проверяет: это граница ввода, она во вьюхе
 (``views.record_page_view``), а сервис нужен и тестам без HTTP. Таблица живёт
 в ``public`` (``users`` — общая аппка), поэтому неквалифицированное имя при
@@ -14,10 +18,15 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.db import connection
 
 from apps.users.models import PageViewDaily
 from htqweb.platform_time import platform_today
+
+#: Сколько дней живут строки статистики (дизайн волны 6, п.4).
+RETENTION_DAYS = 400
 
 _TABLE = PageViewDaily._meta.db_table
 _UPSERT = f"""
@@ -32,3 +41,10 @@ def record(*, route: str, company_slug: str, user_id: int, day=None) -> None:
     """Засчитать одно открытие шаблона ``route`` (``day`` — по умолчанию сегодня)."""
     with connection.cursor() as cursor:
         cursor.execute(_UPSERT, [day or platform_today(), route, company_slug, user_id])
+
+
+def purge() -> int:
+    """Удалить строки с датой раньше «сегодня − ``RETENTION_DAYS``»; вернуть их число."""
+    deleted, _ = PageViewDaily.objects.filter(
+        date__lt=platform_today() - timedelta(days=RETENTION_DAYS)).delete()
+    return deleted

@@ -118,7 +118,7 @@ def _iter_domain_tasks():
 
     ``importlib.util.find_spec`` (not a bare try/import/except ImportError)
     tells apart "this app has no such module" (skip — legitimately nothing
-    to check, e.g. apps.users today) from "module exists but blows up on
+    to check, e.g. apps.companies today) from "module exists but blows up on
     import" (let it raise — that is a real bug, not something to swallow
     into a silent skip).
     """

@@ -39,8 +39,8 @@ data-миграции ЭТИХ аппок (``SHARED_EFFECT_MIGRATIONS`` в
   задачи не будет.
 
 Периодика общих аппок (``core``, ``mail``, ``media_files``, ``messenger``,
-``conference``, ``notifications``, ``refdata``) сюда не входит: их миграции
-выполняет сам ``migrate_shared``.
+``conference``, ``notifications``, ``refdata``, ``users``) сюда не входит: их
+миграции выполняет сам ``migrate_shared``.
 """
 
 from __future__ import annotations

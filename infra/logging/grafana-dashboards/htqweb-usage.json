@@ -1,0 +1,486 @@
+{
+  "uid": "htqweb-usage",
+  "title": "HTQWeb — Использование страниц",
+  "tags": [
+    "htqweb",
+    "business",
+    "usage"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timezone": "",
+  "annotations": {
+    "list": []
+  },
+  "description": "Статистика открытий страниц по шаблону маршрута (волна 6, п.4; apps/users/metrics.py). Считает Celery-beat раз в 60 с из таблицы users_pageviewdaily; день — по поясу платформы (Алматы). Пустая панель = сборщик не считал, а не ноль (см. apps/core/metrics.py). Серии отдают два процесса (backend-web и backend-asgi), поэтому каждое выражение сначала сворачивает их max by (company, route). При «All» сумма пользователей по компаниям считает человека из двух компаний дважды.",
+  "templating": {
+    "list": [
+      {
+        "name": "company",
+        "label": "Компания",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(htqweb_page_users_week, company)",
+        "query": {
+          "query": "label_values(htqweb_page_users_week, company)",
+          "refId": "company"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Открытий страниц сегодня",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(max by (company, route) (htqweb_page_views_today{company=~\"$company\"})) or vector(0)",
+          "refId": "A"
+        }
+      ],
+      "description": "Сумма открытий всех страниц за сегодня (день по Алматы), htqweb_page_views_today.",
+      "id": 1
+    },
+    {
+      "type": "stat",
+      "title": "Страниц, открытых за неделю",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(sum by (route) (max by (company, route) (htqweb_page_users_week{company=~\"$company\"})) > 0) or vector(0)",
+          "refId": "A"
+        }
+      ],
+      "description": "Шаблонов, которые хоть кто-то открывал за 7 дней (сегодня и 6 предыдущих), htqweb_page_users_week.",
+      "id": 2
+    },
+    {
+      "type": "stat",
+      "title": "Страниц без открытий за неделю",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(sum by (route) (max by (company, route) (htqweb_page_users_week{company=~\"$company\"})) == 0) or vector(0)",
+          "refId": "A"
+        }
+      ],
+      "description": "Шаблонов из белого списка, которые за 7 дней не открыл никто (в выбранных компаниях).",
+      "id": 3
+    },
+    {
+      "type": "table",
+      "title": "Топ-20 страниц по открытиям сегодня",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 8,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Открытий",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sort_desc(topk(20, sum by (route) (max by (company, route) (htqweb_page_views_today{company=~\"$company\"}))))",
+          "refId": "A",
+          "legendFormat": "{{route}}",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "Открытий",
+              "route": "Страница"
+            }
+          }
+        }
+      ],
+      "description": "Открытия по шаблону за сегодня, htqweb_page_views_today.",
+      "id": 4
+    },
+    {
+      "type": "table",
+      "title": "Топ-20 страниц по пользователям сегодня",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 8,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Пользователей",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sort_desc(topk(20, sum by (route) (max by (company, route) (htqweb_page_users_today{company=~\"$company\"}))))",
+          "refId": "A",
+          "legendFormat": "{{route}}",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "Пользователей",
+              "route": "Страница"
+            }
+          }
+        }
+      ],
+      "description": "Разных пользователей по шаблону за сегодня, htqweb_page_users_today.",
+      "id": 5
+    },
+    {
+      "type": "table",
+      "title": "Топ-20 страниц по пользователям за неделю",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Пользователей",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sort_desc(topk(20, sum by (route) (max by (company, route) (htqweb_page_users_week{company=~\"$company\"}))))",
+          "refId": "A",
+          "legendFormat": "{{route}}",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "Пользователей",
+              "route": "Страница"
+            }
+          }
+        }
+      ],
+      "description": "Разных пользователей по шаблону за 7 дней, htqweb_page_users_week.",
+      "id": 6
+    },
+    {
+      "type": "table",
+      "title": "Неиспользуемые страницы (0 пользователей за 7 дней)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Страница",
+            "desc": false
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (route) (max by (company, route) (htqweb_page_users_week{company=~\"$company\"})) == 0",
+          "refId": "A",
+          "legendFormat": "{{route}}",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "renameByName": {
+              "route": "Страница"
+            }
+          }
+        }
+      ],
+      "description": "Шаблоны, которых за неделю не открыл никто. Компания без единого просмотра за неделю в сетке не появляется.",
+      "id": 7
+    },
+    {
+      "type": "timeseries",
+      "title": "Открытия за сутки, нарастающим",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 20,
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(max by (company, route) (htqweb_page_views_today{company=~\"$company\"}))",
+          "refId": "A",
+          "legendFormat": "открытий сегодня"
+        }
+      ],
+      "description": "Пила: в полночь по Алматы счётчик дня начинается заново.",
+      "id": 8
+    }
+  ]
+}

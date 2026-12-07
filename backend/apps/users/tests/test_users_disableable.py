@@ -38,11 +38,15 @@ expanding every method each view actually accepts:
 against urls.py so nothing is missed, same method the cms review used to
 verify 14/14).
 
-Background-task disableability doesn't apply here — unlike cms, the users
-app has no Celery/Dramatiq task bodies of its own to sweep (see
+Background-task disableability is not swept here. The users app has exactly
+one Celery task — ``apps.users.tasks.purge_page_views`` (wave 6, item 4:
+daily purge of page-view statistics older than 400 days) — and its
+``require_service("users")`` first line is guarded centrally by
+``apps/core/tests/test_invariants.py::test_every_domain_task_guards_disableability_first``
+(its behaviour when users is off — ``test_page_views_purge.py``). Decision Р2
+dropped the Redis pub/sub broadcasts (see
 ``apps.users.services.registration_service``/``admin_service`` module
-docstrings: decision Р2 dropped the Redis pub/sub broadcasts, so there's no
-background code path left that calls ``require_service("users")``).
+docstrings), so there is no other background code path in users.
 """
 
 from __future__ import annotations
