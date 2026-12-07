@@ -9,6 +9,7 @@ import { AppShellGate } from '@/app/components/AppShellGate';
 import { PageLoader } from '@/app/components/PageLoader';
 import { ScrollToTop } from '@/app/components/ScrollToTop';
 import { UiStyleScope } from '@/components/UiStyleScope';
+import { PageViewTracker } from '@/components/PageViewTracker';
 import { lazyPages } from '@/app/routing/lazyPages';
 import { registerRoutePrefetch } from '@/app/routing/prefetch';
 import { protectedRoutes, publicRoutes } from '@/app/routing/routeDefinitions';
@@ -164,6 +165,7 @@ const App = () => {
         <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <ScrollToTop />
           <UiStyleScope />
+          <AppShellGate><PageViewTracker /></AppShellGate>
           <BodyPointerEventsGuard />
           {showDeferredUi && (
             <Suspense fallback={null}>

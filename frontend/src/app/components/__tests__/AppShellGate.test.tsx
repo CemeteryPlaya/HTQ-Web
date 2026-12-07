@@ -62,7 +62,7 @@ describe('AppShellGate', () => {
     expect(gated.length).toBeGreaterThan(0);
     const inGate = gated.join('\n');
     const outOfGate = outside.join('\n');
-    for (const name of ['NotificationsChrome', 'BottomNav', 'ConferenceNotifier', 'MailboxPasswordPrompt']) {
+    for (const name of ['NotificationsChrome', 'PageViewTracker', 'BottomNav', 'ConferenceNotifier', 'MailboxPasswordPrompt']) {
       expect(inGate, name).toContain(`<${name}`);
       expect(outOfGate, name).not.toContain(`<${name}`);
     }
