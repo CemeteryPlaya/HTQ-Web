@@ -142,4 +142,6 @@ jobs:
             apps/core/tests/test_metrics.py \
             apps/core/tests/test_metrics_are_observed.py \
             apps/core/tests/test_gunicorn_metrics_hooks.py \
-            apps/core/tests/test_digest.py
+            apps/core/tests/test_digest.py \
+            apps/users/tests/test_page_routes_mirror.py \
+            apps/users/tests/test_usage_dashboard.py
