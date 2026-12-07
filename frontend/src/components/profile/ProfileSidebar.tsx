@@ -156,18 +156,24 @@ type CustomizeRowProps = {
 /** Строка режима «Настроить меню»: иконка, подпись и переключатель — без перехода. */
 const CustomizeRow: React.FC<CustomizeRowProps> = ({ item, visible, locked, disabled, lockedHint, onToggle }) => {
     const Icon = item.icon;
+    // Почему переключатель недоступен — текстом под подписью (виден и на
+    // телефоне) и для читалки экрана через aria-describedby.
+    const hintId = `sidebar-locked-${item.id}`;
     return (
         <div
             data-menu-id={item.id}
             className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm sm:min-h-0"
-            title={locked ? lockedHint : undefined}
         >
             <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className={cn('flex-1 truncate', !visible && 'text-muted-foreground line-through')}>{item.label}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+                <span className={cn('truncate', !visible && 'text-muted-foreground line-through')}>{item.label}</span>
+                {locked && <span id={hintId} className="truncate text-[11px] text-muted-foreground">{lockedHint}</span>}
+            </span>
             <Switch
                 checked={visible}
                 disabled={locked || disabled}
                 aria-label={item.label}
+                aria-describedby={locked ? hintId : undefined}
                 onCheckedChange={(checked) => onToggle(item.id, checked)}
             />
         </div>
@@ -551,7 +557,7 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
         contentItems, hrItems, adminItems, monitoringItems]);
 
     const startCustomize = () => {
-        setDraft(new Set(stored));
+        setDraft(new Set([...stored].filter((id) => availableIds.includes(id))));
         setResetAll(false);
         setCustomizing(true);
     };
@@ -658,8 +664,10 @@ export const ProfileSidebar: React.FC<Props> = ({ department, position }) => {
             <div className="-mt-2 flex justify-end">
                 <button
                     type="button"
-                    onClick={customizing ? cancelCustomize : startCustomize}
-                    disabled={saving}
+                    onClick={startCustomize}
+                    // В режиме настройки выход — «Отмена» или «Готово»: повторный
+                    // щелчок не должен молча выбрасывать черновик.
+                    disabled={saving || customizing}
                     aria-pressed={customizing}
                     aria-label={t('profile.sidebar.customize.open', 'Настроить меню')}
                     title={t('profile.sidebar.customize.open', 'Настроить меню')}

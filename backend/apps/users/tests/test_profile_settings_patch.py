@@ -221,6 +221,9 @@ INVALID_PATCH_PAYLOADS = [
     pytest.param("[]", "settings_patch must be a JSON object", id="list"),
     pytest.param('"x"', "settings_patch must be a JSON object", id="json-string"),
     pytest.param("5", "settings_patch must be a JSON object", id="number"),
+    # Слишком глубокая вложенность: json.loads бросает RecursionError, а не
+    # ValueError, — без отдельной ветки ручка отвечала 500.
+    pytest.param("[" * 100000, "settings_patch must be valid JSON", id="too-deep"),
 ]
 
 
@@ -234,6 +237,16 @@ def test_invalid_patch_payload_rejected(active_user, text, detail):
     after = _fresh(active_user)
     assert after.settings == before.settings
     assert after.updated_at == before.updated_at
+
+
+@pytest.mark.django_db
+def test_too_deep_full_settings_rejected(active_user):
+    """Старое поле ``settings`` с той же глубокой вложенностью — тоже 400, а не 500."""
+    before = _seed(active_user, {"theme": "dark"})
+    resp = _patch(active_user, {"settings": "[" * 100000})
+    assert resp.status_code == 400
+    assert resp.json() == {"detail": "settings must be valid JSON"}
+    assert _fresh(active_user).settings == before.settings
 
 
 @pytest.mark.django_db

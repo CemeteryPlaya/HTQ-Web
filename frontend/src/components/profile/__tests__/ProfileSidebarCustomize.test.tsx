@@ -109,7 +109,7 @@ describe('ProfileSidebar — «Настроить меню»', () => {
 
   it('выключить «Календарь» и «Файлы отдела», «Готово» — один PATCH, кэш — ответ сервера', async () => {
     serverAnswers(['calendar', 'files']);
-    renderSidebar();
+    const { queryClient } = renderSidebar();
     await openCustomize();
     await userEvent.click(switchOf('Календарь'));
     await userEvent.click(switchOf('Файлы отдела'));
@@ -117,6 +117,9 @@ describe('ProfileSidebar — «Настроить меню»', () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
     expect(lastPatch()).toEqual({ [KEY]: ['calendar', 'files'] });
     await waitFor(() => expect(toastSpy.success).toHaveBeenCalledWith('Меню сохранено'));
+    // Кэш профиля — ответ сервера: по нему меню перерисуется и без перезапроса.
+    const cached = queryClient.getQueryData<{ settings: Record<string, unknown> }>(['profile']);
+    expect(cached?.settings[KEY]).toEqual(['calendar', 'files']);
     expect(JSON.parse(localStorage.getItem('cached_profile')!).settings[KEY]).toEqual(['calendar', 'files']);
     expect(screen.queryByRole('switch')).toBeNull();
     expect(menuLink('/calendar')).toBeNull();
@@ -139,18 +142,22 @@ describe('ProfileSidebar — «Настроить меню»', () => {
   });
 
   it('profile и settings не скрываются ни при записи, ни при чтении', async () => {
-    cacheProfile(['profile', 'settings']);
+    cacheProfile(['profile', 'settings', 'calendar']);
     renderSidebar();
     expect(menuLink('/myprofile')).not.toBeNull();
     expect(menuLink('/settings')).not.toBeNull();
+    expect(menuLink('/calendar')).toBeNull();
     await openCustomize();
     expect(switchOf('Мой профиль')).toBeDisabled();
     expect(switchOf('Мой профиль')).toHaveAttribute('aria-checked', 'true');
     expect(switchOf('Настройки')).toBeDisabled();
-    await userEvent.click(switchOf('Календарь'));
+    // Подсказка «всегда в меню» — текстом и связана с переключателем.
+    const hint = screen.getAllByText('Этот пункт всегда в меню')[0];
+    expect(switchOf('Мой профиль')).toHaveAttribute('aria-describedby', hint.id);
+    await userEvent.click(switchOf('Файлы отдела'));
     await done();
     await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
-    expect(lastPatch()).toEqual({ [KEY]: ['calendar'] });
+    expect(lastPatch()).toEqual({ [KEY]: ['calendar', 'files'] });
   });
 
   it('сохранённый недоступный id остаётся в записи', async () => {
@@ -198,7 +205,7 @@ describe('ProfileSidebar — «Настроить меню»', () => {
   });
 
   it('«Сбросить» → «Отмена» → «Готово» без правок — запроса нет', async () => {
-    cacheProfile(['hr-employees']);
+    cacheProfile(['hr-employees', 'calendar']);
     renderSidebar();
     await openCustomize();
     await userEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
@@ -207,6 +214,7 @@ describe('ProfileSidebar — «Настроить меню»', () => {
     await done();
     expect(api.patch).not.toHaveBeenCalled();
     expect(screen.queryByRole('switch')).toBeNull();
+    expect(menuLink('/calendar')).toBeNull();
   });
 
   it('«Отмена» — без запроса, видимость прежняя', async () => {
@@ -302,17 +310,27 @@ describe('ProfileSidebar — «Настроить меню»', () => {
     expect(screen.queryByRole('switch', { name: 'Сотрудники' })).toBeNull();
   });
 
-  it('поиск не теряет черновик', async () => {
+  it('поиск не теряет черновик: «Готово», пока выключенный пункт отфильтрован', async () => {
     renderSidebar();
     await openCustomize();
     await userEvent.click(switchOf('Календарь'));
-    const search = screen.getByPlaceholderText(/Поиск/);
-    await userEvent.type(search, 'Файлы');
-    await userEvent.clear(search);
-    expect(switchOf('Календарь')).toHaveAttribute('aria-checked', 'false');
+    await userEvent.type(screen.getByPlaceholderText(/Поиск/), 'Файлы');
+    expect(screen.queryByRole('switch', { name: 'Календарь' })).toBeNull();
     await done();
     await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
     expect(lastPatch()).toEqual({ [KEY]: ['calendar'] });
+  });
+
+  it('поиск не теряет черновик: включённый обратно пункт отфильтрован — null', async () => {
+    cacheProfile(['calendar']);
+    renderSidebar();
+    await openCustomize();
+    await userEvent.click(switchOf('Календарь'));
+    await userEvent.type(screen.getByPlaceholderText(/Поиск/), 'Файлы');
+    expect(screen.queryByRole('switch', { name: 'Календарь' })).toBeNull();
+    await done();
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    expect(lastPatch()).toEqual({ [KEY]: null });
   });
 
   it('скрытый в кэше профиля — скрыт с первого кадра', () => {

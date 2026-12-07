@@ -289,7 +289,9 @@ def apply_profile_fields(
     if settings_json is not None:
         try:
             parsed = json.loads(settings_json) if settings_json else {}
-        except json.JSONDecodeError as exc:
+        except (ValueError, RecursionError) as exc:
+            # RecursionError — слишком глубокая вложенность: не ValueError,
+            # без этой ветки ручка отвечала 500.
             raise InvalidSettingsJSON("settings must be valid JSON") from exc
         if not isinstance(parsed, dict):
             raise InvalidSettingsJSON("settings must be a JSON object")
@@ -358,7 +360,7 @@ def parse_settings_patch(text: str) -> dict[str, object | None]:
         return {}
     try:
         parsed = json.loads(text)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:  # RecursionError — слишком глубокая вложенность
         raise InvalidSettingsPatch("settings_patch must be valid JSON") from exc
     if not isinstance(parsed, dict):
         raise InvalidSettingsPatch("settings_patch must be a JSON object")
