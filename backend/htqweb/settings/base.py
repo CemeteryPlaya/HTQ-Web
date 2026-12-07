@@ -432,6 +432,12 @@ PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", "")
 # старт — это ошибка конфигурации, а не подмена.
 HR_FILE_SHARE_OPEN_LIMIT = int(env("HR_FILE_SHARE_OPEN_LIMIT", "60"))
 
+# Статистика открытий страниц (волна 6, п.4): открытий в минуту на
+# пользователя у ``POST users/v1/page-views``; сверх — 429. Считаются только
+# пишущие запросы (шаблон из белого списка, компания есть). В compose не
+# выносится, как ``HR_FILE_SHARE_OPEN_LIMIT``.
+USERS_PAGE_VIEW_LIMIT = int(env("USERS_PAGE_VIEW_LIMIT", "120"))
+
 # ── Портал поставщика тендерного модуля (план этапа 3, §1; T-21) ────────────
 # Cookie устройства — ``__Secure-tender_device`` (HttpOnly; Secure;
 # SameSite=Strict). ``True`` — имя ``tender_device`` без Secure: только стенд

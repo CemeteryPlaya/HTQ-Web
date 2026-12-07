@@ -46,6 +46,11 @@ urlpatterns = [
     path("client-errors/", views.ingest_client_error),
     path("client-events", views.ingest_user_action),
     path("client-events/", views.ingest_user_action),
+    # page-views — статистика открытий страниц (волна 6, п.4). Фронт
+    # (frontend/src/lib/pageViews/pageViews.ts) зовёт БЕЗ хвостового «/»;
+    # второе написание — как у соседей выше.
+    path("page-views", views.record_page_view),
+    path("page-views/", views.record_page_view),
     # users/options/ — Task 2.5. Any-authenticated-user picker endpoint
     # (services/user/app/api/v1/users.py); no frontend call site exists yet
     # (grepped 'users/options' across frontend/src — nothing), ported for

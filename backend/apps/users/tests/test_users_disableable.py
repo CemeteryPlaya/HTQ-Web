@@ -1,6 +1,6 @@
 """Disableability sweep for the users domain (Task 2.7, Part A).
 
-Every endpoint currently registered in ``apps/users/urls.py`` — 24 url()
+Every endpoint currently registered in ``apps/users/urls.py`` — 22 url()
 lines, expanded per HTTP method each one actually dispatches (some paths are
 GET/PATCH or GET/POST/PATCH/DELETE collection-or-detail dispatchers that
 route by ``request.method`` inside a single view, see that module's
@@ -32,8 +32,9 @@ expanding every method each view actually accepts:
  16. client-errors (+ /)                                POST x2
  19. client-events (+ /)                                POST x2
  20. users/options/                                     GET
+ 21. page-views (+ /)                                   POST x2
 
-20 url() lines -> 24 (method, path) combinations below (cross-checked
+22 url() lines -> 26 (method, path) combinations below (cross-checked
 against urls.py so nothing is missed, same method the cms review used to
 verify 14/14).
 
@@ -60,7 +61,7 @@ BASE = "/api/users/v1"
 USER_ID = 1  # the gate intercepts before URL resolution — the row need not exist
 
 # Every (method, path) apps/users/urls.py registers today, expanded per
-# HTTP method each view actually dispatches. 24 entries covering all 20
+# HTTP method each view actually dispatches. 26 entries covering all 22
 # url() lines (see module docstring for the line-by-line mapping).
 ENDPOINTS: list[tuple[str, str]] = [
     ("post", f"{BASE}/token/"),
@@ -87,10 +88,12 @@ ENDPOINTS: list[tuple[str, str]] = [
     ("post", f"{BASE}/client-events"),
     ("post", f"{BASE}/client-events/"),
     ("get", f"{BASE}/users/options/"),
+    ("post", f"{BASE}/page-views"),
+    ("post", f"{BASE}/page-views/"),
 ]
 ENDPOINT_IDS = [f"{m.upper()} {p}" for m, p in ENDPOINTS]
 
-assert len(ENDPOINTS) == 24
+assert len(ENDPOINTS) == 26
 
 
 def _disable_users():

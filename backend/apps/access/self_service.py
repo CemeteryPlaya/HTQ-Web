@@ -195,6 +195,9 @@ SELF_SERVICE: dict[str, dict[str, str]] = {
         # пароля (profile_service.change_password), тем более не может
         # задеть чужую учётку.
         "change_password": "self",
+        # page-views POST (волна 6, п.4) — пишет строку только своего
+        # user_id из токена, параметра «чей» нет.
+        "record_page_view": "self",
     },
     "hr": {
         # employees/me — emp_svc.get_my_employee(request.token); Employee

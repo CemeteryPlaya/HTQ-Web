@@ -239,6 +239,16 @@ class UserActionEvent(BaseModel):
     timestamp: str | None = None
 
 
+class PageViewIn(BaseModel):
+    """Открытие страницы (волна 6, п.4): только ШАБЛОН маршрута, не адрес.
+
+    ``model_config`` не задаётся намеренно: лишние ключи молча игнорируются
+    (умолчание Pydantic), так новые поля фронта старому серверу не мешают.
+    """
+
+    route: str = Field(min_length=1, max_length=200)
+
+
 # ── User options (Task 2.5) ─────────────────────────────────────────────────
 #
 # Ported from ``services/user/app/api/v1/users.py``'s inline schemas.

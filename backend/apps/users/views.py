@@ -18,7 +18,8 @@ module=MODULE, level=…)`` на каждой ручке, кроме двух г
   ``apps.access.self_service``, причина ``self``): все три резолвят запись
   строго по ``request.token.user_id``, параметра-подмены у них нет, и
   закрывать нечего. Держатель системной роли ``employee-basic`` иначе не
-  открыл бы собственный профиль.
+  открыл бы собственный профиль. Туда же — счётчик открытий страниц
+  ``page-views`` (волна 6, п.4): пишет строку только своего ``user_id``.
 
 Уровень — по операции: чтение — ``read``, создание и правка — ``write``,
 удаление и администрирование — ``admin`` (правило ``depth.legacy_level``).
@@ -45,14 +46,17 @@ from htqweb import ratelimit
 from htqweb.errors import DomainError
 from htqweb.fallback import fallback
 from htqweb.http import api_view, json_error
+from htqweb.tenancy import current_company_or_none
 
 from . import schemas
 from .models import User, UserStatus
+from .page_routes import PAGE_ROUTE_SET
 from .services import (
     admin_service,
     audit,
     auth_service,
     options_service,
+    page_views_service,
     profile_service,
     registration_service,
 )
@@ -736,6 +740,40 @@ def ingest_user_action(request, data: schemas.UserActionEvent):
         _maybe_user_id(request), request.META.get("REMOTE_ADDR"),
     )
     return {"ok": True}
+
+
+# ── POST page-views — статистика открытий страниц (волна 6, п.4) ───────────
+#
+# Самообслуживание (реестр apps.access.self_service, причина self): пишет
+# строку только своего user_id из токена, параметра «чей» нет, поэтому гейта
+# модуля у ручки нет. Порядок проверок — спека волны 6 §2.2 п.3: без компании
+# и с шаблоном не из белого списка — 204 без записи (и без SQL к таблице),
+# лимит — только пишущим запросам, успех — 204 без тела. Ни logger, ни
+# AuditLog: просмотр — не действие над данными, а строка на каждый переход
+# утопила бы журнал.
+
+_PAGE_VIEW_BUCKET = "users_page_views"
+
+
+@api_view(methods=("POST",), auth="jwt", body=schemas.PageViewIn)
+def record_page_view(request, data: schemas.PageViewIn):
+    """Открытие страницы по шаблону (волна 6, п.4). Ничего не журналирует."""
+    slug = current_company_or_none()
+    if slug is None:  # голый домен — статистика ведётся по компаниям
+        return HttpResponse(status=204)
+    if data.route not in PAGE_ROUTE_SET:  # мусор — без записи и без SQL
+        return HttpResponse(status=204)
+    user_key = str(request.token.user_id)
+    if not ratelimit.hit(_PAGE_VIEW_BUCKET, user_key,
+                         limit=settings.USERS_PAGE_VIEW_LIMIT, window=60):
+        wait = ratelimit.retry_after(_PAGE_VIEW_BUCKET, user_key, 60)
+        response = JsonResponse({"detail": f"Слишком много запросов. Повторите через {wait} с.",
+                                 "code": "rate_limited"}, status=429)
+        response["Retry-After"] = str(wait)
+        return response
+    page_views_service.record(route=data.route, company_slug=slug,
+                              user_id=request.token.user_id)
+    return HttpResponse(status=204)
 
 
 # ── GET users/options/ — active-user picker (Task 2.5) ─────────────────────

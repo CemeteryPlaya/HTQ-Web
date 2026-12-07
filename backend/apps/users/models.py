@@ -139,3 +139,30 @@ class AuditLog(models.Model):
         verbose_name_plural = "Журнал аудита"
 
 
+class PageViewDaily(models.Model):
+    """Открытия страницы по шаблону маршрута за день (волна 6, п.4) — агрегат, не журнал.
+
+    Строка — «день по поясу платформы × шаблон из ``page_routes.PAGE_ROUTES``
+    × компания адреса × пользователь», ``views`` растёт upsert'ом
+    (``services.page_views_service.record``). ``user_id`` — голое число без
+    FK: статистика не держит удаление учётки и не исчезает вместе с ней, а
+    различных людей считает и так. Уникальное ограничение начинается с
+    ``date`` — его индекс обслуживает и отбор метрик по дате, и уборку.
+    В django-admin не регистрируется: ручки и экрана чтения у статистики нет
+    (спека волны 6, G-17).
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    date = models.DateField()
+    route = models.CharField(max_length=200)
+    company_slug = models.CharField(max_length=32)
+    user_id = models.IntegerField()  # голое число, без FK — статистика не держит учётку
+    views = models.PositiveIntegerField(db_default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["date", "route", "company_slug", "user_id"],
+                name="uq_users_page_view_daily",
+            ),
+        ]
