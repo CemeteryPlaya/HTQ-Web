@@ -456,6 +456,31 @@ POST /api/users/v1/client-errors/                     { message, stack, url, use
 POST /api/users/v1/client-events/                     { event, payload, ... }
 ```
 
+### Page-view statistics (волна 6, п.4)
+
+```
+POST /api/users/v1/page-views                         { route }   → 204
+```
+
+Счётчик открытий страниц — по ШАБЛОНУ маршрута (`/tasks/:id`), не по адресу:
+ни значений параметров, ни `?…`/`#…` клиент не шлёт. Белый список шаблонов —
+`apps/users/page_routes.py`, копия фронтового
+`frontend/src/lib/pageViews/pageRoutes.ts` (зеркало —
+`apps/users/tests/test_page_routes_mirror.py`). `auth="jwt"` без гейта модуля,
+в реестре самообслуживания — `self`; анонимный — 401. Без контекста компании и с
+шаблоном не из списка — 204 без записи; больше `USERS_PAGE_VIEW_LIMIT` (120)
+запросов в минуту на пользователя — 429; успех — 204. Запись — одна строка
+`users_pageviewdaily` (`public`) на «день по поясу платформы × шаблон × компания ×
+пользователь», `views + 1` одним `INSERT … ON CONFLICT … DO UPDATE`. Строки
+старше 400 дней убирает `apps.users.tasks.purge_page_views` (Celery beat,
+ежедневно 03:20 Asia/Almaty, data-миграция `users/0007`). Метрики
+`htqweb_page_views_today`, `htqweb_page_users_today`, `htqweb_page_users_week` —
+дашборд Grafana `htqweb-usage`. Шлёт фронтовый `PageViewTracker` (свой `fetch` с
+`keepalive` мимо `api/client.ts`, отсев одного шаблона — 5 с). **Выкатка:**
+`migrate_shared` (`users/0006`, `0007`) строго ДО нового кода — иначе запись
+упадёт на отсутствующей таблице (сборщик метрик это переживает через
+`fallback`); проверка — `manage.py showmigrations users`.
+
 ---
 
 ## `apps.hr` — `/api/hr/v1`
